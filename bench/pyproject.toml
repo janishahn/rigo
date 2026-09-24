@@ -1,0 +1,36 @@
+[project]
+name = "bench"
+version = "0.1.0"
+description = "Benchmarks for local ASR and diarization candidates"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "huggingface-hub>=0.34",
+    "jiwer>=4.0",
+    "mlx-lm>=0.31.3",
+    "mlx-qwen3-asr>=0.4.4",
+    "mlx-whisper>=0.4.3",
+    "numpy>=2.0",
+    "pyannote-metrics>=3.2",
+    "pyarrow>=18",
+    "remotezip>=0.12",
+    "scipy>=1.14",
+    "soundfile>=0.13",
+]
+
+[project.scripts]
+bench-data = "bench.data:main"
+bench-run = "bench.run:main"
+bench-score = "bench.score:main"
+bench-judge = "bench.judge:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.8",
+]
