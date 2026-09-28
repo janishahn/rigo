@@ -5,7 +5,17 @@ with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInfere
 and GPU. Nothing is uploaded; the models download once, about 1 GB.
 
 A transcript is a document (`.transcript`, JSON) that the user saves wherever they keep their research files.
-It names its recording but does not contain it.
+It keeps a bookmark to its recording but does not contain it, and it keeps the recognized words unchanged: the
+user's corrections and speaker names are stored on top of them.
+
+## Editing
+
+- Correct the text in place; speaker labels and the breaks between paragraphs stay as they are. Words recognized
+  with low confidence have a dotted underline (View > Uncertain Words).
+- Click a speaker's name to rename them everywhere (also Edit > Rename Speaker…).
+- ⌘↩ plays from the word at the caret, or resumes 2 s before where it paused; ⌥⌘← and ⌥⌘→ skip 5 s; the
+  keyboard's play/pause key works too. ⌥-click a word, or click a time, to play from there.
+- If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Requirements
 
@@ -28,7 +38,8 @@ open Transcribe.xcodeproj
 Both tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
-  it transcribes, saves and reopens it, and it cancels a 10-minute version and then transcribes again.
+  it transcribes it, plays it, renames a speaker, corrects and undoes, saves, reopens it after quitting the app,
+  locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`; macOS asks once for permission to let the
   test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

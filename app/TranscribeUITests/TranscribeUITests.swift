@@ -12,48 +12,84 @@ final class TranscribeUITests: XCTestCase {
     }
 
     @MainActor
-    func testTranscribesSavesAndReopens() throws {
+    func testTranscribeEditSaveAndFindTheRecordingAgain() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let app = launch()
+        var app = launch()
 
         choose(recording, in: app)
         screenshot("progress", of: app)
         let transcript = app.textViews["Transcript"]
         XCTAssert(transcript.waitForExistence(timeout: 900), "no transcript")
-        screenshot("transcript", of: app)
         let text = try XCTUnwrap(transcript.value as? String)
-        XCTAssert(text.contains("Speaker 1") && text.contains("Speaker 2"), text)
-        XCTAssert(text.contains("Forschung"), text)
+        XCTAssert(text.contains("Speaker 1") && text.contains("Speaker 2") && text.contains("Forschung"), text)
         let titled = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'interview'")).firstMatch
         XCTAssert(titled.exists, "the window is not named after the recording")
 
+        // Command-Return plays, and the time moves on.
+        XCTAssert(plays(app), "playback did not start")
+        screenshot("playing", of: app)
+
+        // Renaming the speaker at the caret changes every one of their labels.
+        app.menuBarItems["Edit"].click()
+        app.menuItems["Rename Speaker…"].click()
+        let name = app.popovers.textFields.firstMatch
+        XCTAssert(name.waitForExistence(timeout: 5), "no rename field")
+        name.typeText("Interviewerin\n")
+        XCTAssert(wait { self.value(of: transcript).contains("Interviewerin") }, value(of: transcript))
+        XCTAssertFalse(value(of: transcript).contains("Speaker 1"))
+
+        // A correction at the end of the text, undone and redone.
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeText(" Ende")
+        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört Ende") }, value(of: transcript))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { !self.value(of: transcript).contains("Ende") }, "undo did not remove the correction")
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört Ende") }, "redo did not bring it back")
+        screenshot("edited", of: app)
+
+        // Saving writes the name, the correction and the recording's bookmark; the recognized words stay as they were.
         app.typeKey("s", modifierFlags: .command)
-        let name = app.sheets.textFields.firstMatch
-        XCTAssert(name.waitForExistence(timeout: 10))
+        let saveName = app.sheets.textFields.firstMatch
+        XCTAssert(saveName.waitForExistence(timeout: 10))
         // The name comes from the recording; the extension shows or not depending on the user's setting.
-        XCTAssert((name.value as? String)?.hasPrefix("interview") == true, "\(name.value ?? "")")
+        XCTAssert((saveName.value as? String)?.hasPrefix("interview") == true, "\(saveName.value ?? "")")
         goTo(folder.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         let saved = folder.appending(path: "interview.transcript")
-        let deadline = Date.now.addingTimeInterval(10)
-        while !FileManager.default.fileExists(atPath: saved.path) && Date.now < deadline {
-            RunLoop.current.run(until: .now + 0.2)
-        }
-        screenshot("saved", of: app)
-        let document = try JSONSerialization.jsonObject(with: Data(contentsOf: saved)) as? [String: Any]
-        let speakers = Set((document?["words"] as? [[String: Any]] ?? []).compactMap { $0["speaker"] as? Int })
-        XCTAssertEqual(speakers, [0, 1])
-        XCTAssertEqual(document?["recording"] as? String, "interview.m4a")
+        XCTAssert(wait { FileManager.default.fileExists(atPath: saved.path) }, "not saved")
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: saved)) as? [String: Any])
+        let words = (document["words"] as? [[String: Any]] ?? []).compactMap { $0["text"] as? String }
+        XCTAssertEqual(Set((document["words"] as? [[String: Any]] ?? []).compactMap { $0["speaker"] as? Int }), [0, 1])
+        XCTAssertFalse(words.contains("Ende"))
+        XCTAssertEqual((document["speakerNames"] as? [Any])?.first as? String, "Interviewerin")
+        let edits = document["edits"] as? [[String: Any]] ?? []
+        XCTAssert(edits.contains { ($0["text"] as? String)?.hasSuffix("zuhört Ende") == true }, "\(edits)")
+        XCTAssertNotNil(document["recordingBookmark"])
 
+        // After a relaunch, the saved transcript finds its recording again through the bookmark.
+        app.terminate()
+        app = launch()
+        open(saved, in: app)
+        XCTAssert(transcript.waitForExistence(timeout: 10), "the saved transcript did not open")
+        XCTAssert(value(of: transcript).contains("Interviewerin") && value(of: transcript).hasSuffix("zuhört Ende"))
+        XCTAssert(plays(app), "no playback after a relaunch")
+        screenshot("reopened", of: app)
+
+        // Without the bookmark the transcript asks for its recording, and Locate brings playback back.
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(transcript.waitForNonExistence(timeout: 10))
-        app.typeKey("o", modifierFlags: .command)
-        goTo(saved.path, in: app)
+        document.removeValue(forKey: "recordingBookmark")
+        try JSONSerialization.data(withJSONObject: document).write(to: saved)
+        open(saved, in: app)
+        let missing = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'isn’t available'")).firstMatch
+        XCTAssert(missing.waitForExistence(timeout: 10), "no notice about the missing recording")
+        screenshot("missing", of: app)
+        app.buttons["Locate…"].click()
+        goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
-        XCTAssert(transcript.waitForExistence(timeout: 10), "the saved transcript did not open")
-        screenshot("reopened", of: app)
-        XCTAssertEqual(transcript.value as? String, text)
+        XCTAssert(plays(app), "no playback after locating the recording")
     }
 
     @MainActor
@@ -64,8 +100,11 @@ final class TranscribeUITests: XCTestCase {
         let buffer = try XCTUnwrap(
             AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: AVAudioFrameCount(source.length)))
         try source.read(into: buffer)
-        let output = try AVAudioFile(forWriting: long, settings: source.processingFormat.settings)
-        for _ in 0..<30 { try output.write(from: buffer) }
+        do {
+            // The file is complete once it is closed, at the end of this scope.
+            let output = try AVAudioFile(forWriting: long, settings: source.processingFormat.settings)
+            for _ in 0..<30 { try output.write(from: buffer) }
+        }
 
         let app = launch()
         // The shortcut of File > Choose Recording… opens the panel.
@@ -115,6 +154,40 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
         // Let the panel go to the path before the next key.
         RunLoop.current.run(until: .now + 1)
+    }
+
+    @MainActor
+    private func open(_ file: URL, in app: XCUIApplication) {
+        app.typeKey("o", modifierFlags: .command)
+        goTo(file.path, in: app)
+        app.typeKey(.return, modifierFlags: [])
+    }
+
+    /// Plays with Command-Return until the time moves on, then pauses.
+    @MainActor
+    private func plays(_ app: XCUIApplication) -> Bool {
+        let time = app.staticTexts["playback time"]
+        guard time.waitForExistence(timeout: 10) else { return false }
+        let before = time.value as? String
+        app.typeKey(.return, modifierFlags: .command)
+        let moved = wait { time.value as? String != before }
+        app.typeKey(.return, modifierFlags: .command)
+        return moved
+    }
+
+    @MainActor
+    private func value(of element: XCUIElement) -> String {
+        element.value as? String ?? ""
+    }
+
+    @MainActor
+    private func wait(_ timeout: TimeInterval = 10, until condition: () -> Bool) -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        while !condition() {
+            if Date.now > deadline { return false }
+            RunLoop.current.run(until: .now + 0.2)
+        }
+        return true
     }
 
     @MainActor
