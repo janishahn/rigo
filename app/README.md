@@ -39,7 +39,8 @@ Both tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
   it transcribes it, plays it, renames a speaker, corrects and undoes, saves, reopens it after quitting the app,
-  locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
+  plays from an Option-clicked word, copies and pastes, locates the recording when the bookmark is gone, and it
+  cancels a 10-minute version and transcribes again.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`; macOS asks once for permission to let the
   test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

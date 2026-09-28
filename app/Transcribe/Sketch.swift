@@ -83,16 +83,24 @@ struct SketchedWaveform: View {
 struct SketchedCheck: View {
     @State private var drawn: CGFloat = 0
 
-    var body: some View {
-        Canvas { context, size in
-            let w = size.width, h = size.height
-            let tick = Sketch.stroke(
-                through: [CGPoint(x: w * 0.12, y: h * 0.55), CGPoint(x: w * 0.42, y: h * 0.84), CGPoint(x: w * 0.9, y: h * 0.14)],
+    struct Tick: Shape {
+        func path(in rect: CGRect) -> Path {
+            let w = rect.width, h = rect.height
+            return Sketch.stroke(
+                through: [
+                    CGPoint(x: rect.minX + w * 0.12, y: rect.minY + h * 0.55),
+                    CGPoint(x: rect.minX + w * 0.42, y: rect.minY + h * 0.84),
+                    CGPoint(x: rect.minX + w * 0.9, y: rect.minY + h * 0.14),
+                ],
                 seed: 3, bend: w * 0.06)
-            context.stroke(tick.trimmedPath(from: 0, to: drawn), with: .color(.accentColor),
-                           style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
-        .onAppear { withAnimation(.easeOut(duration: 0.35)) { drawn = 1 } }
+    }
+
+    var body: some View {
+        Tick()
+            .trim(from: 0, to: drawn)
+            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            .onAppear { withAnimation(.easeOut(duration: 0.35)) { drawn = 1 } }
     }
 }
 

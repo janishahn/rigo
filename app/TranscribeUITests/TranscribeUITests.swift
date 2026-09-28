@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import XCTest
 
 /// End to end through the app's windows, on a short recording of two synthetic German voices (macOS's Anna and Reed,
@@ -75,7 +76,26 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(transcript.waitForExistence(timeout: 10), "the saved transcript did not open")
         XCTAssert(value(of: transcript).contains("Interviewerin") && value(of: transcript).hasSuffix("zuhört Ende"))
         XCTAssert(plays(app), "no playback after a relaunch")
+        // Option-click plays from the clicked word, here in the second paragraph, which starts at 0:05.
+        XCUIElement.perform(withKeyModifiers: .option) {
+            transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.21)).click()
+        }
+        XCTAssert(wait { self.seconds(app) >= 5 }, "option-click did not play from the word")
+        app.typeKey(.return, modifierFlags: .command)
         screenshot("reopened", of: app)
+
+        // Copying gives plain text with the speakers' names.
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey("c", modifierFlags: .command)
+        XCTAssert(wait { NSPasteboard.general.string(forType: .string)?.contains("Interviewerin") == true }, "nothing copied")
+        // Pasted line breaks become spaces; undoing the paste leaves the document as it was saved.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("Eins\nZwei", forType: .string)
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssert(wait { self.value(of: transcript).contains("Eins Zwei") }, value(of: transcript))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { !self.value(of: transcript).contains("Eins") }, "undo did not remove the paste")
 
         // Without the bookmark the transcript asks for its recording, and Locate brings playback back.
         app.typeKey("w", modifierFlags: .command)
@@ -173,6 +193,14 @@ final class TranscribeUITests: XCTestCase {
         let moved = wait { time.value as? String != before }
         app.typeKey(.return, modifierFlags: .command)
         return moved
+    }
+
+    /// The playback time in whole seconds, from the bar's "m:ss / m:ss".
+    @MainActor
+    private func seconds(_ app: XCUIApplication) -> Int {
+        let label = app.staticTexts["playback time"].value as? String ?? ""
+        let elapsed = label.split(separator: "/").first?.trimmingCharacters(in: .whitespaces) ?? ""
+        return elapsed.split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
     }
 
     @MainActor

@@ -240,12 +240,22 @@ struct TranscriptView: NSViewRepresentable {
                 return false
             }
             if replacement.contains(where: \.isNewline) {
-                let flat = replacement.split(whereSeparator: \.isNewline).joined(separator: " ")
-                DispatchQueue.main.async { textView.insertText(flat, replacementRange: range) }
+                insertFlattened(replacement, in: range, of: textView)
                 return false
             }
             changedLines.insert(lineIndex(at: range.location))
             return true
+        }
+
+        /// Inserts text with its line breaks turned into spaces, as its own change, after the rejected one.
+        private func insertFlattened(_ text: String, in range: NSRange, of textView: NSTextView) {
+            let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+            DispatchQueue.main.async {
+                guard textView.shouldChangeText(in: range, replacementString: flat) else { return }
+                textView.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: flat, attributes: Style.body))
+                textView.didChangeText()
+                textView.setSelectedRange(NSRange(location: range.location + (flat as NSString).length, length: 0))
+            }
         }
 
         func textView(_ textView: NSTextView, shouldChangeTextInRanges ranges: [NSValue], replacementStrings: [String]?)
@@ -256,10 +266,14 @@ struct TranscriptView: NSViewRepresentable {
                 changedLines.formUnion(lines)
                 return true
             }
-            guard let replacementStrings, !replacementStrings.contains(where: { $0.contains(where: \.isNewline) }),
-                ranges.allSatisfy({ paragraph(containing: $0.rangeValue) != nil })
-            else {
+            guard let replacementStrings, ranges.allSatisfy({ paragraph(containing: $0.rangeValue) != nil }) else {
                 NSSound.beep()
+                return false
+            }
+            // Pasting comes this way: text with line breaks is inserted again with spaces.
+            if replacementStrings.contains(where: { $0.contains(where: \.isNewline) }) {
+                if ranges.count == 1 { insertFlattened(replacementStrings[0], in: ranges[0].rangeValue, of: textView) }
+                else { NSSound.beep() }
                 return false
             }
             changedLines.formUnion(lines)
@@ -570,9 +584,20 @@ final class ReadableTextView: NSTextView {
         window?.makeFirstResponder(self)
     }
 
-    /// Pasted and dropped text arrives as plain text in the paragraph's style, and copied text leaves as plain text.
+    /// Pasted and dropped text arrives as plain text in the paragraph's style.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
-    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+
+    /// Copied text leaves as plain text, without the labels' links and colors or the underlines.
+    override func copy(_ sender: Any?) {
+        let text = selectedRanges.map { (string as NSString).substring(with: $0.rangeValue) }.joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    override func cut(_ sender: Any?) {
+        copy(sender)
+        delete(sender)
+    }
 
     override func mouseDown(with event: NSEvent) {
         guard event.modifierFlags.contains(.option), let optionClick else { return super.mouseDown(with: event) }
