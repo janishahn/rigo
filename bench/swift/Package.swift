@@ -5,16 +5,15 @@ let package = Package(
     name: "bench",
     platforms: [.macOS(.v26)],
     dependencies: [
-        .package(
-            url: "https://github.com/FluidInference/FluidAudio.git",
-            revision: "1f2ad03cfe2bc63fe48d99a6216799c85d6c2f63"
-        )
+        // FluidAudio with fluidaudio.patch applied; fluidaudio.sh sets it up.
+        .package(path: "FluidAudio")
     ],
     targets: [
+        .target(name: "Kernels", path: "Kernels"),
         .executableTarget(
             name: "bench-swift",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
+            dependencies: [.product(name: "FluidAudio", package: "FluidAudio"), "Kernels"],
             path: "Sources"
-        )
+        ),
     ]
 )

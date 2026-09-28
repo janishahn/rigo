@@ -4,9 +4,10 @@ version = "0.1.0"
 description = "Benchmarks for local ASR and diarization candidates"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "coremltools>=9.0",
     "huggingface-hub>=0.34",
     "jiwer>=4.0",
-    "mlx-lm>=0.31.3",
+    "mlx-audio>=0.5.5",
     "mlx-qwen3-asr>=0.4.4",
     "mlx-whisper>=0.4.3",
     "numpy>=2.0",
@@ -21,7 +22,8 @@ dependencies = [
 bench-data = "bench.data:main"
 bench-run = "bench.run:main"
 bench-score = "bench.score:main"
-bench-judge = "bench.judge:main"
+bench-interview-set = "bench.interviews:build_set"
+bench-thresholds = "bench.thresholds:main"
 
 [build-system]
 requires = ["hatchling"]

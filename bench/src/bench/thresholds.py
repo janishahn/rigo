@@ -1,0 +1,83 @@
+"""Margin thresholds of the dictionary judge (`parakeet-v3+judge` in `bench-run`), from the candidates stored in
+its results: for each threshold, the WER, the dictionary terms found, extra term occurrences, and how many
+replacements change the text, each on its own making it better or worse. With --absent, the control, where every
+change is a false replacement."""
+
+import argparse
+import json
+
+import numpy as np
+
+from bench.run import RESULTS, SETS, VOCAB_SETS, vocabulary
+from bench.score import errors, normalize, occurrences
+
+
+def select(cands, threshold):
+    """Non-overlapping candidates above the threshold, larger margins first; respellings always."""
+    chosen, used = [], set()
+    pool = [c for c in cands if c["kind"] == "respell" or c["margin"] > threshold]
+    for c in sorted(pool, key=lambda c: -c["margin"] if c["kind"] == "judge" else -np.inf):
+        span = set(range(c["i"], c["j"]))
+        if not span & used:
+            chosen.append(c)
+            used |= span
+    return chosen
+
+
+def apply(words, accepted):
+    """Words with the accepted replacements."""
+    out, k = [], 0
+    for c in sorted(accepted, key=lambda c: c["i"]):
+        out += words[k : c["i"]] + [{"text": w} for w in c["best"].split()]
+        k = c["j"]
+    return out + words[k:]
+
+
+def text(words):
+    return normalize(" ".join(w["text"] for w in words), "de")
+
+
+def sweep(set_name, system):
+    rows = {r["id"]: r for r in map(json.loads, (SETS / set_name / "manifest.jsonl").read_text().splitlines())}
+    files = []
+    for path in sorted((RESULTS / set_name / system).glob("*.json")):
+        result = json.loads(path.read_text())
+        # Candidates index the words before replacement: the parakeet-v3 words of the same file and settings.
+        words = json.loads((RESULTS / set_name / "parakeet-v3" / path.name).read_text())["words"]
+        for c in result["candidates"]:
+            assert " ".join(w["text"] for w in words[c["i"] : c["j"]]) == c["span"], (path, c)
+        files.append((rows[path.stem], words, result))
+    print(f"\n{set_name} {system}\n")
+    print("| threshold | WER % | terms found % | extra | changed | better | worse |")
+    print("|---|---|---|---|---|---|---|")
+    for threshold in [None, 5, 2, 0, -2, -3, -5, -8]:
+        err = n = found = total = extra = changed = better = worse = 0
+        for row, words, result in files:
+            accepted = [] if threshold is None else select(result["candidates"], threshold)
+            ref, base = normalize(row["text"], "de"), text(words)
+            base_errors = errors(ref, base)
+            for c in accepted:
+                alone = text(apply(words, [c]))
+                if alone != base:
+                    delta = errors(ref, alone) - base_errors
+                    changed, better, worse = changed + 1, better + (delta < 0), worse + (delta > 0)
+            hyp = text(apply(words, accepted))
+            err, n = err + errors(ref, hyp), n + len(ref.split())
+            for term in {normalize(t, "de") for t in vocabulary(row) + result["terms"]}:
+                r, h = occurrences(term, ref), occurrences(term, hyp)
+                total, found, extra = total + r, found + min(r, h), extra + max(0, h - r)
+        name = "none" if threshold is None else f"> {threshold}"
+        print(
+            f"| {name} | {100 * err / n:.2f} | {100 * found / total:.1f} | {extra} | {changed} | {better} | {worse} |"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sets", nargs="+", default=VOCAB_SETS)
+    parser.add_argument("--absent", action="store_true", help="the control: terms that are not in the file")
+    args = parser.parse_args()
+    system = "parakeet-v3+judge" + ("-absent" if args.absent else "")
+    for set_name in args.sets:
+        if (RESULTS / set_name / system).exists():
+            sweep(set_name, system)

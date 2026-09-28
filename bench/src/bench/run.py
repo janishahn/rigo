@@ -4,8 +4,11 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+from bisect import bisect_right
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
 BENCH = Path(__file__).resolve().parents[2]
@@ -13,25 +16,115 @@ SETS = BENCH / "data" / "sets"
 RESULTS = BENCH / "results"
 SWIFT = BENCH / "swift"
 SWIFT_BIN = SWIFT / ".build/release/bench-swift"
+HEAD_MODEL = BENCH / "data" / "models" / "joint-head.mlmodelc"  # made by bench.export_head
 
-ASR_SETS = ["de-read", "de-read-phone", "en-read", "de-conv-phone", "de-long-phone"]
-DIAR_SETS = ["de-conv", "de-conv-phone", "voxconverse", "ami-sdm", "ami-mhm"]
+ASR_SETS = [
+    "de-read",
+    "de-read-phone",
+    "en-read",
+    "de-events-phone",
+    "de-conv-phone",
+    "de-long-phone",
+    "de-long-conv-phone",
+    "de-terms",
+    "de-terms-tts-phone",
+    "de-interviews",
+]
+VAD_SETS = ["de-read-phone", "de-conv-phone", "de-events-phone"]
+VOCAB_SETS = ["de-terms", "de-terms-tts-phone", "de-interviews"]
+DIAR_SETS = ["de-conv", "de-conv-phone", "de-long-conv-phone", "de-interviews", "voxconverse", "ami-sdm", "ami-mhm"]
 SYSTEMS = {
-    "parakeet-v3": ("swift", ASR_SETS),
-    "apple": ("swift", ASR_SETS),
-    "whisper-turbo": ("python", ASR_SETS),
-    "qwen3-asr-1.7b": ("python", ASR_SETS),
-    "nemotron3": ("swift", DIAR_SETS),
-    "community1": ("swift", DIAR_SETS),
+    "parakeet-v3": ASR_SETS,
+    "apple": ASR_SETS,
+    "whisper-turbo": ASR_SETS,
+    "qwen3-asr-1.7b": ASR_SETS,
+    "canary-1b-v2": ASR_SETS,
+    "whisper-turbo-german": ASR_SETS,
+    "cohere-transcribe": ASR_SETS,
+    "parakeet-v3+vad": VAD_SETS,
+    "parakeet-v3+judge": VOCAB_SETS,
+    "parakeet-v3+judge-absent": VOCAB_SETS,
+    "whisper-turbo+vad": VAD_SETS,
+    "qwen3-asr-1.7b+vad": VAD_SETS,
+    "nemotron3-fast128": DIAR_SETS,
+    "nemotron3-offline": DIAR_SETS,
+    "community1": DIAR_SETS,
+}
+SWIFT_SYSTEMS = {
+    "parakeet-v3",
+    "parakeet-v3+judge",
+    "parakeet-v3+judge-absent",
+    "apple",
+    "nemotron3-fast128",
+    "nemotron3-offline",
+    "community1",
+    "vad",
 }
 
 
-def command(system, audio, lang, out):
-    if SYSTEMS[system][0] == "swift":
-        argv = [SWIFT_BIN, system, audio, lang, out]
+def command(system, audio, lang, out, *extra):
+    if system in SWIFT_SYSTEMS:
+        argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     else:
-        argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out]
+        argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
     return [str(a) for a in argv]
+
+
+def vocabulary(row):
+    """The words a user would enter for this file: the set's dictionary, or the terms marked in its segments."""
+    return row.get("vocabulary") or sorted({t for s in row["segments"] for t in s.get("terms", [])})
+
+
+def absent_vocabulary(set_name, row):
+    """Terms that are not in the file: the other interviews' terms, or the other term set's terms. Every change
+    a dictionary system makes with them is a false replacement."""
+    from bench.score import normalize, occurrences  # bench.score imports this module
+
+    if set_name == "de-interviews":
+        rows = [json.loads(line) for line in (SETS / set_name / "manifest.jsonl").read_text().splitlines()]
+        pool = {t for r in rows if r["id"] != row["id"] for t in vocabulary(r)}
+    else:
+        other = "de-terms" if set_name == "de-terms-tts-phone" else "de-terms-tts-phone"
+        rows = [json.loads(line) for line in (SETS / other / "manifest.jsonl").read_text().splitlines()]
+        pool = {t for r in rows for t in vocabulary(r)}
+    ref = normalize(row["text"], "de")
+    return sorted(t for t in pool if not occurrences(normalize(t, "de"), ref))
+
+
+def timed(argv):
+    proc = subprocess.run(["/usr/bin/time", "-l", *argv], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stdout + proc.stderr)
+    wall = float(re.search(r"([\d.]+) real", proc.stderr)[1])
+    return wall, int(re.search(r"(\d+)\s+peak memory footprint", proc.stderr)[1]) // 2**20
+
+
+def swapped_out_mb():
+    """Memory swapped out since boot. Swapping during a run makes its time and memory numbers unreliable."""
+    stat = subprocess.run(["vm_stat"], capture_output=True, text=True, check=True).stdout
+    return int(re.search(r"Swapouts:\s+(\d+)", stat)[1]) * int(re.search(r"page size of (\d+) bytes", stat)[1]) // 2**20
+
+
+def speech_only(system, audio, lang, out, tmp):
+    """Time of the whole pipeline; memory of the larger of the two workers."""
+    started = time.perf_counter()
+    _, vad_mb = timed(command("vad", audio, lang, out))
+    speech = json.loads(out.read_text())["speech"]
+    if not speech:
+        out.write_text(json.dumps({"words": [], "speech": []}))
+        return time.perf_counter() - started, vad_mb
+    x, sr = sf.read(audio, dtype="float32")
+    pieces = [x[int(s * sr) : int(e * sr)] for s, e in speech]
+    starts = np.cumsum([0] + [len(p) / sr for p in pieces[:-1]])
+    sf.write(tmp / "speech.wav", np.concatenate(pieces), sr)
+    _, mb = timed(command(system, tmp / "speech.wav", lang, out))
+    result = json.loads(out.read_text())
+    for w in result["words"]:
+        k = bisect_right(starts, (w["start"] + w["end"]) / 2) - 1
+        shift = speech[k][0] - starts[k]
+        w["start"], w["end"] = w["start"] + shift, w["end"] + shift
+    out.write_text(json.dumps(result | {"speech": speech}, ensure_ascii=False))
+    return time.perf_counter() - started, max(vad_mb, mb)
 
 
 def build_swift():
@@ -39,44 +132,67 @@ def build_swift():
 
 
 def run(system, set_name):
-    rows = [json.loads(line) for line in (SETS / set_name / "manifest.jsonl").read_text().splitlines()]
+    manifest = SETS / set_name / "manifest.jsonl"
+    # de-interviews is built from private recordings and is missing for everyone else.
+    if not manifest.exists():
+        print(f"{set_name}: no manifest, skipped")
+        return
+    rows = [json.loads(line) for line in manifest.read_text().splitlines()]
     out_dir = RESULTS / set_name / system
     out_dir.mkdir(parents=True, exist_ok=True)
+    base = system.removesuffix("+vad")
     with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d) / "out.json"
-        warmup = Path(d) / "warmup.wav"
+        d = Path(d)
+        out = d / "out.json"
+        vocab = d / "vocabulary.json"
+        extra = [vocab, HEAD_MODEL] if "+judge" in system else []
+        vocab.write_text(json.dumps(vocabulary(rows[0]), ensure_ascii=False))
         x, sr = sf.read(SETS / set_name / rows[0]["audio"], frames=20 * 16000)
-        sf.write(warmup, x, sr)
-        subprocess.run(command(system, warmup, rows[0]["lang"], tmp), capture_output=True, check=False)
+        sf.write(d / "warmup.wav", x, sr)
+        subprocess.run(command(base, d / "warmup.wav", rows[0]["lang"], out, *extra), capture_output=True, check=False)
 
         for row in rows:
             result_path = out_dir / f"{row['id']}.json"
             if result_path.exists():
                 continue
-            tmp.unlink(missing_ok=True)
-            argv = command(system, SETS / set_name / row["audio"], row["lang"], tmp)
-            proc = subprocess.run(["/usr/bin/time", "-l", *argv], capture_output=True, text=True, check=False)
-            if proc.returncode != 0:
-                (out_dir / f"{row['id']}.log").write_text(proc.stdout + proc.stderr)
+            out.unlink(missing_ok=True)
+            audio = SETS / set_name / row["audio"]
+            terms = absent_vocabulary(set_name, row) if system.endswith("-absent") else vocabulary(row)
+            vocab.write_text(json.dumps(terms, ensure_ascii=False))
+            swap_before = swapped_out_mb()
+            try:
+                if system.endswith("+vad"):
+                    wall, footprint_mb = speech_only(base, audio, row["lang"], out, d)
+                else:
+                    wall, footprint_mb = timed(command(system, audio, row["lang"], out, *extra))
+            except RuntimeError as e:
+                (out_dir / f"{row['id']}.log").write_text(str(e))
                 print(f"{set_name}/{system}/{row['id']}: failed, see .log")
                 continue
-            wall = float(re.search(r"([\d.]+) real", proc.stderr)[1])
-            footprint_mb = int(re.search(r"(\d+)\s+peak memory footprint", proc.stderr)[1]) // 2**20
-            result = json.loads(tmp.read_text()) | {
+            result = json.loads(out.read_text()) | {
                 "wall_s": wall,
                 "footprint_mb": footprint_mb,
+                "swap_mb": swapped_out_mb() - swap_before,
                 "duration": row["duration"],
             }
             result_path.write_text(json.dumps(result, ensure_ascii=False))
-            print(f"{set_name}/{system}/{row['id']}: {row['duration'] / wall:.0f}x real time, {footprint_mb} MB")
+            print(
+                f"{set_name}/{system}/{row['id']}: {row['duration'] / wall:.0f}x real time, {footprint_mb} MB, "
+                f"{result['swap_mb']} MB swapped out"
+            )
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run systems over their sets. Finished files are skipped.")
-    parser.add_argument("systems", nargs="*", choices=list(SYSTEMS), default=list(SYSTEMS))
-    systems = parser.parse_args().systems
-    if any(SYSTEMS[s][0] == "swift" for s in systems):
+    parser.add_argument("systems", nargs="*", choices=list(SYSTEMS), help="default: all")
+    parser.add_argument("--sets", nargs="+", help="run only these sets")
+    args = parser.parse_args()
+    systems = args.systems or list(SYSTEMS)
+    if any(s in SWIFT_SYSTEMS or s.endswith("+vad") for s in systems):
         build_swift()
+    if any("+judge" in s for s in systems) and not HEAD_MODEL.exists():
+        subprocess.run([sys.executable, "-m", "bench.export_head"], check=True)
     for system in systems:
-        for set_name in SYSTEMS[system][1]:
-            run(system, set_name)
+        for set_name in SYSTEMS[system]:
+            if not args.sets or set_name in args.sets:
+                run(system, set_name)

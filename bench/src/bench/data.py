@@ -1,30 +1,69 @@
 import csv
 import io
 import json
+import re
 import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 
+import mlx.core as mx
 import numpy as np
 import pyarrow.parquet as pq
 import soundfile as sf
 from huggingface_hub import hf_hub_download
+from mlx_audio.tts.utils import load_model
 from remotezip import RemoteZip
-from scipy.signal import butter, lfilter, oaconvolve, sosfilt
+from scipy.signal import butter, lfilter, oaconvolve, resample_poly, sosfilt
 
 SR = 16000
 DATA = Path(__file__).resolve().parents[2] / "data"
 RAW = DATA / "raw"
 SETS = DATA / "sets"
+TERMS_SENTENCES = DATA.parent / "terms-sentences.json"
+TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16"
 
 VOXCONVERSE_ZIP = "https://www.robots.ox.ac.uk/~vgg/data/voxconverse/data/voxconverse_test_wav.zip"
 VOXCONVERSE_LABELS = "https://github.com/joonson/voxconverse.git"
 AMI_AUDIO = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.{channel}.wav"
 AMI_RTTM = "https://raw.githubusercontent.com/nttcslab-sp/diar-forced-alignment/master/AMI/test/{m}.rttm"
 AMI_MEETINGS = ["ES2004a", "IS1009a", "TS3003a", "EN2002a"]
+ESC50_ZIP = "https://github.com/karolpiczak/ESC-50/archive/refs/heads/master.zip"
+ESC50_EVENTS = {
+    "breathing",
+    "coughing",
+    "laughing",
+    "sneezing",
+    "clapping",
+    "footsteps",
+    "keyboard_typing",
+    "mouse_click",
+    "door_wood_knock",
+    "door_wood_creaks",
+    "drinking_sipping",
+    "pouring_water",
+    "clock_tick",
+    "clock_alarm",
+    "can_opening",
+    "glass_breaking",
+    "crying_baby",
+    "siren",
+    "car_horn",
+    "church_bells",
+    "dog",
+    "vacuum_cleaner",
+}
+ENGLISH_TERMS = re.compile(
+    r"(?<![\w-])(brexit|fake news|hate speech|big data|green deal|panama papers|paradise papers|luxleaks|roaming"
+    r"|governance|mainstreaming|monitoring|know how|roadmap|flexicurity|net zero|task force|whistleblower"
+    r"|best practice|briefing|safe harbour|geoblocking|cybersecurity|due diligence|lobbying|start-?ups"
+    r"|smart grids|cloud|small business act|privacy shield|outsourcing|private equity|meetings|carbon leakage"
+    r"|screening|offshore|stakeholdern?|soft power|timing|deal|hardware|software)(?![\w-])",
+    re.IGNORECASE,
+)
 
 
 def set_level(x, db):
@@ -135,16 +174,19 @@ def write_item(set_name, file_id, audio, lang, segments, gaps):
         "segments": [{**s, "start": round(s["start"], 3), "end": round(s["end"], 3)} for s in segments],
         "gaps": gaps,
     }
-    with open(out / "manifest.jsonl", "a") as f:
+    with open(out / "manifest.partial.jsonl", "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"{set_name}/{file_id}: {len(audio) / SR / 60:.1f} min")
 
 
 def missing(*set_names):
+    """Whether any of the sets is incomplete; their manifests are removed then, so they are built again. A set is
+    complete once its builder has finished and main() has renamed its partial manifest."""
     if all((SETS / n / "manifest.jsonl").exists() for n in set_names):
         return False
     for n in set_names:
         (SETS / n / "manifest.jsonl").unlink(missing_ok=True)
+        (SETS / n / "manifest.partial.jsonl").unlink(missing_ok=True)
     return True
 
 
@@ -163,24 +205,29 @@ def hf_file(repo, path):
     return hf_hub_download(repo, path, repo_type="dataset", local_dir=RAW / repo)
 
 
+def fleurs_clips(code, rng):
+    with open(hf_file("google/fleurs", f"data/{code}/test.tsv")) as f:
+        rows = list(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    with tarfile.open(hf_file("google/fleurs", f"data/{code}/audio/test.tar.gz")) as tar:
+        audio = {
+            Path(m.name).name: sf.read(io.BytesIO(tar.extractfile(m).read()), dtype="float32")[0]
+            for m in tar
+            if m.isfile()
+        }
+    rng.shuffle(rows)
+    seen, unique, repeats = set(), [], []
+    for r in rows:
+        clip = set_level(trim(audio[r[1]]), -26 + rng.uniform(-3, 3))
+        (repeats if r[0] in seen else unique).append((clip, r[2]))
+        seen.add(r[0])
+    return unique, repeats
+
+
 def fleurs_read(rng):
     if not missing("de-read", "de-read-phone", "de-long-phone", "en-read"):
         return
     for lang, code, files in [("de", "de_de", 2), ("en", "en_us", 1)]:
-        with open(hf_file("google/fleurs", f"data/{code}/test.tsv")) as f:
-            rows = list(csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
-        with tarfile.open(hf_file("google/fleurs", f"data/{code}/audio/test.tar.gz")) as tar:
-            audio = {
-                Path(m.name).name: sf.read(io.BytesIO(tar.extractfile(m).read()), dtype="float32")[0]
-                for m in tar
-                if m.isfile()
-            }
-        rng.shuffle(rows)
-        seen, unique, repeats = set(), [], []
-        for r in rows:
-            clip = set_level(trim(audio[r[1]]), -26 + rng.uniform(-3, 3))
-            (repeats if r[0] in seen else unique).append((clip, r[2]))
-            seen.add(r[0])
+        unique, repeats = fleurs_clips(code, rng)
         for i, utts in enumerate(chunks(unique, 25 * 60)[:files]):
             placements, segments, gaps, total = read_timeline(utts, rng)
             clean = mix(placements, total, rng)
@@ -193,23 +240,135 @@ def fleurs_read(rng):
             write_item("de-long-phone", "de-long-0", long, lang, segments, gaps)
 
 
+def fleurs_events(rng):
+    if not missing("de-events-phone"):
+        return
+    path = RAW / "esc50.zip"
+    if not path.exists():
+        urllib.request.urlretrieve(ESC50_ZIP, path)
+    with zipfile.ZipFile(path) as z:
+        meta = csv.DictReader(io.TextIOWrapper(z.open("ESC-50-master/meta/esc50.csv")))
+        events = [
+            trim(resample_poly(sf.read(io.BytesIO(z.read(f"ESC-50-master/audio/{m['filename']}")))[0], 160, 441))
+            for m in meta
+            if m["category"] in ESC50_EVENTS
+        ]
+    unique, _ = fleurs_clips("de_de", rng)
+    t, placements, segments, gaps = 0.5, [], [], []
+    for i, (x, text) in enumerate(chunks(unique, 25 * 60)[0]):
+        placements.append((t, x))
+        segments.append({"speaker": None, "start": t, "end": t + len(x) / SR, "text": text})
+        t += len(x) / SR + rng.uniform(0.3, 1.0)
+        if i % 4 == 3:
+            event = set_level(events[rng.integers(len(events))], -26 + rng.uniform(-10, 2))
+            placements.append((t + 1.2, event))
+            gaps.append([round(t, 3), round(t + len(event) / SR + 2.4, 3)])
+            t = gaps[-1][1]
+    write_item("de-events-phone", "de-events-0", phone(mix(placements, t + 0.5, rng), rng), "de", segments, gaps)
+
+
+def voxpopuli_speakers(shard, where=None):
+    by_speaker = defaultdict(list)
+    columns = ["audio", "raw_text", "speaker_id"]
+    for r in pq.read_table(hf_file("facebook/voxpopuli", shard), columns=columns, filters=where).to_pylist():
+        if r["speaker_id"] != "None":
+            by_speaker[r["speaker_id"]].append(r)
+    return by_speaker
+
+
+def voxpopuli_clip(r, gain):
+    return set_level(trim(sf.read(io.BytesIO(r["audio"]["bytes"]), dtype="float32")[0]), gain)
+
+
+def voxpopuli_long_conversation(rng):
+    if not missing("de-long-conv-phone"):
+        return
+    shard = "de/train-00000-of-00016.parquet"
+    texts = pq.read_table(hf_file("facebook/voxpopuli", shard), columns=["raw_text", "speaker_id"]).to_pylist()
+    chars = defaultdict(int)
+    for r in texts:
+        chars[r["speaker_id"]] += len(r["raw_text"])
+    ranked = sorted((s for s in chars if s != "None"), key=lambda s: -chars[s])[:6]
+    by_speaker = voxpopuli_speakers(shard, [("speaker_id", "in", ranked)])
+    parts = [{}, {}, {}]
+    for j, spk in enumerate(ranked):
+        gain, clips, total = -26 + rng.uniform(-4, 4), [], 0.0
+        for r in by_speaker[spk]:
+            if total < 14 * 60:
+                clips.append((voxpopuli_clip(r, gain), r["raw_text"]))
+                total += len(clips[-1][0]) / SR
+        a, b = (len(clips) // 2,) * 2 if j == 5 else (len(clips) // 6, len(clips) - len(clips) // 6)
+        parts[0][f"spk{j}"], parts[1][f"spk{j}"], parts[2][f"spk{j}"] = clips[:a], clips[a:b], clips[b:]
+    offset, placements, segments, gaps = 0.0, [], [], []
+    for part in parts:
+        p, s, g, total = conversation_timeline({k: v for k, v in part.items() if v}, rng)
+        placements += [(t + offset, x) for t, x in p]
+        segments += [{**x, "start": x["start"] + offset, "end": x["end"] + offset} for x in s]
+        gaps += [[round(a + offset, 3), round(b + offset, 3)] for a, b in g]
+        offset += total
+    audio = phone(mix(placements, offset, rng), rng)
+    write_item("de-long-conv-phone", "de-long-conv-6spk", audio, "de", segments, gaps)
+
+
+def voxpopuli_terms(rng):
+    if not missing("de-terms"):
+        return
+    utts = []
+    for shard in ["test-00000-of-00001", "validation-00000-of-00001", "train-00000-of-00016"]:
+        rows = pq.read_table(hf_file("facebook/voxpopuli", f"de/{shard}.parquet"), columns=["audio", "raw_text"])
+        for r in rows.to_pylist():
+            if terms := ENGLISH_TERMS.findall(r["raw_text"]):
+                utts.append((voxpopuli_clip(r, -26 + rng.uniform(-3, 3)), r["raw_text"], terms))
+    placements, segments, gaps, total = read_timeline([(x, text) for x, text, _ in utts], rng)
+    for s, (_, _, terms) in zip(segments, utts):
+        s["terms"] = terms
+    write_item("de-terms", "de-terms-0", mix(placements, total, rng), "de", segments, gaps)
+
+
+def tts_terms(rng):
+    if not missing("de-terms-tts-phone"):
+        return
+    shard = "de/validation-00000-of-00001.parquet"
+    columns = ["audio", "raw_text", "speaker_id", "gender"]
+    voices = {"female": {}, "male": {}}
+    for r in pq.read_table(hf_file("facebook/voxpopuli", shard), columns=columns).to_pylist():
+        pool = voices.get(r["gender"], {})
+        if len(pool) < 3 and r["speaker_id"] not in pool:
+            x = sf.read(io.BytesIO(r["audio"]["bytes"]), dtype="float32")[0]
+            if 6 <= len(x) / SR <= 10:
+                pool[r["speaker_id"]] = (x, r["raw_text"])
+    refs = [*voices["female"].values(), *voices["male"].values()]
+    model = load_model(TTS_MODEL)
+    mx.random.seed(1234)
+    utts = []
+    with tempfile.TemporaryDirectory() as d:
+        for i, (x, _) in enumerate(refs):
+            sf.write(Path(d) / f"{i}.wav", x, SR)
+        for i, sentence in enumerate(json.loads(TERMS_SENTENCES.read_text())):
+            for v in [i % 6, (i + 3) % 6]:
+                results = model.generate(
+                    text=sentence["text"], ref_audio=str(Path(d) / f"{v}.wav"), ref_text=refs[v][1], lang_code="german"
+                )
+                y = resample_poly(np.concatenate([np.array(r.audio) for r in results]), SR, model.sample_rate)
+                clip = set_level(trim(y.astype(np.float32)), -26 + rng.uniform(-3, 3))
+                utts.append((clip, sentence["text"], f"voice{v}", sentence["terms"]))
+    placements, segments, gaps, total = read_timeline([(x, text) for x, text, _, _ in utts], rng)
+    for s, (_, _, voice, terms) in zip(segments, utts):
+        s["speaker"], s["terms"] = voice, terms
+    audio = phone(mix(placements, total, rng), rng)
+    write_item("de-terms-tts-phone", "de-terms-tts-0", audio, "de", segments, gaps)
+
+
 def voxpopuli_conversations(rng):
     if not missing("de-conv", "de-conv-phone"):
         return
-    path = hf_file("facebook/voxpopuli", "de/test-00000-of-00001.parquet")
-    by_speaker = defaultdict(list)
-    for r in pq.read_table(path, columns=["audio", "raw_text", "speaker_id"]).to_pylist():
-        if r["speaker_id"] != "None":
-            by_speaker[r["speaker_id"]].append(r)
+    by_speaker = voxpopuli_speakers("de/test-00000-of-00001.parquet")
     ranked = sorted(by_speaker, key=lambda s: -len(by_speaker[s]))
     for pool in [ranked[0:2], ranked[2:6], ranked[6:12]]:
         speakers = {}
         for j, spk in enumerate(pool):
             gain = -26 + rng.uniform(-4, 4)
-            speakers[f"spk{j}"] = [
-                (set_level(trim(sf.read(io.BytesIO(r["audio"]["bytes"]))[0]), gain), r["raw_text"])
-                for r in by_speaker[spk]
-            ]
+            speakers[f"spk{j}"] = [(voxpopuli_clip(r, gain), r["raw_text"]) for r in by_speaker[spk]]
         placements, segments, gaps, total = conversation_timeline(speakers, rng)
         clean = mix(placements, total, rng)
         file_id = f"de-conv-{len(pool)}spk"
@@ -255,5 +414,16 @@ def ami(rng):
 
 
 def main():
-    for build in [fleurs_read, voxpopuli_conversations, voxconverse, ami]:
+    for build in [
+        fleurs_read,
+        fleurs_events,
+        voxpopuli_conversations,
+        voxpopuli_long_conversation,
+        voxpopuli_terms,
+        tts_terms,
+        voxconverse,
+        ami,
+    ]:
         build(np.random.default_rng(1234))
+        for partial in SETS.glob("*/manifest.partial.jsonl"):
+            partial.rename(partial.with_name("manifest.jsonl"))

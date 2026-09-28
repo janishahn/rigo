@@ -1,7 +1,6 @@
 import AVFoundation
 import FluidAudio
 import Foundation
-import FoundationModels
 import Speech
 
 struct Word: Encodable {
@@ -33,13 +32,21 @@ func joinTokens(_ tokens: [Word]) -> [Word] {
     return words.filter { !$0.text.isEmpty }
 }
 
-func parakeet(_ audio: URL) async throws -> [Word] {
+/// Parakeet's decoder runs on the CPU while the encoder runs on the Neural Engine. Six chunk workers instead of
+/// FluidAudio's default four keep the encoder busy on the M3 (704 s of audio: 1.89 s instead of 2.02 s, same
+/// text); more workers gain nothing.
+let parakeetWorkers = 6
+
+func parakeetResult(_ audio: URL) async throws -> ASRResult {
     let version = AsrModelVersion.v3
-    let asr = AsrManager(config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize))
+    let asr = AsrManager(config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize, parallelChunkConcurrency: parakeetWorkers))
     try await asr.loadModels(try await AsrModels.downloadAndLoad(version: version))
     var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-    let result = try await asr.transcribe(audio, decoderState: &state)
-    return joinTokens((result.tokenTimings ?? []).map {
+    return try await asr.transcribe(audio, decoderState: &state)
+}
+
+func words(_ result: ASRResult) -> [Word] {
+    joinTokens((result.tokenTimings ?? []).map {
         Word(text: $0.token, start: $0.startTime, end: $0.endTime, conf: Double($0.confidence))
     })
 }
@@ -74,8 +81,7 @@ func apple(_ audio: URL, lang: String) async throws -> [Word] {
     return joinTokens(try await collector.value)
 }
 
-func nemotron(_ audio: URL) async throws -> [Turn] {
-    let config = Nemotron3Config.fast128
+func nemotron(_ audio: URL, config: Nemotron3Config) async throws -> [Turn] {
     let diarizer = Nemotron3Diarizer(config: config, models: try await Nemotron3Models.loadFromHuggingFace(config: config))
     let (probabilities, frames) = try diarizer.processComplete(try AudioConverter().resampleAudioFile(audio))
     return Nemotron3Diarizer.segments(probabilities: probabilities, frameCount: frames).map {
@@ -92,54 +98,28 @@ func community1(_ audio: URL) async throws -> [Turn] {
     }
 }
 
-@Generable
-struct Decision {
-    @Guide(description: "0 keeps the original words; 1 or higher picks that replacement")
-    var choice: Int
-}
-
-struct JudgeCase: Decodable {
-    let sentence: String
-    let span: String
-    let candidates: [String]
-    let expected: Int
-}
-
-struct JudgeCases: Decodable {
-    let instructions: String
-    let cases: [JudgeCase]
-}
-
-func judge(_ path: String) async throws {
-    let spec = try JSONDecoder().decode(JudgeCases.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
-    guard case .available = SystemLanguageModel.default.availability else {
-        print("apple-foundation-model: unavailable (\(SystemLanguageModel.default.availability))")
-        return
-    }
-    var correct = 0
-    let start = Date()
-    for c in spec.cases {
-        let options = ["0: keep \"\(c.span)\""] + c.candidates.enumerated().map { "\($0.offset + 1): \($0.element)" }
-        let prompt = "Sentence: \(c.sentence)\nSuspect span: \(c.span)\nOptions:\n\(options.joined(separator: "\n"))"
-        let session = LanguageModelSession(instructions: spec.instructions)
-        let decision = try await session.respond(to: prompt, generating: Decision.self).content
-        correct += decision.choice == c.expected ? 1 : 0
-    }
-    let ms = Int(Date().timeIntervalSince(start) * 1000) / spec.cases.count
-    print("apple-foundation-model: \(correct)/\(spec.cases.count) correct, \(ms) ms/case")
+func vad(_ audio: URL) async throws -> [[Double]] {
+    let manager = try await VadManager(config: VadConfig(defaultThreshold: 0.3))
+    let config = VadSegmentationConfig(minSilenceDuration: 2.0, maxSpeechDuration: .infinity, speechPadding: 0.4)
+    let segments = try await manager.segmentSpeech(try AudioConverter().resampleAudioFile(audio), config: config)
+    return segments.map { [$0.startTime, $0.endTime] }
 }
 
 let args = CommandLine.arguments
-if args[1] == "judge" {
-    try await judge(args[2])
-    exit(0)
-}
 let audio = URL(fileURLWithPath: args[2])
 let out = URL(fileURLWithPath: args[4])
 switch args[1] {
-case "parakeet-v3": try JSONEncoder().encode(["words": try await parakeet(audio)]).write(to: out)
+case "parakeet-v3": try JSONEncoder().encode(["words": words(try await parakeetResult(audio))]).write(to: out)
+case "parakeet-v3+judge", "parakeet-v3+judge-absent":
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    let result = try await parakeetJudge(
+        audio, vocabulary: URL(fileURLWithPath: args[5]), headModel: URL(fileURLWithPath: args[6]))
+    try encoder.encode(result).write(to: out)
 case "apple": try JSONEncoder().encode(["words": try await apple(audio, lang: args[3])]).write(to: out)
-case "nemotron3": try JSONEncoder().encode(["segments": try await nemotron(audio)]).write(to: out)
+case "nemotron3-fast128": try JSONEncoder().encode(["segments": try await nemotron(audio, config: .fast128)]).write(to: out)
+case "nemotron3-offline": try JSONEncoder().encode(["segments": try await nemotron(audio, config: .offline)]).write(to: out)
 case "community1": try JSONEncoder().encode(["segments": try await community1(audio)]).write(to: out)
+case "vad": try JSONEncoder().encode(["speech": try await vad(audio)]).write(to: out)
 default: fatalError("unknown system \(args[1])")
 }
