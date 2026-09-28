@@ -27,8 +27,9 @@ open Transcribe.xcodeproj
 
 Both tests run the real pipeline end to end:
 
-- `TranscribeUITests` transcribes and saves a short synthetic interview (`interview.m4a`, two macOS voices) through
-  the app's window: `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`. macOS asks once for
-  permission to let the test control the app.
+- `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
+  it transcribes, saves and reopens it, and it cancels a 10-minute version and then transcribes again.
+  `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`; macOS asks once for permission to let the
+  test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;
   its scores must match `parakeet-v3` and `nemotron3-offline`: `uv run bench-run app` in `../bench`.

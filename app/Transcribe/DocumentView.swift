@@ -189,6 +189,7 @@ struct DocumentNamer: NSViewRepresentable {
                 document.fileURL == nil, document.displayName != name
             else { return }
             document.displayName = name
+            document.windowControllers.forEach { $0.synchronizeWindowTitleWithDocumentName() }
         }
     }
 }
