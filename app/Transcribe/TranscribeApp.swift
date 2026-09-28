@@ -4,10 +4,11 @@ import SwiftUI
 struct TranscribeApp: App {
     var body: some Scene {
         DocumentGroup(newDocument: { TranscriptDocument() }) { file in
-            DocumentView(document: file.document)
+            DocumentView(document: file.document, fileURL: file.fileURL)
         }
         .defaultSize(width: 720, height: 820)
         .commands {
+            TextEditingCommands()
             CommandGroup(after: .newItem) {
                 ChooseRecordingButton()
             }
@@ -26,7 +27,7 @@ struct ChooseRecordingButton: View {
 
     var body: some View {
         Button("Choose Recording…") { choosing = true }
-            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .keyboardShortcut("i", modifiers: [.command, .shift])
             .disabled(choosing == nil)
     }
 }

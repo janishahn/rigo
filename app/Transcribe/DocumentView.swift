@@ -5,6 +5,7 @@ import TranscribeKit
 /// A document window: the transcript, or while there is none, choosing a recording and transcribing it.
 struct DocumentView: View {
     @ObservedObject var document: TranscriptDocument
+    let fileURL: URL?
     @Environment(\.undoManager) private var undoManager
     @State private var recording: URL?
     @State private var stage = Pipeline.Stage.preparing
@@ -28,7 +29,9 @@ struct DocumentView: View {
             }
         }
         .frame(minWidth: 480, minHeight: 360)
-        .navigationSubtitle(document.transcript?.recording ?? "")
+        // Untitled, the window already has the recording's name; saved, it has the file's, and the subtitle names the
+        // recording.
+        .navigationSubtitle(fileURL == nil ? "" : document.transcript?.recording ?? "")
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.audio]) { result in
             if case .success(let url) = result { start(url) }
         }

@@ -6,6 +6,11 @@ import XCTest
 final class TranscribeUITests: XCTestCase {
     let recording = Bundle(for: TranscribeUITests.self).url(forResource: "interview", withExtension: "m4a")!
 
+    override func setUp() {
+        // A failed step stops the test, so it does not go on typing into whatever window is in front.
+        continueAfterFailure = false
+    }
+
     @MainActor
     func testTranscribesSavesAndReopens() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -63,10 +68,14 @@ final class TranscribeUITests: XCTestCase {
         for _ in 0..<30 { try output.write(from: buffer) }
 
         let app = launch()
+        // The shortcut of File > Choose Recording… opens the panel.
+        app.typeKey("i", modifierFlags: [.command, .shift])
+        XCTAssert(waitForPanel(in: app), "shift-cmd-I did not open the panel")
+        app.typeKey(.escape, modifierFlags: [])
         choose(long, in: app)
-        let cancel = app.buttons["Cancel"]
-        XCTAssert(cancel.waitForExistence(timeout: 10))
-        cancel.click()
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 10))
+        // Escape is the Cancel button's shortcut.
+        app.typeKey(.escape, modifierFlags: [])
         screenshot("cancelling", of: app)
         XCTAssert(app.buttons["Choose Recording…"].waitForExistence(timeout: 60), "cancel did not return")
         choose(recording, in: app)
@@ -100,15 +109,20 @@ final class TranscribeUITests: XCTestCase {
     /// sheets or dialogs; File > Open is a window of its own.
     @MainActor
     private func goTo(_ path: String, in app: XCUIApplication) {
-        let panels = [app.sheets.firstMatch, app.dialogs.firstMatch, app.windows["open-panel"]]
-        let deadline = Date.now.addingTimeInterval(10)
-        while !panels.contains(where: \.exists) && Date.now < deadline { RunLoop.current.run(until: .now + 0.2) }
-        XCTAssert(panels.contains(where: \.exists), "no panel")
+        XCTAssert(waitForPanel(in: app), "no panel")
         app.typeKey("g", modifierFlags: [.command, .shift])
         app.typeText(path)
         app.typeKey(.return, modifierFlags: [])
         // Let the panel go to the path before the next key.
         RunLoop.current.run(until: .now + 1)
+    }
+
+    @MainActor
+    private func waitForPanel(in app: XCUIApplication) -> Bool {
+        let panels = [app.sheets.firstMatch, app.dialogs.firstMatch, app.windows["open-panel"]]
+        let deadline = Date.now.addingTimeInterval(10)
+        while !panels.contains(where: \.exists) && Date.now < deadline { RunLoop.current.run(until: .now + 0.2) }
+        return panels.contains(where: \.exists)
     }
 
     /// The app's front window only, not the rest of the screen.

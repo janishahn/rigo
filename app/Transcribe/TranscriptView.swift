@@ -97,4 +97,10 @@ final class ReadableTextView: NSTextView {
         let inset = NSSize(width: max(24, (newSize.width - Self.column) / 2), height: 28)
         if textContainerInset != inset { textContainerInset = inset }
     }
+
+    /// Takes the keyboard focus when the transcript appears, so Select All, Copy and Find work without a click.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        window?.makeFirstResponder(self)
+    }
 }
