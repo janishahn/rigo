@@ -32,7 +32,7 @@ struct DocumentView: View {
         // Untitled, the window already has the recording's name; saved, it has the file's, and the subtitle names the
         // recording.
         .navigationSubtitle(fileURL == nil ? "" : document.transcript?.recording ?? "")
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.audio]) { result in
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent]) { result in
             if case .success(let url) = result { start(url) }
         }
         .focusedSceneValue(\.choosingRecording, document.transcript == nil && recording == nil ? $choosing : nil)
@@ -50,7 +50,7 @@ struct DocumentView: View {
             if scoped { url.stopAccessingSecurityScopedResource() }
             problem = Problem(
                 title: "“\(url.lastPathComponent)” can’t be transcribed",
-                message: "Choose an audio file that macOS can play, such as M4A, MP3, WAV or AIFF.")
+                message: "Choose an audio or video file that macOS can play, such as M4A, MP3, WAV or MP4.")
             return
         }
         recording = url
@@ -101,7 +101,7 @@ struct EmptyPane: View {
         ContentUnavailableView {
             Label("No Recording", systemImage: "waveform")
         } description: {
-            Text("Drop an audio file here or choose one. It is transcribed on this Mac and never uploaded.")
+            Text("Drop an audio or video file here or choose one. It is transcribed on this Mac and never uploaded.")
         } actions: {
             Button("Choose Recording…", action: choose)
                 .keyboardShortcut(.defaultAction)
