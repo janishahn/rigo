@@ -14,7 +14,7 @@ Data and results are not committed.
 
 ```bash
 uv sync
-swift/fluidaudio.sh         # clone FluidAudio at the pinned commit and apply fluidaudio.patch
+../vendor/fluidaudio.sh     # clone FluidAudio at the pinned commit and apply fluidaudio.patch
 uv run bench-data           # download the corpora and build data/sets
 uv run bench-run            # run all systems; add names to run only some, --sets to limit the sets
 uv run bench-score          # print the tables and write results/summary.md
@@ -51,15 +51,17 @@ for each diarization system. `bench-data` downloads about 7 GB.
 | `nemotron3-fast128` | NVIDIA Nemotron 3 diarization (Sortformer), `fast128` preset | FluidAudio (Core ML, Neural Engine) |
 | `nemotron3-offline` | The same model, `offline` preset: 27 s chunks and fewer speaker-cache updates | FluidAudio (Core ML, GPU) |
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |
+| `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet v3 and Nemotron 3 offline at the same time, each word with the speaker whose turn overlaps it most. It should match `parakeet-v3` and `nemotron3-offline` | FluidAudio (Core ML) |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |
 
 To add a system, add it to `SYSTEMS` in `src/bench/run.py` with the sets it runs on, and then either add a
 function to `WORKERS` in `src/bench/workers.py`, or add a case to `swift/Sources/main.swift` and the name to
-`SWIFT_SYSTEMS`. A system writes `words` (text, start, end) or `segments` (speaker, start, end).
-FluidAudio is a local clone, pinned to a commit that fixes Nemotron 3 on macOS 27
-([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with `swift/fluidaudio.patch`,
-which gives the judge the encoder output and gives each parallel window its own decoder and joint model: Core ML's
-synchronous prediction is not thread-safe, and FluidAudio shares one instance between its windows.
+`SWIFT_SYSTEMS`. A system writes `words` (text, start, end), `segments` (speaker, start, end) or both.
+FluidAudio is a local clone in `vendor/`, shared with the app, pinned to a commit that fixes Nemotron 3 on macOS 27
+([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with `vendor/fluidaudio.patch`,
+which gives the judge the encoder output, lets Nemotron 3 stop when its task is cancelled, and gives each parallel
+window its own decoder and joint model: Core ML's synchronous prediction is not thread-safe, and FluidAudio shares
+one instance between its windows.
 Move the pin to a release when that fix is released, and update the patch.
 
 ## Sets
@@ -88,7 +90,8 @@ Move the pin to a release when that fix is released, and update the patch.
   1000 reference words. A rough sign of a model switching into English in German speech.
 - DER without a collar and with a ±0.25 s collar, and the error in the number of speakers.
 - cpWER ("who said what"): each word gets the speaker whose turn overlaps it most, then the WER is
-  calculated per speaker with the best speaker mapping. `reference` uses the true speaker turns.
+  calculated per speaker with the best speaker mapping. `reference` uses the true speaker turns, and `own` the
+  speakers a system gave its words itself.
 - Dictionary terms: how many occurrences of each dictionary term in the reference are also in the
   transcript, and how many extra occurrences the transcript has. Terms count as whole words after
   normalization. The dictionary is `dictionary.json` for `de-interviews` and the annotated terms for

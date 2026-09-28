@@ -210,3 +210,16 @@ index 04224dcc..7c2897e6 100644
          }
          logger.debug("ChunkProcessor using worker pool of size \(workers.count)")
          return workers
+diff --git a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
+index d3c8ce3b..40d2a391 100644
+--- a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
++++ b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
+@@ -90,6 +90,8 @@ public final class Nemotron3Diarizer {
+         // per-iteration autorelease drain, long ANE-route runs exhaust the IOSurface
+         // pool after a few thousand calls (issue #752 failure class).
+         while try autoreleasepool(invoking: { () -> Bool in
++            // Stops between chunks when the calling task is cancelled.
++            try Task.checkCancellation()
+             tStage = Date()
+             guard let chunk = loader.next() else { return false }
+             profile.chunkSliceSeconds += Date().timeIntervalSince(tStage)

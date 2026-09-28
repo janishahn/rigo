@@ -74,12 +74,20 @@ def main():
         ref = manifests[set_name][path.stem]
         res = json.loads(path.read_text())
         by_file[(set_name, path.stem)][system] = res
-        acc = (asr if "words" in res else diar)[(set_name, system)]
-        acc["files"] += 1
-        acc["audio_s"] += res["duration"]
-        acc["wall_s"] += res["wall_s"]
-        acc["footprint_mb"] = max(acc["footprint_mb"], res["footprint_mb"])
+        # A system that writes words and segments, such as the app, counts in both tables.
+        tables = []
         if "words" in res:
+            tables.append(asr)
+        if "segments" in res:
+            tables.append(diar)
+        for table in tables:
+            acc = table[(set_name, system)]
+            acc["files"] += 1
+            acc["audio_s"] += res["duration"]
+            acc["wall_s"] += res["wall_s"]
+            acc["footprint_mb"] = max(acc["footprint_mb"], res["footprint_mb"])
+        if "words" in res:
+            acc = asr[(set_name, system)]
             ref_text, hyp_text = (
                 normalize(ref["text"], ref["lang"]).split(),
                 normalize(" ".join(w["text"] for w in res["words"]), ref["lang"]).split(),
@@ -94,7 +102,8 @@ def main():
             acc["gap_words"] += sum(
                 1 for w in res["words"] for s, e in ref["gaps"] if s + 1 <= (w["start"] + w["end"]) / 2 <= e - 1
             )
-        else:
+        if "segments" in res:
+            acc = diar[(set_name, system)]
             r, h = annotation(ref["segments"]), annotation(res["segments"])
             uem = Segment(0, ref["duration"])
             d0 = der0(r, h, uem=uem, detailed=True)
@@ -133,10 +142,17 @@ def main():
                 terms[(set_name, system)]["extra"] += max(0, in_hyp - in_ref)
             if len(refs) < 2 or not all(refs.values()):
                 continue
-            for diarizer, diarization in turns.items():
+            hyps = {diarizer: words_by_speaker(res["words"], t, lang) for diarizer, t in turns.items()}
+            if res["words"] and "speaker" in res["words"][0]:
+                # The speakers the system gave its words itself, such as the app.
+                own = defaultdict(list)
+                for w in res["words"]:
+                    own[w["speaker"]].append(w["text"])
+                hyps["own"] = {spk: normalize(" ".join(ws), lang) for spk, ws in own.items()}
+            for diarizer, by_speaker in hyps.items():
                 acc = who[(set_name, system, diarizer)]
                 acc["files"] += 1
-                acc["errors"] += speaker_errors(refs, words_by_speaker(res["words"], diarization, lang))
+                acc["errors"] += speaker_errors(refs, by_speaker)
                 acc["ref_words"] += sum(len(t.split()) for t in refs.values())
 
     lines = [

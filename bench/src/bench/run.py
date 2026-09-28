@@ -16,6 +16,8 @@ SETS = BENCH / "data" / "sets"
 RESULTS = BENCH / "results"
 SWIFT = BENCH / "swift"
 SWIFT_BIN = SWIFT / ".build/release/bench-swift"
+APP_KIT = BENCH.parent / "app" / "TranscribeKit"
+APP_BIN = APP_KIT / ".build/release/transcribe"
 HEAD_MODEL = BENCH / "data" / "models" / "joint-head.mlmodelc"  # made by bench.export_head
 
 ASR_SETS = [
@@ -33,6 +35,7 @@ ASR_SETS = [
 VAD_SETS = ["de-read-phone", "de-conv-phone", "de-events-phone"]
 VOCAB_SETS = ["de-terms", "de-terms-tts-phone", "de-interviews"]
 DIAR_SETS = ["de-conv", "de-conv-phone", "de-long-conv-phone", "de-interviews", "voxconverse", "ami-sdm", "ami-mhm"]
+CONV_SETS = ["de-conv-phone", "de-long-conv-phone", "de-interviews"]
 SYSTEMS = {
     "parakeet-v3": ASR_SETS,
     "apple": ASR_SETS,
@@ -49,6 +52,8 @@ SYSTEMS = {
     "nemotron3-fast128": DIAR_SETS,
     "nemotron3-offline": DIAR_SETS,
     "community1": DIAR_SETS,
+    # The app's pipeline end to end: its words should match parakeet-v3, its speakers nemotron3-offline.
+    "app": CONV_SETS,
 }
 SWIFT_SYSTEMS = {
     "parakeet-v3",
@@ -63,7 +68,9 @@ SWIFT_SYSTEMS = {
 
 
 def command(system, audio, lang, out, *extra):
-    if system in SWIFT_SYSTEMS:
+    if system == "app":
+        argv = [APP_BIN, audio, out]
+    elif system in SWIFT_SYSTEMS:
         argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     else:
         argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
@@ -129,6 +136,7 @@ def speech_only(system, audio, lang, out, tmp):
 
 def build_swift():
     subprocess.run(["swift", "build", "-c", "release", "--package-path", SWIFT], check=True)
+    subprocess.run(["swift", "build", "-c", "release", "--package-path", APP_KIT], check=True)
 
 
 def run(system, set_name):
@@ -169,7 +177,11 @@ def run(system, set_name):
                 (out_dir / f"{row['id']}.log").write_text(str(e))
                 print(f"{set_name}/{system}/{row['id']}: failed, see .log")
                 continue
-            result = json.loads(out.read_text()) | {
+            result = json.loads(out.read_text())
+            if system == "app":
+                # The app's transcript document has the speaker turns as turns.
+                result["segments"] = result.pop("turns")
+            result = result | {
                 "wall_s": wall,
                 "footprint_mb": footprint_mb,
                 "swap_mb": swapped_out_mb() - swap_before,
@@ -188,7 +200,7 @@ def main():
     parser.add_argument("--sets", nargs="+", help="run only these sets")
     args = parser.parse_args()
     systems = args.systems or list(SYSTEMS)
-    if any(s in SWIFT_SYSTEMS or s.endswith("+vad") for s in systems):
+    if any(s in SWIFT_SYSTEMS or s.endswith("+vad") or s == "app" for s in systems):
         build_swift()
     if any("+judge" in s for s in systems) and not HEAD_MODEL.exists():
         subprocess.run([sys.executable, "-m", "bench.export_head"], check=True)

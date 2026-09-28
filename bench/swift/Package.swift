@@ -5,8 +5,8 @@ let package = Package(
     name: "bench",
     platforms: [.macOS(.v26)],
     dependencies: [
-        // FluidAudio with fluidaudio.patch applied; fluidaudio.sh sets it up.
-        .package(path: "FluidAudio")
+        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up.
+        .package(path: "../../vendor/FluidAudio")
     ],
     targets: [
         .target(name: "Kernels", path: "Kernels"),

@@ -6,4 +6,6 @@ __pycache__/
 
 bench/data/
 bench/results/
-bench/swift/FluidAudio/
+vendor/FluidAudio/
+
+xcuserdata/
