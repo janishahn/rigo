@@ -20,8 +20,8 @@ public enum Pipeline {
         /// way. The dictionary terms are judged meanwhile.
         case findingSpeakers(Double?)
         /// The words and the speakers are done: how much of the recording Apple's recognizer has heard for a second
-        /// opinion on the words (`SecondOpinion`), or nil while it still loads. It started after the words, so it can
-        /// be well on its way.
+        /// opinion on the words (`SecondOpinion`), or nil while it still loads. It started with the transcription, so
+        /// it can be well on its way.
         case checkingWords(Double?)
     }
 
@@ -55,6 +55,21 @@ public enum Pipeline {
             try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
         }
         stage(.preparing)
+        // Apple's recognizer needs the language. The first minute tells it, so it can listen from the start; its
+        // progress is the stage's once the speakers are told apart.
+        let wordsProgress = Mutex((fraction: Double?.none, reporting: false))
+        let reportWords = { @Sendable (fraction: Double) in
+            let reporting = wordsProgress.withLock {
+                $0.fraction = fraction
+                return $0.reporting
+            }
+            if reporting { stage(.checkingWords(fraction)) }
+        }
+        let early = secondOpinion ? await firstMinuteLocale(audio, models: asrModels) : nil
+        let earlyWords = early.map { locale in
+            Task { try await SecondOpinion.words(of: audio, locale: locale, progress: reportWords) }
+        }
+        defer { earlyWords?.cancel() }
         // The speaker model's progress is the stage's once the words are done.
         let speakersProgress = Mutex((fraction: Double?.none, reporting: false))
         async let speakers = speakerTurns(audio, models: speakerModels) { fraction in
@@ -75,16 +90,11 @@ public enum Pipeline {
         }))
 
         let recognized = words(result.tokenTimings ?? [])
-        // Apple's recognizer listens while the speakers are told apart; its progress is the stage's once they are.
-        let wordsProgress = Mutex((fraction: Double?.none, reporting: false))
         async let alternatives = secondOpinion
-            ? listen(audio, to: recognized.map { Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0) }) { fraction in
-                let reporting = wordsProgress.withLock {
-                    $0.fraction = fraction
-                    return $0.reporting
-                }
-                if reporting { stage(.checkingWords(fraction)) }
-            } : nil
+            ? listen(
+                audio, to: recognized.map { Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0) },
+                early: early.flatMap { locale in earlyWords.map { (locale, $0) } }, progress: reportWords)
+            : nil
         let matches =
             try await judge.map {
                 try Judge.matches(
@@ -113,11 +123,37 @@ public enum Pipeline {
     }
 
     /// Apple's second opinion, or nil where there is none: a language it does not know, or no model for it and no
-    /// connection to download one. It never stops the transcription.
-    static func listen(_ audio: URL, to words: [Transcript.Word], progress: @escaping @Sendable (Double) -> Void) async
-        -> [Transcript.Alternative]?
-    {
-        try? await SecondOpinion.alternatives(of: audio, words: words, progress: progress)
+    /// connection to download one. It never stops the transcription. What Apple heard from the start is used when
+    /// the whole transcript is in the language the first minute was.
+    static func listen(
+        _ audio: URL, to words: [Transcript.Word], early: (locale: Locale, words: Task<[SecondOpinion.Word], Error>)?,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async -> [Transcript.Alternative]? {
+        guard let locale = await SecondOpinion.locale(of: words) else { return nil }
+        if let early, early.locale == locale, let heard = try? await early.words.value {
+            return SecondOpinion.alternatives(words, heard)
+        }
+        early?.words.cancel()
+        guard let heard = try? await SecondOpinion.words(of: audio, locale: locale, progress: progress) else { return nil }
+        return SecondOpinion.alternatives(words, heard)
+    }
+
+    /// The language of the recording's first minute, as Apple's recognizer knows it, from Parakeet's words for it.
+    static func firstMinuteLocale(_ audio: URL, models: AsrModels) async -> Locale? {
+        guard let file = try? AVAudioFile(forReading: audio) else { return nil }
+        let frames = AVAudioFrameCount(min(file.length, AVAudioFramePosition(file.processingFormat.sampleRate * 60)))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames),
+            (try? file.read(into: buffer, frameCount: frames)) != nil
+        else { return nil }
+        let version = AsrModelVersion.v3
+        let asr = AsrManager(
+            config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize))
+        guard (try? await asr.loadModels(models)) != nil else { return nil }
+        var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+        guard let result = try? await asr.transcribe(buffer, decoderState: &state) else { return nil }
+        return await SecondOpinion.locale(of: words(result.tokenTimings ?? []).map {
+            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
+        })
     }
 
     /// The matches of dictionary terms added after the recording was transcribed. The judge needs the encoder output
