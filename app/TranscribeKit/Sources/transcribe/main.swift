@@ -1,14 +1,23 @@
 import Foundation
 import TranscribeKit
 
-/// Transcribes a recording with the app's pipeline and writes the transcript document, which the app opens. The
-/// benchmark runs it as the system `app`.
-let args = CommandLine.arguments
-guard args.count == 3 else {
-    print("usage: transcribe <audio> <out.transcript>")
+/// Transcribes a recording with the app's pipeline and writes the transcript document, which the app opens. With
+/// `--terms`, a JSON array of dictionary terms, the transcript has the judge's matches; with `--second-opinion`, what
+/// Apple's recognizer heard differently. The benchmark runs it as the systems `app`, `app+judge` and `app+second`.
+var args = Array(CommandLine.arguments.dropFirst())
+var terms: [String] = []
+if let flag = args.firstIndex(of: "--terms"), flag + 1 < args.count {
+    terms = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[flag + 1])))
+    args.removeSubrange(flag...flag + 1)
+}
+let secondOpinion = args.contains("--second-opinion")
+args.removeAll { $0 == "--second-opinion" }
+guard args.count == 2, !args.contains("--terms") else {
+    print("usage: transcribe <audio> <out.transcript> [--terms <terms.json>] [--second-opinion]")
     exit(2)
 }
-let transcript = try await Pipeline.transcribe(URL(fileURLWithPath: args[1])) { _ in }
+let audio = URL(fileURLWithPath: args[0])
+let transcript = try await Pipeline.transcribe(audio, terms: terms, secondOpinion: secondOpinion) { _ in }
 let encoder = JSONEncoder()
 encoder.outputFormatting = .sortedKeys
-try encoder.encode(transcript).write(to: URL(fileURLWithPath: args[2]))
+try encoder.encode(transcript).write(to: URL(fileURLWithPath: args[1]))

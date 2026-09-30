@@ -15,6 +15,17 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var speakerNames: [String?]
     /// Corrected paragraphs.
     public var edits: [Edit]
+    /// Recognized words the user marked as right although they were recognized with little confidence.
+    public var confirmed: Set<Int>
+    /// Each speaker's colour, an index into the app's palette, by speaker number; nil for the default.
+    public var speakerColors: [Int?]
+    /// Dictionary terms the judge heard in place of recognized words.
+    public var matches: [Match]
+    /// The dictionary terms this recording was checked for, so terms added later are checked once.
+    public var judgedTerms: [String]
+    /// Where a second recognizer heard the recording differently; nil until it has listened, or where it does not
+    /// know the language.
+    public var alternatives: [Alternative]?
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -42,6 +53,58 @@ public struct Transcript: Codable, Sendable, Equatable {
         }
     }
 
+    /// A dictionary term the judge heard in place of recognized words.
+    public struct Match: Codable, Sendable, Equatable {
+        /// The recognized words the term replaces.
+        public var words: Range<Int>
+        /// Their replacement: the term with the words' punctuation, e.g. "Wieczorek," for "Wig zurück,".
+        public var text: String
+        public var term: String
+        /// How much more likely the audio is with the term than with the recognized words, as a difference of log
+        /// likelihoods; nil for a respelling (the same letters with other spaces or hyphens), which is always right.
+        public var margin: Double?
+        public var state: State
+
+        public enum State: String, Codable, Sendable { case pending, accepted, dismissed }
+
+        public init(words: Range<Int>, text: String, term: String, margin: Double?, state: State = .pending) {
+            self.words = words
+            self.text = text
+            self.term = term
+            self.margin = margin
+            self.state = state
+        }
+    }
+
+    /// Recognized words a second recognizer (`SecondOpinion`) heard differently.
+    public struct Alternative: Codable, Sendable, Equatable {
+        public var words: Range<Int>
+        /// What it heard instead, with its punctuation; empty where it heard nothing.
+        public var text: String
+        public var state: Match.State
+
+        public init(words: Range<Int>, text: String, state: Match.State = .pending) {
+            self.words = words
+            self.text = text
+            self.state = state
+        }
+    }
+
+    /// A word of a paragraph as it reads now.
+    public struct Token: Sendable, Equatable {
+        public var word: Word
+        /// The recognized word it is; for a changed word, the recognized words its run of changed words replaced,
+        /// empty for words added between unchanged ones.
+        public var recognized: Range<Int>
+        public var changed: Bool
+
+        public init(word: Word, recognized: Range<Int>, changed: Bool) {
+            self.word = word
+            self.recognized = recognized
+            self.changed = changed
+        }
+    }
+
     public struct Paragraph: Sendable, Equatable {
         public var speaker: Int
         /// The recognized words of the paragraph.
@@ -55,9 +118,13 @@ public struct Transcript: Codable, Sendable, Equatable {
         self.turns = turns
         speakerNames = []
         edits = []
+        confirmed = []
+        speakerColors = []
+        matches = []
+        judgedTerms = []
     }
 
-    // Transcripts written before names, edits and bookmarks existed have none.
+    // Transcripts written before names, edits, bookmarks, the dictionary and the second opinion existed have none.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -67,6 +134,11 @@ public struct Transcript: Codable, Sendable, Equatable {
         turns = try c.decode([Turn].self, forKey: .turns)
         speakerNames = try c.decodeIfPresent([String?].self, forKey: .speakerNames) ?? []
         edits = try c.decodeIfPresent([Edit].self, forKey: .edits) ?? []
+        confirmed = try c.decodeIfPresent(Set<Int>.self, forKey: .confirmed) ?? []
+        speakerColors = try c.decodeIfPresent([Int?].self, forKey: .speakerColors) ?? []
+        matches = try c.decodeIfPresent([Match].self, forKey: .matches) ?? []
+        judgedTerms = try c.decodeIfPresent([String].self, forKey: .judgedTerms) ?? []
+        alternatives = try c.decodeIfPresent([Alternative].self, forKey: .alternatives)
     }
 
     public var speakerCount: Int { (words.map(\.speaker).max() ?? -1) + 1 }
@@ -101,8 +173,15 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// recognized times and confidence; new words share the time between their unchanged neighbours and count as
     /// certain.
     public func words(of paragraph: Paragraph) -> [Word] {
+        tokens(of: paragraph).map(\.word)
+    }
+
+    /// The paragraph's words as they read now, each with the recognized words it stands for.
+    public func tokens(of paragraph: Paragraph) -> [Token] {
         let recognized = words[paragraph.words]
-        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return Array(recognized) }
+        guard let edit = edits.first(where: { $0.words == paragraph.words }) else {
+            return recognized.indices.map { Token(word: words[$0], recognized: $0..<$0 + 1, changed: false) }
+        }
         let typed = edit.text.split(whereSeparator: \.isWhitespace).map(String.init)
         // The recognized word each typed word keeps, found by a diff of the two texts.
         var kept = [Int?](repeating: nil, count: typed.count)
@@ -119,23 +198,28 @@ public struct Transcript: Codable, Sendable, Equatable {
             kept[new] = recognized.startIndex + old
             old += 1
         }
-        var out: [Word] = []
+        var out: [Token] = []
         var new = 0
         while new < typed.count {
             if let k = kept[new] {
-                out.append(words[k])
+                out.append(Token(word: words[k], recognized: k..<k + 1, changed: false))
                 new += 1
                 continue
             }
-            // A run of typed words spans from the end of the kept word before to the start of the kept word after.
+            // A run of typed words replaces the recognized words between the kept word before and the one after,
+            // and spans their time; added words span the gap between their neighbours.
             let run = new..<(typed[new...].indices.first { kept[$0] != nil } ?? typed.count)
-            let from = out.last?.end ?? recognized.first!.start
-            let to = run.upperBound < typed.count ? words[kept[run.upperBound]!].start : recognized.last!.end
+            let before = out.last { !$0.changed }?.recognized.upperBound ?? paragraph.words.lowerBound
+            let after = run.upperBound < typed.count ? kept[run.upperBound]! : paragraph.words.upperBound
+            let from = before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
+            let to = before < after ? words[after - 1].end
+                : run.upperBound < typed.count ? words[kept[run.upperBound]!].start : recognized.last!.end
             let step = max(0, to - from) / Double(run.count)
             for (n, i) in run.enumerated() {
-                out.append(Word(
+                let word = Word(
                     text: typed[i], start: from + Double(n) * step, end: from + Double(n + 1) * step, confidence: 1,
-                    speaker: paragraph.speaker))
+                    speaker: paragraph.speaker)
+                out.append(Token(word: word, recognized: before..<after, changed: true))
             }
             new = run.upperBound
         }

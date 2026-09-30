@@ -1,7 +1,7 @@
-"""Margin thresholds of the dictionary judge (`parakeet-v3+judge` in `bench-run`), from the candidates stored in
-its results: for each threshold, the WER, the dictionary terms found, extra term occurrences, and how many
-replacements change the text, each on its own making it better or worse. With --absent, the control, where every
-change is a false replacement."""
+"""Margin thresholds of the dictionary judge (`parakeet-v3+judge` in `bench-run`, or the app's, `app+judge`), from
+the candidates stored in its results: for each threshold, the WER, the dictionary terms found, extra term
+occurrences, and how many replacements change the text, each on its own making it better or worse. With --absent,
+the control, where every change is a false replacement."""
 
 import argparse
 import json
@@ -50,7 +50,11 @@ def sweep(set_name, system):
     print(f"\n{set_name} {system}\n")
     print("| threshold | WER % | terms found % | extra | changed | better | worse |")
     print("|---|---|---|---|---|---|---|")
+    # The app keeps only the candidates above its review threshold, so lower thresholds cannot be computed.
+    floor = max((result.get("candidates_above", -np.inf) for _, _, result in files), default=-np.inf)
     for threshold in [None, 5, 2, 0, -2, -3, -5, -8]:
+        if threshold is not None and threshold < floor:
+            continue
         err = n = found = total = extra = changed = better = worse = 0
         for row, words, result in files:
             accepted = [] if threshold is None else select(result["candidates"], threshold)
@@ -76,8 +80,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sets", nargs="+", default=VOCAB_SETS)
     parser.add_argument("--absent", action="store_true", help="the control: terms that are not in the file")
+    parser.add_argument("--system", default="parakeet-v3+judge", choices=["parakeet-v3+judge", "app+judge"])
     args = parser.parse_args()
-    system = "parakeet-v3+judge" + ("-absent" if args.absent else "")
+    system = args.system + ("-absent" if args.absent else "")
     for set_name in args.sets:
         if (RESULTS / set_name / system).exists():
             sweep(set_name, system)

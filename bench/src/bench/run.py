@@ -54,7 +54,15 @@ SYSTEMS = {
     "community1": DIAR_SETS,
     # The app's pipeline end to end: its words should match parakeet-v3, its speakers nemotron3-offline.
     "app": CONV_SETS,
+    # The app's pipeline with each file's dictionary: its judge should match parakeet-v3+judge.
+    "app+judge": VOCAB_SETS,
+    "app+judge-absent": VOCAB_SETS,
+    # The app's pipeline with Apple's recognizer as a second opinion: its words should match `app`; bench-second-opinion
+    # scores the marks.
+    "app+second": CONV_SETS,
 }
+# Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
+AUTO, REVIEW = 0.0, -5.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
     "parakeet-v3+judge",
@@ -68,8 +76,10 @@ SWIFT_SYSTEMS = {
 
 
 def command(system, audio, lang, out, *extra):
-    if system == "app":
-        argv = [APP_BIN, audio, out]
+    if system.startswith("app"):
+        argv = [APP_BIN, audio, out] + (["--terms", *extra] if extra else [])
+        if system == "app+second":
+            argv.append("--second-opinion")
     elif system in SWIFT_SYSTEMS:
         argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     else:
@@ -96,6 +106,30 @@ def absent_vocabulary(set_name, row):
         pool = {t for r in rows for t in vocabulary(r)}
     ref = normalize(row["text"], "de")
     return sorted(t for t in pool if not occurrences(normalize(t, "de"), ref))
+
+
+def judged(transcript, terms):
+    """The app's transcript as a judge result: the words with the matches above AUTO applied, each new word with the
+    time of the words it replaces and their speaker, and the matches as `candidates` for bench.thresholds. The app
+    keeps only the candidates above REVIEW, which are enough for any threshold above it: a threshold selects a
+    prefix of the candidates in the order of their margins."""
+    words, candidates, out, k = transcript["words"], [], [], 0
+    for m in sorted(transcript["matches"], key=lambda m: m["words"][0]):
+        i, j = m["words"]
+        kind = "judge" if "margin" in m else "respell"
+        candidates.append(
+            {"i": i, "j": j, "span": " ".join(w["text"] for w in words[i:j]), "term": m["term"], "best": m["text"]}
+            | {"kind": kind, "margin": m.get("margin")}
+        )
+        if kind == "respell" or m["margin"] > AUTO:
+            new = m["text"].split()
+            start, step = words[i]["start"], (words[j - 1]["end"] - words[i]["start"]) / len(new)
+            out += words[k:i] + [
+                {"text": w, "start": start + n * step, "end": start + (n + 1) * step, "speaker": words[i]["speaker"]}
+                for n, w in enumerate(new)
+            ]
+            k = j
+    return {"words": out + words[k:], "candidates": candidates, "candidates_above": REVIEW, "terms": terms}
 
 
 def timed(argv):
@@ -153,7 +187,12 @@ def run(system, set_name):
         d = Path(d)
         out = d / "out.json"
         vocab = d / "vocabulary.json"
-        extra = [vocab, HEAD_MODEL] if "+judge" in system else []
+        if system.startswith("app+judge"):
+            extra = [vocab]
+        elif "+judge" in system:
+            extra = [vocab, HEAD_MODEL]
+        else:
+            extra = []
         vocab.write_text(json.dumps(vocabulary(rows[0]), ensure_ascii=False))
         x, sr = sf.read(SETS / set_name / rows[0]["audio"], frames=20 * 16000)
         sf.write(d / "warmup.wav", x, sr)
@@ -181,6 +220,11 @@ def run(system, set_name):
             if system == "app":
                 # The app's transcript document has the speaker turns as turns.
                 result["segments"] = result.pop("turns")
+            elif system.startswith("app+judge"):
+                # Its speakers are checked by `app`.
+                result = judged(result, terms)
+            elif system == "app+second":
+                del result["turns"]
             result = result | {
                 "wall_s": wall,
                 "footprint_mb": footprint_mb,
@@ -200,9 +244,9 @@ def main():
     parser.add_argument("--sets", nargs="+", help="run only these sets")
     args = parser.parse_args()
     systems = args.systems or list(SYSTEMS)
-    if any(s in SWIFT_SYSTEMS or s.endswith("+vad") or s == "app" for s in systems):
+    if any(s in SWIFT_SYSTEMS or s.endswith("+vad") or s.startswith("app") for s in systems):
         build_swift()
-    if any("+judge" in s for s in systems) and not HEAD_MODEL.exists():
+    if any(s.startswith("parakeet-v3+judge") for s in systems) and not HEAD_MODEL.exists():
         subprocess.run([sys.executable, "-m", "bench.export_head"], check=True)
     for system in systems:
         for set_name in SYSTEMS[system]:

@@ -1,5 +1,7 @@
+@preconcurrency import AVFoundation
 import FluidAudio
 import Foundation
+import Synchronization
 
 /// Transcribes a recording on the device: NVIDIA Parakeet TDT v3 for the words and Nemotron 3 for the speakers,
 /// at the same time. Each word gets the speaker whose turn overlaps it most.
@@ -9,9 +11,18 @@ public enum Pipeline {
         case preparing
         /// The first time only: downloading the models, about 1 GB. The fraction covers both models.
         case downloading(Double)
+        /// The first time a dictionary is used: downloading the part of the speech model that judges its terms,
+        /// about 72 MB.
+        case downloadingDictionary(Double)
         case transcribing(Double)
-        /// The words are done and the speakers are not.
-        case findingSpeakers
+        /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
+        /// through it, or nil while the model still loads. It started with the transcription, so it can be well on its
+        /// way. The dictionary terms are judged meanwhile.
+        case findingSpeakers(Double?)
+        /// The words and the speakers are done: how much of the recording Apple's recognizer has heard for a second
+        /// opinion on the words (`SecondOpinion`), or nil while it still loads. It started after the words, so it can
+        /// be well on its way.
+        case checkingWords(Double?)
     }
 
     /// Parakeet's decoder runs on the CPU while its encoder runs on the Neural Engine. Six chunk workers instead of
@@ -20,21 +31,16 @@ public enum Pipeline {
     /// The speech model's share of the download: about 460 MB of 1 GB.
     static let speechDownloadShare = 0.45
 
-    /// Transcribes the recording, reporting each stage. Cancelling the calling task stops it within a model load or a
-    /// chunk of audio.
-    public static func transcribe(_ audio: URL, stage: @escaping @Sendable (Stage) -> Void) async throws -> Transcript {
+    /// Transcribes the recording, reporting each stage. With dictionary terms, it also finds the recognized words
+    /// that may be one of them and judges them against the audio (`Judge`), in `matches`; with `secondOpinion`, it
+    /// has Apple's recognizer listen too, in `alternatives`. The words stay as recognized. Cancelling the calling task
+    /// stops it within a model load or a chunk of audio.
+    public static func transcribe(
+        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
+    ) async throws -> Transcript {
         stage(.preparing)
-        let version = AsrModelVersion.v3
-        // The first time, the models download one after the other, so the progress is one bar. FluidAudio reports a
-        // repository download as 0-0.5 of its progress and the compilation after it as 0.5-1.
-        let asrModels = try await AsrModels.downloadAndLoad(version: version) { progress in
-            switch progress.phase {
-            case .downloading(_, let files) where files > 0:
-                stage(.downloading(speechDownloadShare * min(progress.fractionCompleted / 0.5, 1)))
-            case .compiling: stage(.preparing)
-            default: break
-            }
-        }
+        // The first time, the models download one after the other, so the progress is one bar.
+        let asrModels = try await speechModels(downloadShare: speechDownloadShare, stage: stage)
         // Loading the speaker model takes seconds, so it loads while the speech model transcribes, unless it has to
         // be downloaded first.
         let speakerModels =
@@ -45,17 +51,132 @@ public enum Pipeline {
                     stage(.downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted))
                 }
             }
+        if !terms.isEmpty && !JudgeFiles.areDownloaded {
+            try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
+        }
         stage(.preparing)
-        async let speakers = speakerTurns(audio, models: speakerModels)
+        // The speaker model's progress is the stage's once the words are done.
+        let speakersProgress = Mutex((fraction: Double?.none, reporting: false))
+        async let speakers = speakerTurns(audio, models: speakerModels) { fraction in
+            let reporting = speakersProgress.withLock {
+                $0.fraction = fraction
+                return $0.reporting
+            }
+            if reporting { stage(.findingSpeakers(fraction)) }
+        }
+        async let judge = terms.isEmpty ? nil : JudgeFiles.load()
 
+        let windows = Judge.Windows()
+        let result = try await recognize(
+            audio, models: asrModels, encoderOutput: terms.isEmpty ? nil : windows, stage: stage)
+        stage(.findingSpeakers(speakersProgress.withLock {
+            $0.reporting = true
+            return $0.fraction
+        }))
+
+        let recognized = words(result.tokenTimings ?? [])
+        // Apple's recognizer listens while the speakers are told apart; its progress is the stage's once they are.
+        let wordsProgress = Mutex((fraction: Double?.none, reporting: false))
+        async let alternatives = secondOpinion
+            ? listen(audio, to: recognized.map { Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0) }) { fraction in
+                let reporting = wordsProgress.withLock {
+                    $0.fraction = fraction
+                    return $0.reporting
+                }
+                if reporting { stage(.checkingWords(fraction)) }
+            } : nil
+        let matches =
+            try await judge.map {
+                try Judge.matches(
+                    recognized.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted,
+                    model: $0.model, tokenizer: $0.tokenizer)
+            } ?? []
+        let turns = try await speakers
+        if secondOpinion {
+            stage(.checkingWords(wordsProgress.withLock {
+                $0.reporting = true
+                return $0.fraction
+            }))
+        }
+        let heard = await alternatives
+        try Task.checkCancellation()
+        let words = recognized.map { word in
+            Transcript.Word(
+                text: word.text, start: word.start, end: word.end, confidence: word.confidence,
+                speaker: speaker(from: word.start, to: word.end, turns: turns))
+        }
+        var transcript = Transcript(
+            recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
+        transcript.matches = matches
+        transcript.alternatives = heard
+        return transcript
+    }
+
+    /// Apple's second opinion, or nil where there is none: a language it does not know, or no model for it and no
+    /// connection to download one. It never stops the transcription.
+    static func listen(_ audio: URL, to words: [Transcript.Word], progress: @escaping @Sendable (Double) -> Void) async
+        -> [Transcript.Alternative]?
+    {
+        try? await SecondOpinion.alternatives(of: audio, words: words, progress: progress)
+    }
+
+    /// The matches of dictionary terms added after the recording was transcribed. The judge needs the encoder output
+    /// of the recording, so Parakeet transcribes it again, reporting `.transcribing`; the transcription is
+    /// deterministic, so its frames line up with `words` and the matches are those `transcribe` finds with these
+    /// terms. Cancelling the calling task stops it within a model load or a chunk of audio.
+    public static func judge(
+        _ audio: URL, words: [Transcript.Word], terms: [String], stage: @escaping @Sendable (Stage) -> Void
+    ) async throws -> [Transcript.Match] {
+        guard !terms.isEmpty else { return [] }
+        stage(.preparing)
+        let asrModels = try await speechModels(downloadShare: 1, stage: stage)
+        if !JudgeFiles.areDownloaded {
+            try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
+        }
+        stage(.preparing)
+        async let judge = JudgeFiles.load()
+        let windows = Judge.Windows()
+        _ = try await recognize(audio, models: asrModels, encoderOutput: windows, stage: stage)
+        let (model, tokenizer) = try await judge
+        return try Judge.matches(
+            words.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted, model: model,
+            tokenizer: tokenizer)
+    }
+
+    /// Parakeet TDT v3, downloaded the first time. FluidAudio reports a repository download as 0-0.5 of its progress
+    /// and the compilation after it as 0.5-1; the download is `downloadShare` of the progress reported.
+    static func speechModels(downloadShare: Double, stage: @escaping @Sendable (Stage) -> Void) async throws
+        -> AsrModels
+    {
+        try await AsrModels.downloadAndLoad(version: .v3) { progress in
+            switch progress.phase {
+            case .downloading(_, let files) where files > 0:
+                stage(.downloading(downloadShare * min(progress.fractionCompleted / 0.5, 1)))
+            case .compiling: stage(.preparing)
+            default: break
+            }
+        }
+    }
+
+    /// Runs Parakeet over the recording, reporting its progress. `encoderOutput` collects the encoder windows for the
+    /// judge.
+    static func recognize(
+        _ audio: URL, models: AsrModels, encoderOutput: Judge.Windows?, stage: @escaping @Sendable (Stage) -> Void
+    ) async throws -> ASRResult {
+        let version = AsrModelVersion.v3
         let asr = AsrManager(
             config: ASRConfig(
                 tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize,
-                parallelChunkConcurrency: parakeetWorkers))
-        try await asr.loadModels(asrModels)
+                parallelChunkConcurrency: parakeetWorkers, encoderOutputHandler: encoderOutput.map { $0.add }))
+        try await asr.loadModels(models)
         let progress = await asr.transcriptionProgressStream
         let reporter = Task {
-            for try await fraction in progress { stage(.transcribing(fraction)) }
+            // The chunks finish out of order, so the progress reported can step back a little.
+            var highest = 0.0
+            for try await fraction in progress {
+                highest = max(highest, fraction)
+                stage(.transcribing(highest))
+            }
         }
         // FluidAudio ends the progress of recordings up to 15 s only when they succeed.
         defer { reporter.cancel() }
@@ -63,15 +184,7 @@ public enum Pipeline {
         let result = try await asr.transcribe(audio, decoderState: &state)
         reporter.cancel()
         _ = await reporter.result
-        stage(.findingSpeakers)
-
-        let turns = try await speakers
-        let words = words(result.tokenTimings ?? []).map { word in
-            Transcript.Word(
-                text: word.text, start: word.start, end: word.end, confidence: word.confidence,
-                speaker: speaker(from: word.start, to: word.end, turns: turns))
-        }
-        return Transcript(recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
+        return result
     }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
@@ -87,15 +200,20 @@ public enum Pipeline {
             && FileManager.default.fileExists(atPath: model.path)
     }
 
-    static func speakerTurns(_ audio: URL, models: sending Nemotron3Models?) async throws -> [Transcript.Turn] {
+    static func speakerTurns(
+        _ audio: URL, models: sending Nemotron3Models?, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> [Transcript.Turn] {
         let loaded: Nemotron3Models
         if let models {
             loaded = models
         } else {
             loaded = try await Nemotron3Models.loadFromHuggingFace(config: .offline)
         }
-        let samples = try AudioConverter().resampleAudioFile(audio)
-        let (probabilities, frames) = try Nemotron3Diarizer(config: .offline, models: loaded).processComplete(samples)
+        // Reading the recording takes about three times as long as the speaker model's pass over it.
+        let readShare = 0.75
+        let samples = try samples(of: audio) { progress(readShare * $0) }
+        let (probabilities, frames) = try Nemotron3Diarizer(config: .offline, models: loaded)
+            .processComplete(samples) { progress(readShare + (1 - readShare) * $0) }
         // The segments are in order of their start, so numbering on first sight numbers speakers by first turn.
         var number: [Int: Int] = [:]
         return Nemotron3Diarizer.segments(probabilities: probabilities, frameCount: frames).map { segment in
@@ -105,6 +223,37 @@ public enum Pipeline {
                 speaker: number[segment.speakerIndex]!, start: (Double(segment.startSeconds) * 100).rounded() / 100,
                 end: (Double(segment.endSeconds) * 100).rounded() / 100)
         }
+    }
+
+    /// The recording at 16 kHz, as FluidAudio's `AudioConverter` reads it and with its converter settings, but a piece
+    /// at a time, reporting the fraction read. At this quality, converting 47 minutes takes about 25 s on an M3, and
+    /// the speaker model tells speakers apart better than at faster settings: on the interviews, a DER of 9.5 %
+    /// instead of 9.9 %. Cancelling the calling task stops it within a piece.
+    static func samples(of audio: URL, progress: (Double) -> Void) throws -> [Float] {
+        let file = try AVAudioFile(forReading: audio)
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        let converter = AVAudioConverter(from: file.processingFormat, to: format)!
+        converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
+        converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
+        let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1 << 16)!
+        let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1 << 16)!
+        var samples: [Float] = []
+        samples.reserveCapacity(Int(Double(file.length) * format.sampleRate / file.processingFormat.sampleRate) + 1)
+        var status = AVAudioConverterOutputStatus.haveData
+        while status == .haveData {
+            try Task.checkCancellation()
+            var error: NSError?
+            status = converter.convert(to: output, error: &error) { _, inputStatus in
+                // AVAudioFile's length is an estimate for AAC and MP3, so reading the last frames can fail.
+                do { try file.read(into: input) } catch { input.frameLength = 0 }
+                inputStatus.pointee = input.frameLength > 0 ? .haveData : .endOfStream
+                return input.frameLength > 0 ? input : nil
+            }
+            if let error { throw error }
+            samples.append(contentsOf: UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength)))
+            progress(Double(file.framePosition) / Double(max(file.length, 1)))
+        }
+        return samples
     }
 
     /// The words of Parakeet's tokens: a token that starts with a space starts a word. A word's confidence is its

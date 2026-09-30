@@ -211,10 +211,21 @@ index 04224dcc..7c2897e6 100644
          logger.debug("ChunkProcessor using worker pool of size \(workers.count)")
          return workers
 diff --git a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
-index d3c8ce3b..40d2a391 100644
+index d3c8ce3b..d0c0070f 100644
 --- a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
 +++ b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
-@@ -90,6 +90,8 @@ public final class Nemotron3Diarizer {
+@@ -67,8 +67,9 @@ public final class Nemotron3Diarizer {
+     ///     emit zero probabilities; streaming state does not advance across them (the
+     ///     skipped region behaves like a pause in the stream). Callers should pre-pad
+     ///     speech regions (~1 s) to protect onsets/offsets.
++    ///   - progress: Called after each chunk with the fraction of the audio processed.
+     public func processComplete(
+-        _ audio: [Float], speechMask: [Bool]? = nil
++        _ audio: [Float], speechMask: [Bool]? = nil, progress: ((Double) -> Void)? = nil
+     ) throws -> (probabilities: [Float], frameCount: Int) {
+         reset()
+         var profile = PipelineProfile()
+@@ -90,6 +91,8 @@ public final class Nemotron3Diarizer {
          // per-iteration autorelease drain, long ANE-route runs exhaust the IOSurface
          // pool after a few thousand calls (issue #752 failure class).
          while try autoreleasepool(invoking: { () -> Bool in
@@ -223,3 +234,19 @@ index d3c8ce3b..40d2a391 100644
              tStage = Date()
              guard let chunk = loader.next() else { return false }
              profile.chunkSliceSeconds += Date().timeIntervalSince(tStage)
+@@ -112,6 +115,7 @@ public final class Nemotron3Diarizer {
+                             0, count: chunkFrames * config.upsampleFactor * config.numSpeakers))
+                     profile.skippedChunks += 1
+                     coreStart = coreEnd
++                    progress?(Double(coreStart) / Double(max(featLength, 1)))
+                     return true
+                 }
+             }
+@@ -145,6 +149,7 @@ public final class Nemotron3Diarizer {
+             total.append(contentsOf: result.probabilities)
+             profile.outputAppendSeconds += Date().timeIntervalSince(tStage)
+             profile.chunkCount += 1
++            progress?(Double(coreStart) / Double(max(featLength, 1)))
+             return true
+         }) {}
+ 

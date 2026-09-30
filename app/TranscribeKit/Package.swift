@@ -13,7 +13,10 @@ let package = Package(
         .package(path: "../../vendor/FluidAudio")
     ],
     targets: [
-        .target(name: "TranscribeKit", dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]),
+        .target(
+            name: "TranscribeKit", dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
+            // Accelerate's current BLAS interface; the judge's matrix products use it.
+            cSettings: [.define("ACCELERATE_NEW_LAPACK")]),
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"]),
     ]
 )

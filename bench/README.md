@@ -18,7 +18,9 @@ uv sync
 uv run bench-data           # download the corpora and build data/sets
 uv run bench-run            # run all systems; add names to run only some, --sets to limit the sets
 uv run bench-score          # print the tables and write results/summary.md
-uv run bench-thresholds     # the dictionary judge's results at other margin thresholds; --absent for the control
+uv run bench-thresholds     # the dictionary judge's results at other margin thresholds; --absent for the control,
+                            # --system app+judge for the app's judge
+uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second)
 ```
 
 ### Interview references
@@ -52,6 +54,8 @@ for each diarization system. `bench-data` downloads about 7 GB.
 | `nemotron3-offline` | The same model, `offline` preset: 27 s chunks and fewer speaker-cache updates | FluidAudio (Core ML, GPU) |
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |
 | `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet v3 and Nemotron 3 offline at the same time, each word with the speaker whose turn overlaps it most. It should match `parakeet-v3` and `nemotron3-offline` | FluidAudio (Core ML) |
+| `app+judge`, `app+judge-absent` | The app's pipeline with the dictionary of `parakeet-v3+judge` and `parakeet-v3+judge-absent`, `transcribe --terms`. Its judge is the same, with the joint's output layer in fp32 on the CPU for every decision; the words have its matches above margin 0 applied, and its matches are the candidates, which it keeps only above −5. It should match `parakeet-v3+judge` | FluidAudio (Core ML), then Swift (Accelerate) |
+| `app+second` | The app's pipeline with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`. Its words should match `app`; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |
 
 To add a system, add it to `SYSTEMS` in `src/bench/run.py` with the sets it runs on, and then either add a
