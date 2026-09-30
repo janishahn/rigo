@@ -4,17 +4,37 @@ A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parake
 with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
 and GPU. Nothing is uploaded; the models download once, about 1 GB.
 
-A transcript is a document (`.transcript`, JSON) that the user saves wherever they keep their research files.
-It keeps a bookmark to its recording but does not contain it, and it keeps the recognized words unchanged: the
-user's corrections and speaker names are stored on top of them.
+A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
+files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
+(`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
+only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
+recognized words unchanged: corrections, speaker names and colours, confirmed words and dictionary matches are
+stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
+a `.transcript` from an earlier version opens as a project with one interview.
+
+The design follows the HTML reference: a typed page with pencil marks. Uncertain words have a wavy underline,
+corrections a pencil line, dictionary suggestions and words heard differently a dotted one; each speaker's turn has a
+stroke down the margin; the recording is a pencil waveform coloured by speaker.
+
+While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
+framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
+transcript opens). Uncertain words it heard the same lose their mark;
+where it heard something else, its words are offered in place of them ("Heard differently": Return replaces, Delete
+keeps). On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
+again as many errors (`bench-second-opinion` in `../bench`).
 
 ## Editing
 
-- Correct the text in place; speaker labels and the breaks between paragraphs stay as they are. Words recognized
-  with low confidence have a dotted underline (View > Uncertain Words).
-- Click a speaker's name to rename them everywhere (also Edit > Rename Speaker…).
-- ⌘↩ plays from the word at the caret, or resumes 2 s before where it paused; ⌥⌘← and ⌥⌘→ skip 5 s; the
-  keyboard's play/pause key works too. ⌥-click a word, or click a time, to play from there.
+- Correct the text in place; the breaks between paragraphs stay as they are.
+- ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover.
+  Return says an uncertain word is right or accepts a dictionary suggestion; Delete dismisses a suggestion. The
+  inspector (Review) lists them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U
+  keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
+  correction.
+- Click a speaker's name in the margin or the header to rename them and pick their colour.
+- Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L
+  skip 3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from
+  there; the play button by a paragraph's time, shown under the pointer, plays that paragraph.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Requirements
@@ -38,9 +58,9 @@ open Transcribe.xcodeproj
 Both tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
-  it transcribes it, plays it, renames a speaker, corrects and undoes, saves, reopens it after quitting the app,
-  plays from an Option-clicked word, copies and pastes, locates the recording when the bookmark is gone, and it
-  cancels a 10-minute version and transcribes again.
+  it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
+  and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
+  pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`; macOS asks once for permission to let the
   test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

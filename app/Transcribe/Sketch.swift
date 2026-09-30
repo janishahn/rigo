@@ -1,6 +1,51 @@
 import AVFoundation
 import SwiftUI
 
+/// The app's colours. Controls use the system's; these are for what the design draws: the page, the speakers and
+/// the uncertain words.
+enum Palette {
+    /// The transcript's page: a warm off-white, a warm near-black in Dark Mode.
+    static let paper = NSColor(light: 0xFAF9F6, dark: 0x1B1A18)
+    /// Uncertain words, and nothing else.
+    static let attention = NSColor(light: 0xB27A12, dark: 0xE0A83A)
+    /// Speaker colours: terracotta, moss, plum, teal, rose and olive. Blue is left to the accent, so a speaker never
+    /// looks like a control.
+    static let speakers: [NSColor] = [
+        NSColor(light: 0xB5622B, dark: 0xE0925A), NSColor(light: 0x4A8A63, dark: 0x7DBB8C),
+        NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2E8585, dark: 0x5DBABA),
+        NSColor(light: 0xA85870, dark: 0xD08AA0), NSColor(light: 0x7D8A3A, dark: 0xAEB964),
+    ]
+    static let speakerColorNames = ["Terracotta", "Moss", "Plum", "Teal", "Rose", "Olive"]
+
+    /// Colours for a new transcript's speakers: the palette in order, starting with the colour farthest in hue from
+    /// the system accent, so the first speaker never looks like the play button or the playhead.
+    @MainActor
+    static func colors(for count: Int) -> [Int?] {
+        func hue(_ color: NSColor) -> CGFloat { color.usingColorSpace(.sRGB)?.hueComponent ?? 0 }
+        let accent = hue(.controlAccentColor)
+        let distance = { (i: Int) -> CGFloat in
+            let d = abs(hue(speakers[i]) - accent)
+            return min(d, 1 - d)
+        }
+        let first = speakers.indices.max { distance($0) < distance($1) } ?? 0
+        return (0..<count).map { ($0 + first) % speakers.count }
+    }
+}
+
+extension NSColor {
+    /// A colour for light and dark appearances, from 0xRRGGBB values.
+    convenience init(light: UInt32, dark: UInt32) {
+        func color(_ rgb: UInt32) -> NSColor {
+            NSColor(
+                srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255,
+                blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+        }
+        self.init(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? color(dark) : color(light)
+        }
+    }
+}
+
 /// Shapes that look drawn by hand: every line wobbles a little, the same way each time.
 enum Sketch {
     /// A deterministic wobble in -1...1 for a seed.
@@ -10,6 +55,25 @@ enum Sketch {
         x &*= 0xBF58_476D_1CE4_E5B9
         x ^= x >> 29
         return CGFloat(x % 2001) / 1000 - 1
+    }
+
+    /// A smooth wobble of about ±1.5 pt along a line, the same for the same x and seed, so pieces of one line drawn
+    /// separately meet exactly.
+    static func drift(_ x: CGFloat, seed: Int) -> CGFloat {
+        let p = CGFloat(seed) * 1.37
+        return 0.8 * sin(x / 23 + p) + 0.45 * sin(x / 9.7 + p * 2.1) + 0.22 * sin(x / 4.3 + p * 3.3)
+    }
+
+    /// A pencil line from x0 to x1 around the height `middle`.
+    static func line(from x0: CGFloat, to x1: CGFloat, middle: CGFloat, seed: Int) -> Path {
+        Path { path in
+            var x = x0
+            path.move(to: CGPoint(x: x, y: middle + drift(x, seed: seed)))
+            while x < x1 {
+                x = min(x + 3, x1)
+                path.addLine(to: CGPoint(x: x, y: middle + drift(x, seed: seed)))
+            }
+        }
     }
 
     /// A line through the points, bent slightly between them like a pen stroke.
@@ -28,86 +92,248 @@ enum Sketch {
     }
 }
 
-/// The loudness of a recording in `count` slices from 0 to 1, for drawing its waveform.
+/// The loudness of a recording, from 0 to 1, in slices of about 50 ms (fewer for long recordings), for drawing its
+/// waveform. Linear loudness, not decibels, so words and pauses stand apart.
 enum Levels {
-    static func load(_ url: URL, count: Int) throws -> [Float] {
+    static func load(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
+        let count = min(4000, max(1, Int(Double(file.length) / format.sampleRate / 0.05)))
         let slice = max(1, Int(file.length) / count)
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(slice))!
-        var decibels: [Float] = []
-        while decibels.count < count, file.framePosition < file.length {
+        var levels: [Float] = []
+        while levels.count < count, file.framePosition < file.length {
             try file.read(into: buffer, frameCount: AVAudioFrameCount(slice))
             let channel = buffer.floatChannelData![0]
             var sum: Float = 0
             for i in 0..<Int(buffer.frameLength) { sum += channel[i] * channel[i] }
-            decibels.append(10 * log10(max(sum / Float(max(1, buffer.frameLength)), 1e-12)))
+            levels.append((sum / Float(max(1, buffer.frameLength))).squareRoot())
         }
-        // Speech is about equally loud slice by slice, so the scale runs from the quieter slices to the loudest,
-        // which makes pauses and loud passages visible.
-        let sorted = decibels.sorted()
-        guard let loudest = sorted.last else { return [] }
-        let quiet = sorted[sorted.count / 10]
-        return decibels.map { max(0.06, min(1, 0.2 + 0.8 * ($0 - quiet) / max(loudest - quiet, 1))) }
+        // Scaled to the loud end of speech, so one shout does not flatten the rest.
+        let loud = levels.sorted()[min(levels.count - 1, levels.count * 98 / 100)]
+        return levels.map { min(1, $0 / max(loud, 1e-6)) }
     }
 }
 
-/// A recording's waveform as a row of pencil strokes. The part before `progress` is drawn in `ink`, the rest faintly.
-struct SketchedWaveform: View {
-    let levels: [Float]
-    var progress: Double = 1
-    var ink: Color = .accentColor
+/// A turn of a speaker, in seconds, for drawing a recording by who speaks when.
+struct SpeakerSpan: Equatable {
+    var start: TimeInterval
+    var end: TimeInterval
+    var color: Color
+}
+
+/// A recording on its way to a transcript: its waveform in pencil, inked as far as it is transcribed; underlined by
+/// a second pen as far as the speakers are told apart; in the speakers' colours once it is done. Minute marks below.
+struct RecordingProgress: View {
+    enum Phase: Equatable {
+        case waiting
+        case transcribing(Double)
+        case speakers(Double)
+        /// Apple's recognizer listening for a second opinion on the words, as far as it has heard.
+        case checking(Double)
+        case done([SpeakerSpan])
+    }
+
+    /// The recording's loudness, nil while it is read.
+    let levels: [Float]?
+    let duration: TimeInterval
+    let phase: Phase
+    @State private var wiped: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let height: CGFloat = 48
+
+    var body: some View {
+        let levels = levels ?? Array(repeating: 0.04, count: 400)
+        let ink = Color.primary.opacity(0.8)
+        VStack(spacing: 6) {
+            ZStack(alignment: .topLeading) {
+                switch phase {
+                case .done(let spans):
+                    PencilWaveform(levels: levels, duration: duration, progress: 1, ink: ink, height: Self.height)
+                        .opacity(1 - wiped)
+                    PencilWaveform(levels: levels, spans: spans, duration: duration, progress: 1, height: Self.height)
+                        .mask(alignment: .leading) {
+                            GeometryReader { size in Rectangle().frame(width: size.size.width * wiped) }
+                        }
+                case .transcribing(let fraction):
+                    PencilWaveform(levels: levels, duration: duration, progress: fraction, ink: ink, height: Self.height)
+                    Canvas { context, size in
+                        let x = size.width * CGFloat(fraction)
+                        let pen = Sketch.stroke(through: [CGPoint(x: x + 0.3, y: 1), CGPoint(x: x - 0.3, y: size.height - 1)], seed: 4, bend: 0.3)
+                        context.stroke(pen, with: .color(.accentColor), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    }
+                    .frame(height: Self.height)
+                case .speakers(let fraction), .checking(let fraction):
+                    PencilWaveform(levels: levels, duration: duration, progress: 1, ink: ink, height: Self.height)
+                    // A second pen underlines the recording as far as the speakers are told apart; dotted, like the
+                    // words heard differently, as far as Apple's recognizer has heard it.
+                    let dotted = if case .checking = phase { true } else { false }
+                    Canvas { context, size in
+                        let pen = Sketch.line(from: 0, to: max(1, size.width * CGFloat(fraction)), middle: size.height - 1.5, seed: 7)
+                        context.stroke(
+                            pen, with: .color(.accentColor),
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: dotted ? [2, 2.5] : []))
+                    }
+                    .frame(height: Self.height + 6)
+                case .waiting:
+                    PencilWaveform(levels: levels, duration: duration, progress: 0, ink: ink, height: Self.height)
+                }
+            }
+            .frame(height: Self.height + 6, alignment: .top)
+            MinuteTicks(duration: duration)
+        }
+        .accessibilityHidden(true)
+        .onChange(of: phase) { old, new in
+            // The speakers' colours wipe in from the left when the transcription finishes here.
+            guard case .done = new, old != new, !reduceMotion else { return }
+            wiped = 0
+            withAnimation(.easeOut(duration: 0.6)) { wiped = 1 }
+        }
+    }
+}
+
+/// Minute marks under a recording, at a step that gives at most seven.
+struct MinuteTicks: View {
+    let duration: TimeInterval
 
     var body: some View {
         Canvas { context, size in
-            let count = max(levels.count, 1)
-            let step = size.width / CGFloat(count)
-            let middle = size.height / 2
-            for (i, level) in levels.enumerated() {
-                let x = (CGFloat(i) + 0.5) * step + Sketch.wobble(i) * step * 0.15
-                let height = max(2, CGFloat(level) * (size.height - 4)) * (1 + Sketch.wobble(i &+ 7) * 0.08)
-                let top = CGPoint(x: x + Sketch.wobble(i &+ 13) * 0.6, y: middle - height / 2)
-                let bottom = CGPoint(x: x - Sketch.wobble(i &+ 17) * 0.6, y: middle + height / 2)
-                let line = Sketch.stroke(through: [top, bottom], seed: i, bend: 0.8)
-                let done = Double(i) / Double(count) < progress
+            guard duration > 0 else { return }
+            let step = [15.0, 30, 60, 120, 300, 600, 900, 1800, 3600].first { duration / $0 <= 7 } ?? 3600
+            var t = step
+            while t < duration - step * 0.3 {
+                let x = size.width * t / duration
                 context.stroke(
-                    line, with: .color(done ? ink : Color.secondary.opacity(0.35)),
-                    style: StrokeStyle(lineWidth: max(1.2, step * 0.5), lineCap: .round))
+                    Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: 5)) },
+                    with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
+                let label = step < 60 ? Duration.seconds(t).formatted(.time(pattern: .minuteSecond)) : "\(Int(t / 60)) min"
+                context.draw(Text(label).font(.caption2).monospacedDigit().foregroundStyle(.tertiary), at: CGPoint(x: x, y: 14))
+                t += step
             }
         }
+        .frame(height: 20)
+    }
+}
+
+/// A recording's loudness as pencil strokes, each in the colour of whoever speaks there, or `ink` outside every
+/// speaker's turn. The part before `progress` is drawn in full, the rest faintly.
+struct PencilWaveform: View {
+    let levels: [Float]
+    var spans: [SpeakerSpan] = []
+    let duration: TimeInterval
+    let progress: Double
+    var ink = Color(nsColor: .tertiaryLabelColor)
+    var height: CGFloat = 32
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let pitch: CGFloat = 3.5
+
+    var body: some View {
+        Canvas { context, size in
+            let strokes = Self.strokes(levels: levels, spans: spans, duration: duration, size: size, ink: ink)
+            let x = size.width * CGFloat(progress)
+            let later = colorScheme == .dark ? 0.45 : 0.38
+            for (clip, opacity) in [(CGRect(x: x, y: 0, width: size.width, height: size.height), later),
+                                    (CGRect(x: -2, y: 0, width: x + 2, height: size.height), 1.0)] {
+                var layer = context
+                layer.clip(to: Path(clip))
+                layer.opacity = opacity
+                for (path, color) in strokes {
+                    layer.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                }
+            }
+        }
+        .frame(height: height)
         .accessibilityHidden(true)
+    }
+
+    /// One stroke every 3.5 pt, its height the mean loudness there, leaning and bending a little, grouped by colour.
+    static func strokes(levels: [Float], spans: [SpeakerSpan], duration: TimeInterval, size: CGSize, ink: Color)
+        -> [(Path, Color)]
+    {
+        let n = Int(size.width / pitch)
+        guard n > 0, !levels.isEmpty, duration > 0 else { return [] }
+        let per = Double(levels.count) / Double(n)
+        let means = (0..<n).map { i -> Float in
+            let a = Int(Double(i) * per), b = max(a + 1, min(levels.count, Int(Double(i + 1) * per)))
+            return levels[a..<b].reduce(0, +) / Float(b - a)
+        }
+        let loud = means.sorted()[min(n - 1, n * 99 / 100)]
+        let middle = size.height / 2
+        var paths: [Int: Path] = [:]
+        var colors: [Color] = spans.map(\.color)
+        let gap = colors.count
+        colors.append(ink)
+        for (i, mean) in means.enumerated() {
+            let t = (Double(i) + 0.5) / Double(n) * duration
+            let key = spans.firstIndex { t >= $0.start - 0.2 && t <= $0.end + 0.2 } ?? gap
+            let h = max(1.2, CGFloat(pow(min(1, mean / max(loud, 1e-6)), 1.15)) * (size.height - 6))
+                * (1 + Sketch.wobble(i) * 0.06)
+            let x = (CGFloat(i) + 0.5) * pitch + Sketch.wobble(i &+ 500) * 0.2
+            let lean = Sketch.wobble(i &+ 1000) * 0.4, bend = Sketch.wobble(i &+ 1500) * 0.45
+            paths[key, default: Path()].move(to: CGPoint(x: x + lean, y: middle - h / 2))
+            paths[key]!.addQuadCurve(to: CGPoint(x: x - lean, y: middle + h / 2), control: CGPoint(x: x + bend, y: middle))
+        }
+        return paths.map { ($0.value, colors[$0.key]) }
     }
 }
 
 /// A tick that draws itself when it appears.
 struct SketchedCheck: View {
+    var color = Color.secondary
     @State private var drawn: CGFloat = 0
 
+    /// The tick of a 16 pt box, drawn in two pen movements.
     struct Tick: Shape {
         func path(in rect: CGRect) -> Path {
-            let w = rect.width, h = rect.height
-            return Sketch.stroke(
-                through: [
-                    CGPoint(x: rect.minX + w * 0.12, y: rect.minY + h * 0.55),
-                    CGPoint(x: rect.minX + w * 0.42, y: rect.minY + h * 0.84),
-                    CGPoint(x: rect.minX + w * 0.9, y: rect.minY + h * 0.14),
-                ],
-                seed: 3, bend: w * 0.06)
+            let s = rect.width / 16
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
+            return Path { path in
+                path.move(to: p(3, 9))
+                path.addCurve(to: p(6.5, 12.8), control1: p(4.5, 10), control2: p(5.5, 11.5))
+                path.addCurve(to: p(13, 3.4), control1: p(8, 8.8), control2: p(10.5, 5.8))
+            }
         }
     }
 
     var body: some View {
         Tick()
             .trim(from: 0, to: drawn)
-            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-            .onAppear { withAnimation(.easeOut(duration: 0.35)) { drawn = 1 } }
+            .stroke(color, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+            .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
     }
 }
 
-/// A pencil circle: going round while `active`, a faint finished circle otherwise.
+/// A cross that draws itself when it appears, for a step that failed.
+struct SketchedCross: View {
+    @State private var drawn: CGFloat = 0
+
+    struct Cross: Shape {
+        func path(in rect: CGRect) -> Path {
+            let s = rect.width / 16
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
+            return Path { path in
+                path.move(to: p(4, 4))
+                path.addCurve(to: p(12, 12.2), control1: p(6.8, 6.6), control2: p(9.4, 9.4))
+                path.move(to: p(12, 4.2))
+                path.addCurve(to: p(4, 12), control1: p(9.3, 6.8), control2: p(6.7, 9.5))
+            }
+        }
+    }
+
+    var body: some View {
+        Cross()
+            .trim(from: 0, to: drawn)
+            .stroke(Color(nsColor: .systemRed), style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
+            .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
+    }
+}
+
+/// A pencil circle going round, for the step in progress.
 struct SketchedCircle: View {
-    var active: Bool
     @State private var turn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Canvas { context, size in
@@ -119,33 +345,36 @@ struct SketchedCircle: View {
                 return CGPoint(x: center.x + rr * cos(a), y: center.y + rr * sin(a))
             }
             let circle = Sketch.stroke(through: points, seed: 11, bend: 0.4)
-            context.stroke(active ? circle.trimmedPath(from: 0, to: 0.72) : circle,
-                           with: .color(active ? .accentColor : Color.secondary.opacity(0.45)),
-                           style: StrokeStyle(lineWidth: active ? 2 : 1.3, lineCap: .round))
+            context.stroke(
+                circle.trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
+                style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
-        .rotationEffect(.degrees(active && turn ? 360 : 0))
-        .animation(active ? .linear(duration: 1.1).repeatForever(autoreverses: false) : .default, value: turn)
+        .rotationEffect(.degrees(turn ? 360 : 0))
+        .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turn)
         .onAppear { turn = true }
     }
 }
 
-/// A rounded rectangle traced by hand with a dashed pen, for a drop target.
+/// A rounded rectangle traced by hand, for a drop target: corners and the middles of the sides a little off.
 struct SketchedOutline: Shape {
     func path(in rect: CGRect) -> Path {
-        let r: CGFloat = 16
-        var points: [CGPoint] = []
-        func side(from a: CGPoint, to b: CGPoint) {
-            let n = max(2, Int(hypot(b.x - a.x, b.y - a.y) / 40))
-            for k in 0..<n {
-                let t = CGFloat(k) / CGFloat(n)
-                points.append(CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
-            }
+        let r: CGFloat = 16, inset: CGFloat = 1.5
+        let (x0, y0, x1, y1) = (rect.minX + inset, rect.minY + inset, rect.maxX - inset, rect.maxY - inset)
+        var k = 29
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            k += 2
+            return CGPoint(x: x + Sketch.wobble(k) * 2, y: y + Sketch.wobble(k + 1) * 2)
         }
-        side(from: CGPoint(x: rect.minX + r, y: rect.minY), to: CGPoint(x: rect.maxX - r, y: rect.minY))
-        side(from: CGPoint(x: rect.maxX, y: rect.minY + r), to: CGPoint(x: rect.maxX, y: rect.maxY - r))
-        side(from: CGPoint(x: rect.maxX - r, y: rect.maxY), to: CGPoint(x: rect.minX + r, y: rect.maxY))
-        side(from: CGPoint(x: rect.minX, y: rect.maxY - r), to: CGPoint(x: rect.minX, y: rect.minY + r))
-        points.append(CGPoint(x: rect.minX + r, y: rect.minY))
-        return Sketch.stroke(through: points, seed: 29, bend: 3)
+        return Path { path in
+            path.move(to: p(x0 + r, y0))
+            path.addQuadCurve(to: p(x1 - r, y0), control: p(rect.midX, y0))
+            path.addQuadCurve(to: p(x1, y0 + r), control: p(x1, y0))
+            path.addQuadCurve(to: p(x1, y1 - r), control: p(x1, rect.midY))
+            path.addQuadCurve(to: p(x1 - r, y1), control: p(x1, y1))
+            path.addQuadCurve(to: p(x0 + r, y1), control: p(rect.midX, y1))
+            path.addQuadCurve(to: p(x0, y1 - r), control: p(x0, y1))
+            path.addQuadCurve(to: p(x0, y0 + r), control: p(x0, rect.midY))
+            path.addQuadCurve(to: p(x0 + r + 1, y0 + 0.5), control: p(x0, y0))
+        }
     }
 }

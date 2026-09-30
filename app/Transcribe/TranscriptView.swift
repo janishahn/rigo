@@ -2,25 +2,24 @@ import AppKit
 import SwiftUI
 import TranscribeKit
 
-/// Words recognized with less confidence than this are marked. On the interview test set that marks 4 % of the
-/// words, a quarter of which are wrong, and finds a third of all wrong words.
-let uncertainBelow: Float = 0.6
-
-/// The transcript as one editable text: a label with the speaker and time before each change of speaker, then
-/// what they said, one paragraph per line. Labels and the breaks between paragraphs cannot be edited. The text is
-/// rendered once; after that the text view owns it, with its own undo, and each changed paragraph is stored in
-/// the document as a correction.
+/// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
+/// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and dictionary suggestions
+/// are marked under the words. Line breaks cannot be edited. The text is rendered once; after that the text view
+/// owns it, with its own undo, and each changed paragraph is stored in the document as a correction.
 struct TranscriptView: NSViewRepresentable {
-    let document: TranscriptDocument
+    let document: ProjectDocument
+    let id: UUID
     let editor: EditorModel
+    /// The transcript as the document has it now; a change of its names, colours or marks redraws them.
+    let transcript: Transcript
     /// The playback time, nil without a playable recording.
     let time: TimeInterval?
     let isPlaying: Bool
-    let showsUncertain: Bool
+    let showsOriginal: Bool
     @Environment(\.undoManager) private var undoManager
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(document: document, editor: editor)
+        Coordinator(document: document, id: id, editor: editor, transcript: transcript)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -43,9 +42,9 @@ struct TranscriptView: NSViewRepresentable {
         textView.isAutomaticDataDetectionEnabled = false
         textView.isAutomaticLinkDetectionEnabled = false
         textView.writingToolsBehavior = .none
-        // Speaker names and times are links that keep their own look.
-        textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
-        textView.backgroundColor = .textBackgroundColor
+        textView.drawsBackground = true
+        textView.backgroundColor = Palette.paper
+        textView.insertionPointColor = .controlAccentColor
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = .width
@@ -56,145 +55,184 @@ struct TranscriptView: NSViewRepresentable {
         scrollView.documentView = textView
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
+        scrollView.drawsBackground = true
+        scrollView.backgroundColor = Palette.paper
 
         let coordinator = context.coordinator
         coordinator.undoManager = undoManager
         coordinator.textView = textView
         textView.delegate = coordinator
-        textView.optionClick = { [weak coordinator] index in coordinator?.play(at: index) }
+        textView.textStorage?.delegate = coordinator
+        textView.coordinator = coordinator
+        coordinator.showsOriginal = showsOriginal
         coordinator.render()
         editor.transcriptView = coordinator
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView)
+        // Dragging the scroller; the wheel and the trackpad reach the text view's scrollWheel.
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(Coordinator.userScrolled), name: NSScrollView.willStartLiveScrollNotification,
+            object: scrollView)
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.undoManager = undoManager
-        coordinator.setShowsUncertain(showsUncertain)
+        coordinator.update(transcript, showsOriginal: showsOriginal)
+        coordinator.textView?.isPlaying = isPlaying
         coordinator.showPlayhead(at: time, following: isPlaying)
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        let document: TranscriptDocument
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
+        let document: ProjectDocument
+        let id: UUID
         let editor: EditorModel
         weak var textView: ReadableTextView?
         var undoManager: UndoManager?
+        private(set) var transcript: Transcript
+        var showsOriginal = false
 
         /// The paragraphs of the recognized words; they do not change while editing.
         let paragraphs: [Transcript.Paragraph]
         /// When each paragraph starts in the recording, for finding the playhead's paragraph.
         let paragraphStarts: [TimeInterval]
-        enum Line: Equatable {
-            case label(speaker: Int)
-            case body(paragraph: Int)
-        }
-        /// The text's lines. Their number never changes: edits cannot add or remove line breaks.
-        private var lines: [Line] = []
-        /// Where each line starts, in UTF-16 units.
-        private var lineStarts: [Int] = []
-        private var bodyLine: [Int] = []
-        /// Each paragraph's words with their times, and where they are in its line.
-        private var words: [[Transcript.Word]] = []
-        private var wordRanges: [[NSRange]] = []
-        /// Lines touched by the change the text view is making.
-        private var changedLines = Set<Int>()
-        private var renaming = false
-        private var showsUncertain = true
+        /// Where each paragraph starts in the text, in UTF-16 units. Their number never changes: edits cannot add
+        /// or remove line breaks.
+        private var starts: [Int] = []
+        /// Each paragraph's words as they read now, where they are in its line, and its marks.
+        private(set) var tokens: [[Transcript.Token]] = []
+        private var tokenRanges: [[NSRange]] = []
+        private(set) var marks: [[Mark]] = []
+        /// The text changed since the paragraphs were last stored, in the text as it is now.
+        private var edited: NSRange?
         private var playhead: NSRange?
         /// The editor's count of jumps (seeks, clicks on a time) this view has scrolled to.
         private var seenJumps = 0
         /// False while the text is being set: the text view reports a selection change before the lines are known.
         private var ready = false
+        /// The popover for the mark being checked, and that mark.
+        private var checkPopover: NSPopover?
+        private(set) var checking: (paragraph: Int, mark: Mark)?
 
-        init(document: TranscriptDocument, editor: EditorModel) {
+        init(document: ProjectDocument, id: UUID, editor: EditorModel, transcript: Transcript) {
             self.document = document
+            self.id = id
             self.editor = editor
-            let transcript = document.transcript!
+            self.transcript = transcript
             paragraphs = transcript.paragraphs
             paragraphStarts = paragraphs.map { transcript.words[$0.words.lowerBound].start }
+        }
+
+        var isTurnStart: [Bool] {
+            paragraphs.indices.map { $0 == 0 || paragraphs[$0].speaker != paragraphs[$0 - 1].speaker }
         }
 
         // MARK: Rendering
 
         func render() {
-            guard let transcript = document.transcript, let textView, let storage = textView.textStorage else { return }
+            guard let textView, let storage = textView.textStorage else { return }
             ready = false
+            let turn = isTurnStart
+            textView.gutter = gutterWidth()
             let text = NSMutableAttributedString()
-            lines = []
-            bodyLine = []
-            var previous: Int?
             for (p, paragraph) in paragraphs.enumerated() {
-                if paragraph.speaker != previous {
-                    lines.append(.label(speaker: paragraph.speaker))
-                    text.append(label(paragraph, in: transcript, first: previous == nil))
-                    previous = paragraph.speaker
-                }
-                bodyLine.append(lines.count)
-                lines.append(.body(paragraph: p))
+                let words = showsOriginal
+                    ? transcript.words[paragraph.words].map(\.text).joined(separator: " ") : transcript.text(of: paragraph)
                 let end = p < paragraphs.count - 1 ? "\n" : ""
-                text.append(NSAttributedString(string: transcript.text(of: paragraph) + end, attributes: Style.body))
+                text.append(NSAttributedString(string: words + end, attributes: attributes(ofParagraph: p, turn)))
             }
             storage.setAttributedString(text)
-            updateLineStarts()
-            words = paragraphs.map { transcript.words(of: $0) }
-            wordRanges = paragraphs.indices.map { tokenRanges(ofParagraph: $0) }
-            textView.typingAttributes = Style.body
+            textView.isEditable = !showsOriginal
+            updateStarts()
+            for p in paragraphs.indices { refresh(paragraph: p) }
             ready = true
-            markUncertainWords()
-            // The caret starts at the beginning, like in any document.
             textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.needsDisplay = true
         }
 
-        private func label(_ paragraph: Transcript.Paragraph, in transcript: Transcript, first: Bool) -> NSAttributedString {
-            let style = first ? Style.firstLabelParagraph : Style.labelParagraph
-            let start = transcript.words[paragraph.words.lowerBound].start
-            let label = NSMutableAttributedString(
-                string: transcript.speakerName(paragraph.speaker), attributes: Style.name(paragraph.speaker, style))
-            label.append(NSAttributedString(string: "  ", attributes: [.font: Style.time, .paragraphStyle: style]))
-            label.append(NSAttributedString(
-                string: Style.clock(start, duration: transcript.duration),
-                attributes: [
-                    .font: Style.time, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: style,
-                    .link: URL(string: "transcribe://time/\(start)")!,
-                ]))
-            label.append(NSAttributedString(string: "\n", attributes: [.font: Style.time, .paragraphStyle: style]))
-            return label
+        /// Takes a newer transcript from the document: redraws what depends on it, and renders the text again when
+        /// it no longer matches, as after the document's own undo.
+        func update(_ new: Transcript, showsOriginal: Bool) {
+            // Text changes not stored yet go first, so the view's text and the document's are compared as they are.
+            storeEdits()
+            let new = document.project.transcripts[id] ?? new
+            let wasOriginal = self.showsOriginal
+            self.showsOriginal = showsOriginal
+            guard new != transcript || wasOriginal != showsOriginal else { return }
+            let old = transcript
+            transcript = new
+            if wasOriginal != showsOriginal || (!showsOriginal && !matchesText(of: new)) {
+                let selection = textView?.selectedRange()
+                render()
+                if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
+                    textView?.setSelectedRange(selection)
+                }
+                return
+            }
+            if old.speakerNames != new.speakerNames { textView?.gutter = gutterWidth() }
+            for p in paragraphs.indices { refresh(paragraph: p) }
+            remapPlayhead()
+            textView?.needsDisplay = true
         }
 
-        // MARK: Lines and words
+        private func matchesText(of transcript: Transcript) -> Bool {
+            guard let string = textView?.string as NSString? else { return true }
+            return paragraphs.indices.allSatisfy { string.substring(with: bodyRange(ofParagraph: $0)) == transcript.text(of: paragraphs[$0]) }
+        }
 
-        private func updateLineStarts() {
+        private func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
+            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96)
+        }
+
+        /// The margin's width: room for the longest speaker name.
+        private func gutterWidth() -> CGFloat {
+            let widest = (0..<transcript.speakerCount).map {
+                (transcript.speakerName($0) as NSString).size(withAttributes: [.font: Style.nameFont]).width
+            }.max() ?? 60
+            return min(max(widest + 28, 88), 180)
+        }
+
+        // MARK: Paragraphs and words
+
+        private func updateStarts() {
             guard let string = textView?.string as NSString? else { return }
-            lineStarts = [0]
+            starts = [0]
             var from = 0
             while from < string.length {
                 let found = string.range(of: "\n", options: .literal, range: NSRange(from..<string.length))
                 guard found.location != NSNotFound else { break }
-                lineStarts.append(found.location + 1)
+                starts.append(found.location + 1)
                 from = found.location + 1
             }
         }
 
-        private func lineIndex(at location: Int) -> Int {
-            var low = 0, high = lineStarts.count - 1
+        func paragraphIndex(at location: Int) -> Int {
+            var low = 0, high = starts.count - 1
             while low < high {
                 let middle = (low + high + 1) / 2
-                if lineStarts[middle] <= location { low = middle } else { high = middle - 1 }
+                if starts[middle] <= location { low = middle } else { high = middle - 1 }
             }
             return low
         }
 
         /// A paragraph's text in the view, without its line break.
-        private func bodyRange(ofParagraph p: Int) -> NSRange {
-            let line = bodyLine[p]
-            let start = lineStarts[line]
-            let end = line + 1 < lineStarts.count ? lineStarts[line + 1] - 1 : (textView?.string as NSString?)?.length ?? start
-            return NSRange(start..<end)
+        func bodyRange(ofParagraph p: Int) -> NSRange {
+            let end = p + 1 < starts.count ? starts[p + 1] - 1 : (textView?.string as NSString?)?.length ?? starts[p]
+            return NSRange(starts[p]..<end)
         }
 
-        private func tokenRanges(ofParagraph p: Int) -> [NSRange] {
-            guard let string = textView?.string as NSString? else { return [] }
+        /// Where the tokens of a paragraph are in the text.
+        func range(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
+            guard !range.isEmpty, range.upperBound <= tokenRanges[p].count else { return nil }
+            let first = tokenRanges[p][range.lowerBound], last = tokenRanges[p][range.upperBound - 1]
+            return NSRange(location: starts[p] + first.location, length: NSMaxRange(last) - first.location)
+        }
+
+        private func refresh(paragraph p: Int) {
+            guard let string = textView?.string as NSString? else { return }
             let body = bodyRange(ofParagraph: p)
             var ranges: [NSRange] = []
             var i = body.location
@@ -204,196 +242,435 @@ struct TranscriptView: NSViewRepresentable {
                 while i < NSMaxRange(body), !Style.isSpace(string.character(at: i)) { i += 1 }
                 if i > start { ranges.append(NSRange(location: start - body.location, length: i - start)) }
             }
-            return ranges
-        }
-
-        /// The paragraph and word at a location, or the next word; the first word of the paragraph after a label.
-        private func word(at location: Int) -> (paragraph: Int, word: Int)? {
-            let line = lineIndex(at: location)
-            switch lines[line] {
-            case .label:
-                guard line + 1 < lines.count, case .body(let p) = lines[line + 1], !words[p].isEmpty else { return nil }
-                return (p, 0)
-            case .body(let p):
-                guard !words[p].isEmpty else { return nil }
-                let offset = location - lineStarts[line]
-                let w = wordRanges[p].firstIndex { NSMaxRange($0) >= offset } ?? wordRanges[p].count - 1
-                return (p, min(w, words[p].count - 1))
+            if tokens.count != paragraphs.count {
+                tokens = Array(repeating: [], count: paragraphs.count)
+                tokenRanges = Array(repeating: [], count: paragraphs.count)
+                marks = Array(repeating: [], count: paragraphs.count)
+            }
+            tokenRanges[p] = ranges
+            if showsOriginal {
+                tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
+                marks[p] = tokens[p].indices.compactMap { j in
+                    let word = tokens[p][j].word, index = tokens[p][j].recognized.lowerBound
+                    return transcript.isUncertain(index)
+                        ? Mark(kind: .uncertain(word: index, confidence: word.confidence), tokens: j..<j + 1)
+                        : nil
+                }
+            } else {
+                tokens[p] = transcript.tokens(of: paragraphs[p])
+                marks[p] = transcript.marks(in: paragraphs[p], tokens: tokens[p])
             }
         }
 
+        /// The paragraph and token at a location, or the next token.
+        func token(at location: Int) -> (paragraph: Int, token: Int)? {
+            let p = paragraphIndex(at: location)
+            guard !tokens[p].isEmpty else { return nil }
+            let offset = location - starts[p]
+            let t = tokenRanges[p].firstIndex { NSMaxRange($0) >= offset } ?? tokenRanges[p].count - 1
+            return (p, min(t, tokens[p].count - 1))
+        }
+
         func time(at location: Int) -> TimeInterval? {
-            word(at: location).map { words[$0.paragraph][$0.word].start }
+            token(at: location).map { tokens[$0.paragraph][$0.token].word.start }
+        }
+
+        func mark(at location: Int) -> (paragraph: Int, mark: Mark)? {
+            guard let (p, t) = token(at: location) else { return nil }
+            return marks[p].first { $0.tokens.contains(t) }.map { (p, $0) }
         }
 
         // MARK: Editing
 
-        /// Edits stay inside one paragraph's text: labels and line breaks cannot change. Pasted line breaks become
-        /// spaces. Undo, redo and renaming change labels on purpose and pass.
+        /// Edits stay inside one paragraph: line breaks cannot change. Pasted line breaks become spaces. Undo and
+        /// redo pass.
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            if renaming || textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true {
-                changedLines.insert(lineIndex(at: range.location))
-                return true
-            }
-            guard let replacement = replacementString, paragraph(containing: range) != nil else {
+            shouldChange([range], [replacementString ?? ""], in: textView)
+        }
+
+        func textView(_ textView: NSTextView, shouldChangeTextInRanges ranges: [NSValue], replacementStrings: [String]?)
+            -> Bool
+        {
+            shouldChange(ranges.map(\.rangeValue), replacementStrings ?? [], in: textView)
+        }
+
+        private func shouldChange(_ ranges: [NSRange], _ replacements: [String], in textView: NSTextView) -> Bool {
+            if textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true { return true }
+            guard !showsOriginal, replacements.count == ranges.count,
+                ranges.allSatisfy({ NSMaxRange($0) <= NSMaxRange(bodyRange(ofParagraph: paragraphIndex(at: $0.location))) })
+            else {
                 NSSound.beep()
                 return false
             }
-            if replacement.contains(where: \.isNewline) {
-                insertFlattened(replacement, in: range, of: textView)
+            // Pasting comes this way too: text with line breaks is inserted again with spaces. Return alone does
+            // nothing.
+            if replacements.contains(where: { $0.contains(where: \.isNewline) }) {
+                if ranges.count == 1, replacements[0].contains(where: { !$0.isNewline }) {
+                    insertFlattened(replacements[0], in: ranges[0], of: textView)
+                } else {
+                    NSSound.beep()
+                }
                 return false
             }
-            changedLines.insert(lineIndex(at: range.location))
+            closeCheck()
             return true
         }
 
         /// Inserts text with its line breaks turned into spaces, as its own change, after the rejected one.
         private func insertFlattened(_ text: String, in range: NSRange, of textView: NSTextView) {
             let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-            DispatchQueue.main.async {
-                guard textView.shouldChangeText(in: range, replacementString: flat) else { return }
-                textView.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: flat, attributes: Style.body))
-                textView.didChangeText()
-                textView.setSelectedRange(NSRange(location: range.location + (flat as NSString).length, length: 0))
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.replace(range, with: flat)
             }
         }
 
-        func textView(_ textView: NSTextView, shouldChangeTextInRanges ranges: [NSValue], replacementStrings: [String]?)
-            -> Bool
-        {
-            let lines = ranges.map { lineIndex(at: $0.rangeValue.location) }
-            if renaming || textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true {
-                changedLines.formUnion(lines)
-                return true
-            }
-            guard let replacementStrings, ranges.allSatisfy({ paragraph(containing: $0.rangeValue) != nil }) else {
-                NSSound.beep()
-                return false
-            }
-            // Pasting comes this way: text with line breaks is inserted again with spaces.
-            if replacementStrings.contains(where: { $0.contains(where: \.isNewline) }) {
-                if ranges.count == 1 { insertFlattened(replacementStrings[0], in: ranges[0].rangeValue, of: textView) }
-                else { NSSound.beep() }
-                return false
-            }
-            changedLines.formUnion(lines)
+        /// Replaces text as the user would, so it can be undone with the rest of the typing.
+        @discardableResult
+        func replace(_ range: NSRange, with text: String) -> Bool {
+            guard let textView else { return false }
+            // Its own undo step, not part of the typing before it.
+            textView.breakUndoCoalescing()
+            guard textView.shouldChangeText(in: range, replacementString: text) else { return false }
+            let p = paragraphIndex(at: range.location)
+            textView.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes(ofParagraph: p)))
+            textView.didChangeText()
+            storeEdits()
+            textView.setSelectedRange(NSRange(location: range.location + (text as NSString).length, length: 0))
             return true
         }
 
-        private func paragraph(containing range: NSRange) -> Int? {
-            guard case .body(let p) = lines[lineIndex(at: range.location)],
-                NSMaxRange(range) <= NSMaxRange(bodyRange(ofParagraph: p))
-            else { return nil }
-            return p
+        /// Every change of the text passes here, typing as well as undo and redo, which the text view makes
+        /// without asking its delegate. The paragraphs are stored once the text storage has finished the change.
+        nonisolated func textStorage(
+            _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange,
+            changeInLength delta: Int
+        ) {
+            guard editedMask.contains(.editedCharacters) else { return }
+            MainActor.assumeIsolated {
+                guard ready else { return }
+                edited = edited.map { NSUnionRange(NSRange(location: $0.location, length: max(0, $0.length + delta)), editedRange) } ?? editedRange
+                DispatchQueue.main.async { [weak self] in self?.storeEdits() }
+            }
+        }
+
+        /// Stores the paragraphs the text changed in, as corrections.
+        func storeEdits() {
+            guard let range = edited, let textView else { return }
+            edited = nil
+            updateStarts()
+            let length = (textView.string as NSString).length
+            let first = paragraphIndex(at: min(range.location, length)), last = paragraphIndex(at: min(NSMaxRange(range), length))
+            for p in first...last {
+                let text = (textView.string as NSString).substring(with: bodyRange(ofParagraph: p))
+                document.setText(text, of: paragraphs[p], in: id)
+            }
+            if let new = document.project.transcripts[id] { transcript = new }
+            for p in first...last { refresh(paragraph: p) }
+            remapPlayhead()
+            textView.needsDisplay = true
         }
 
         func textDidChange(_ notification: Notification) {
-            updateLineStarts()
-            let changed = changedLines.compactMap { line -> Int? in
-                if case .body(let p) = lines[line] { p } else { nil }
-            }
-            changedLines = []
-            for p in changed { store(paragraph: p) }
-        }
-
-        private func store(paragraph p: Int) {
-            guard let textView else { return }
-            let text = (textView.string as NSString).substring(with: bodyRange(ofParagraph: p))
-            document.setText(text, of: paragraphs[p])
-            words[p] = document.transcript?.words(of: paragraphs[p]) ?? []
-            wordRanges[p] = tokenRanges(ofParagraph: p)
-            markUncertain(paragraph: p)
+            textView?.needsDisplay = true
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard ready, let textView else { return }
-            // The body is all one style, so typing at the start of a paragraph does not take a label's style.
-            textView.typingAttributes = Style.body
-            editor.caretTime = time(at: textView.selectedRange().location)
+            let location = textView.selectedRange().location
+            let p = paragraphIndex(at: location)
+            // Typing takes the style of its paragraph, including its spacing.
+            textView.typingAttributes = attributes(ofParagraph: p)
+            editor.caretTime = time(at: location)
             editor.caretMoved = true
+            if let checking, let range = range(ofTokens: checking.mark.tokens, inParagraph: checking.paragraph),
+                !NSLocationInRange(location, NSRange(location: range.location, length: range.length + 1))
+            {
+                closeCheck()
+            }
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? {
             undoManager
         }
 
+        // MARK: Actions on marks
 
+        /// Selects the words of a mark, shows them, and offers what can be done with them.
+        func focus(paragraph p: Int, mark: Mark) {
+            guard let textView, let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }
+            textView.window?.makeFirstResponder(textView)
+            textView.setSelectedRange(range)
+            // The popover stays where the words are when it opens, so they must already be where they stay.
+            textView.layOut(through: range)
+            textView.scrollRangeToVisible(range)
+            if let rect = textView.rects(for: range).first {
+                let visible = textView.visibleRect
+                if rect.minY < visible.minY + 60 || rect.maxY > visible.maxY - 80 {
+                    textView.scroll(NSPoint(x: visible.minX, y: max(0, rect.midY - visible.height * 0.38)))
+                }
+            }
+            showCheck(paragraph: p, mark: mark)
+        }
 
-        // MARK: Links, clicks and renaming
+        func showCheck(paragraph p: Int, mark: Mark) {
+            guard let textView, let range = range(ofTokens: mark.tokens, inParagraph: p),
+                let anchor = textView.rects(for: range).first
+            else { return }
+            closeCheck()
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.animates = true
+            let content = NSHostingController(
+                rootView: CheckPopover(mark: mark, transcript: transcript, text: tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")) {
+                    [weak self] action in self?.perform(action, paragraph: p, mark: mark)
+                })
+            popover.contentViewController = content
+            // Sized before it shows: sized later, it can stay where its first size put it, away from the words.
+            popover.contentSize = content.view.fittingSize
+            popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
+            // The text keeps the keyboard, so typing corrects the words; Return and Delete act on the popover.
+            textView.window?.makeFirstResponder(textView)
+            checkPopover = popover
+            checking = (p, mark)
+        }
 
-        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard let url = link as? URL else { return false }
-            switch url.host() {
-            case "time":
-                if let start = Double(url.lastPathComponent) { editor.play(from: start) }
-            case "speaker":
-                if let speaker = Int(url.lastPathComponent) { rename(speaker, at: charIndex) }
+        func closeCheck() {
+            checkPopover?.close()
+            checkPopover = nil
+            checking = nil
+        }
+
+        enum CheckAction {
+            case play, looksRight, accept, dismiss, revert
+        }
+
+        func perform(_ action: CheckAction, paragraph p: Int, mark: Mark) {
+            storeEdits()
+            switch action {
+            case .play:
+                let words = tokens[p][mark.tokens]
+                if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
+                return
+            case .looksRight:
+                guard case .uncertain(let word, _) = mark.kind else { return }
+                document.update(id, "Looks Right", undoManager: undoManager) { _ = $0.confirmed.insert(word) }
+            case .accept:
+                guard let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }
+                undoManager?.beginUndoGrouping()
+                switch mark.kind {
+                case .suggestion(let m):
+                    if replace(range, with: transcript.matches[m].text) {
+                        document.update(id, "Accept Suggestion", undoManager: undoManager) { $0.matches[m].state = .accepted }
+                    }
+                case .heard(let a):
+                    if replace(range, with: transcript.alternatives![a].text) {
+                        document.update(id, "Replace", undoManager: undoManager) { $0.alternatives![a].state = .accepted }
+                    }
+                case .uncertain, .correction:
+                    break
+                }
+                undoManager?.endUndoGrouping()
+            case .dismiss:
+                switch mark.kind {
+                case .suggestion(let m):
+                    document.update(id, "Dismiss Suggestion", undoManager: undoManager) { $0.matches[m].state = .dismissed }
+                case .heard(let a):
+                    document.update(id, "Keep Words", undoManager: undoManager) { $0.alternatives![a].state = .dismissed }
+                case .uncertain, .correction:
+                    return
+                }
+            case .revert:
+                guard case .correction(let original, let term) = mark.kind,
+                    let range = range(ofTokens: mark.tokens, inParagraph: p)
+                else { return }
+                // Read before the text changes under the tokens.
+                let recognized = tokens[p][mark.tokens.lowerBound].recognized
+                let text = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
+                undoManager?.beginUndoGrouping()
+                if replace(range, with: original) {
+                    // A dictionary match or a second opinion that made the change is set aside.
+                    document.update(id, "Revert", undoManager: undoManager) { transcript in
+                        for i in transcript.matches.indices
+                        where transcript.matches[i].words == recognized && transcript.matches[i].text == text {
+                            transcript.matches[i].state = .dismissed
+                        }
+                        for i in transcript.alternatives?.indices ?? 0..<0
+                        where transcript.alternatives![i].words == recognized && transcript.alternatives![i].text == text {
+                            transcript.alternatives![i].state = .dismissed
+                        }
+                    }
+                }
+                undoManager?.endUndoGrouping()
+                undoManager?.setActionName("Revert to Original")
+            }
+            closeCheck()
+        }
+
+        /// Puts back the recognized text of every changed paragraph, as one change that can be undone.
+        func revertAll() {
+            storeEdits()
+            closeCheck()
+            undoManager?.beginUndoGrouping()
+            for p in paragraphs.indices.reversed() {
+                let recognized = transcript.words[paragraphs[p].words].map(\.text).joined(separator: " ")
+                let range = bodyRange(ofParagraph: p)
+                if (textView?.string as NSString?)?.substring(with: range) != recognized { replace(range, with: recognized) }
+            }
+            document.update(id, "Revert All Corrections", undoManager: undoManager) { transcript in
+                for i in transcript.matches.indices where transcript.matches[i].state == .accepted {
+                    transcript.matches[i].state = .dismissed
+                }
+                for i in transcript.alternatives?.indices ?? 0..<0 where transcript.alternatives![i].state == .accepted {
+                    transcript.alternatives![i].state = .dismissed
+                }
+            }
+            undoManager?.endUndoGrouping()
+            undoManager?.setActionName("Revert All Corrections")
+        }
+
+        /// What the keyboard does while a mark is being checked: Return accepts, Delete dismisses a suggestion.
+        func handleCheckKey(_ event: NSEvent) -> Bool {
+            guard let checking, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return false }
+            switch (event.keyCode, checking.mark.kind) {
+            case (36, .uncertain), (76, .uncertain):
+                perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
+            case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
+                perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
+            case (51, .suggestion), (51, .heard):
+                perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
                 return false
             }
             return true
         }
 
+        /// The next or previous mark to check after the caret, wrapping around; while Review is on screen, among
+        /// the marks it lists.
+        func step(_ direction: Int) {
+            guard let textView else { return }
+            let location = textView.selectedRange().location
+            let here = token(at: location) ?? (0, 0)
+            let filter = editor.reviewShown ? editor.reviewFilter : .everything
+            let all = marks.enumerated().flatMap { p, list in
+                list.filter { $0.needsCheck && filter.shows($0, in: transcript) }.map { (p, $0) }
+            }
+            guard !all.isEmpty else {
+                NSSound.beep()
+                return
+            }
+            let isAfter = { (item: (Int, Mark)) in
+                item.0 > here.paragraph || (item.0 == here.paragraph && item.1.tokens.lowerBound > here.token)
+                    || (item.0 == here.paragraph && item.1.tokens.lowerBound == here.token && self.checking == nil)
+            }
+            let isBefore = { (item: (Int, Mark)) in
+                item.0 < here.paragraph || (item.0 == here.paragraph && item.1.tokens.lowerBound < here.token)
+            }
+            let next = direction > 0 ? all.first(where: isAfter) ?? all[0] : all.last(where: isBefore) ?? all[all.count - 1]
+            focus(paragraph: next.0, mark: next.1)
+            perform(.play, paragraph: next.0, mark: next.1)
+        }
+
+        // MARK: Speakers, times and the context menu
+
         func play(at location: Int) {
             if let start = time(at: location) { editor.play(from: start) }
+        }
+
+        /// Plays a paragraph from its start and pauses at its end.
+        func playParagraph(_ p: Int) {
+            editor.playSection(from: paragraphStarts[p], to: paragraphEnd(p))
+        }
+
+        func paragraphEnd(_ p: Int) -> TimeInterval {
+            transcript.words[paragraphs[p].words.upperBound - 1].end
+        }
+
+        func rename(_ speaker: Int, at anchor: NSRect) {
+            guard let textView else { return }
+            let popover = NSPopover()
+            popover.behavior = .transient
+            let content = NSHostingController(
+                rootView: RenameSpeaker(transcript: transcript, speaker: speaker) { [weak self, weak popover] name, color in
+                    popover?.performClose(nil)
+                    self?.setSpeaker(speaker, name: name, color: color)
+                })
+            popover.contentViewController = content
+            popover.contentSize = content.view.fittingSize
+            popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
         }
 
         /// Renames the speaker of the paragraph with the caret.
         func renameSpeakerAtCaret() {
             guard let textView else { return }
-            var line = lineIndex(at: textView.selectedRange().location)
-            while line > 0, case .body = lines[line] { line -= 1 }
-            if case .label(let speaker) = lines[line] { rename(speaker, at: lineStarts[line]) }
+            let p = paragraphIndex(at: textView.selectedRange().location)
+            let anchor = textView.gutterTargets.first { $0.paragraph == p }?.rect
+                ?? textView.rects(for: NSRange(location: starts[p], length: 0)).first ?? .zero
+            rename(paragraphs[p].speaker, at: anchor)
         }
 
-        /// The name in the label on a line.
-        private func nameRange(onLine line: Int) -> NSRange {
-            var range = NSRange()
-            textView?.textStorage?.attribute(
-                .transcriptSpeaker, at: lineStarts[line], longestEffectiveRange: &range,
-                in: NSRange(location: lineStarts[line], length: lineStarts[line + 1] - lineStarts[line]))
-            return range
-        }
-
-        private func rename(_ speaker: Int, at location: Int) {
-            guard let textView, let transcript = document.transcript else { return }
-            let popover = NSPopover()
-            popover.behavior = .transient
-            let current = speaker < transcript.speakerNames.count ? transcript.speakerNames[speaker] : nil
-            popover.contentViewController = NSHostingController(
-                rootView: RenameField(placeholder: "Speaker \(speaker + 1)", name: current ?? "") {
-                    [weak self, weak popover] name in
-                    popover?.performClose(nil)
-                    self?.setName(name, of: speaker)
-                })
-            let anchor = textView.rects(for: nameRange(onLine: lineIndex(at: location))).first ?? .zero
-            popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
-        }
-
-        /// Renames a speaker in the document and in every label, as one change that can be undone.
-        private func setName(_ name: String, of speaker: Int) {
-            guard let textView, let storage = textView.textStorage, let transcript = document.transcript else { return }
+        func setSpeaker(_ speaker: Int, name: String, color: Int) {
+            storeEdits()
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            var names = transcript.speakerNames
-            while names.count <= speaker { names.append(nil) }
-            names[speaker] = trimmed.isEmpty ? nil : trimmed
-            guard names != transcript.speakerNames else { return }
-            let display = names[speaker] ?? "Speaker \(speaker + 1)"
-            undoManager?.beginUndoGrouping()
-            document.setSpeakerNames(names, undoManager: undoManager)
-            renaming = true
-            // From the end, so the earlier labels' positions stay valid.
-            for line in lines.indices.reversed() where lines[line] == .label(speaker: speaker) {
-                let range = nameRange(onLine: line)
-                let style = line == 0 ? Style.firstLabelParagraph : Style.labelParagraph
-                guard textView.shouldChangeText(in: range, replacementString: display) else { continue }
-                storage.replaceCharacters(
-                    in: range, with: NSAttributedString(string: display, attributes: Style.name(speaker, style)))
-                textView.didChangeText()
+            document.update(id, "Rename Speaker", undoManager: undoManager) { transcript in
+                while transcript.speakerNames.count <= speaker { transcript.speakerNames.append(nil) }
+                while transcript.speakerColors.count <= speaker { transcript.speakerColors.append(nil) }
+                transcript.speakerNames[speaker] = trimmed.isEmpty || trimmed == "Speaker \(speaker + 1)" ? nil : trimmed
+                // Two speakers never share a colour: the one that had it takes this speaker's old colour.
+                let old = transcript.colorIndex(of: speaker)
+                for other in 0..<transcript.speakerCount where other != speaker && transcript.colorIndex(of: other) == color {
+                    while transcript.speakerColors.count <= other { transcript.speakerColors.append(nil) }
+                    transcript.speakerColors[other] = old
+                }
+                transcript.speakerColors[speaker] = color
             }
-            renaming = false
-            undoManager?.setActionName("Rename Speaker")
-            undoManager?.endUndoGrouping()
+        }
+
+        /// The menu for the words under the pointer: playing, the dictionary, and what a mark offers, above Cut,
+        /// Copy and Paste.
+        func menu(at location: Int) -> NSMenu {
+            let menu = NSMenu()
+            func item(_ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = [], _ action: @escaping () -> Void) {
+                let item = ClosureMenuItem(title: title, action: action)
+                item.keyEquivalent = key
+                item.keyEquivalentModifierMask = modifiers
+                menu.addItem(item)
+            }
+            if editor.player != nil {
+                item("Play from Here", key: "\r", modifiers: .command) { [weak self] in self?.play(at: location) }
+                let p = paragraphIndex(at: location)
+                item("Play This Paragraph") { [weak self] in self?.playParagraph(p) }
+            }
+            if !showsOriginal, let textView {
+                let selected = (textView.string as NSString).substring(with: textView.selectedRange())
+                let term = Style.term(selected.isEmpty ? token(at: location).map { tokens[$0.paragraph][$0.token].word.text } ?? "" : selected)
+                if !term.isEmpty {
+                    item("Add “\(term)” to Dictionary", key: "d", modifiers: .command) { [weak self] in self?.editor.addToDictionary?(term) }
+                }
+            }
+            if !showsOriginal, let (p, mark) = mark(at: location) {
+                menu.addItem(.separator())
+                switch mark.kind {
+                case .uncertain:
+                    item("Looks Right") { [weak self] in self?.perform(.looksRight, paragraph: p, mark: mark) }
+                case .suggestion(let m):
+                    item("Replace with “\(transcript.matches[m].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
+                    item("Dismiss Suggestion") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
+                case .heard(let a):
+                    let words = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
+                    item("Replace with “\(transcript.alternatives![a].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
+                    item("Keep “\(words)”") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
+                case .correction(let original, _):
+                    item(original.isEmpty ? "Remove Added Words" : "Revert to “\(original)”") { [weak self] in
+                        self?.perform(.revert, paragraph: p, mark: mark)
+                    }
+                }
+            }
+            menu.addItem(.separator())
+            menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+            menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+            menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+            return menu
         }
 
         // MARK: Playhead
@@ -405,115 +682,186 @@ struct TranscriptView: NSViewRepresentable {
                 textView.playhead = nil
                 return
             }
-            let p = paragraphStarts.lastIndex { $0 <= time } ?? 0
-            guard !words[p].isEmpty, !wordRanges[p].isEmpty else { return }
-            let w = min(words[p].lastIndex { $0.start <= time } ?? 0, wordRanges[p].count - 1)
-            let range = NSRange(
-                location: lineStarts[bodyLine[p]] + wordRanges[p][w].location, length: wordRanges[p][w].length)
+            guard let (p, range) = playheadRange(at: time) else { return }
             let jumped = editor.jumps != seenJumps
             seenJumps = editor.jumps
+            if jumped { editor.following = true }
             guard range != playhead || jumped else { return }
-            let wasVisible = textView.playhead.flatMap { textView.rects(for: $0).first }
-                .map { textView.visibleRect.intersects($0) } ?? true
             playhead = range
             textView.playhead = range
-            // Follow the playhead while it is in view; once the user scrolls away, stop following until a jump.
-            if let rect = textView.rects(for: range).first, !textView.visibleRect.contains(rect),
-                jumped || (following && wasVisible)
-            {
-                let visible = textView.visibleRect
-                textView.scroll(NSPoint(x: visible.minX, y: max(0, rect.minY - visible.height / 3)))
+            textView.playingParagraph = p
+            // Follow the playhead in the middle third of the view until the user scrolls away; not while a word is
+            // being checked, whose popover would be left behind.
+            guard editor.following, following || jumped, checking == nil, let rect = textView.rects(for: range).first
+            else { return }
+            let visible = textView.visibleRect
+            if rect.minY < visible.minY + visible.height * 0.25 || rect.maxY > visible.minY + visible.height * 0.66 {
+                center(range)
             }
         }
 
-        private func textRange(_ range: NSRange) -> NSTextRange? {
-            guard let content = textView?.textLayoutManager?.textContentManager,
-                let start = content.location(content.documentRange.location, offsetBy: range.location),
-                let end = content.location(start, offsetBy: range.length)
+        /// The paragraph and the word heard at a time.
+        private func playheadRange(at time: TimeInterval) -> (paragraph: Int, range: NSRange)? {
+            let p = paragraphStarts.lastIndex { $0 <= time } ?? 0
+            guard !tokens[p].isEmpty, !tokenRanges[p].isEmpty else { return nil }
+            let t = min(tokens[p].lastIndex { $0.word.start <= time } ?? 0, tokenRanges[p].count - 1)
+            return (p, NSRange(location: starts[p] + tokenRanges[p][t].location, length: tokenRanges[p][t].length))
+        }
+
+        /// Puts the pill back on the word heard after the text changed under it, without scrolling.
+        private func remapPlayhead() {
+            guard playhead != nil, let time = editor.player?.time, let (p, range) = playheadRange(at: time) else { return }
+            playhead = range
+            textView?.playhead = range
+            textView?.playingParagraph = p
+        }
+
+        /// Scrolls a range to a little above the middle of the view. The text up to it is laid out first: TextKit
+        /// estimates where text it has not laid out is, and the range moves once it is.
+        private func center(_ range: NSRange) {
+            guard let textView else { return }
+            textView.layOut(through: range)
+            textView.scrollRangeToVisible(range)
+            guard let rect = textView.rects(for: range).first else { return }
+            let visible = textView.visibleRect
+            textView.scroll(NSPoint(
+                x: visible.minX, y: max(0, min(rect.midY - visible.height * 0.38, textView.bounds.height - visible.height))))
+        }
+
+        @objc func scrolled() {
+            textView?.updateHover()
+        }
+
+        /// The user scrolling while it plays stops following the playhead until they ask for it again. Only the
+        /// user's scrolling counts: the view also moves when TextKit lays out text above what is shown.
+        @objc func userScrolled() {
+            guard editor.player?.isPlaying == true, editor.following else { return }
+            editor.following = false
+        }
+
+        func followPlayhead() {
+            editor.following = true
+            guard let time = editor.player?.time, let (p, range) = playheadRange(at: time) else { return }
+            playhead = range
+            textView?.playhead = range
+            textView?.playingParagraph = p
+            center(range)
+        }
+
+        // MARK: Drawing
+
+        /// Where a paragraph's lines are: the first line's baseline, and the top and bottom of its lines.
+        func lines(ofParagraph p: Int) -> (baseline: CGFloat, top: CGFloat, bottom: CGFloat)? {
+            guard let textView, let layout = textView.textLayoutManager, let content = layout.textContentManager,
+                let location = content.location(content.documentRange.location, offsetBy: starts[p]),
+                let fragment = layout.textLayoutFragment(for: location)
             else { return nil }
-            return NSTextRange(location: start, end: end)
+            layout.ensureLayout(for: fragment.rangeInElement)
+            guard let first = fragment.textLineFragments.first, let last = fragment.textLineFragments.last else { return nil }
+            let origin = fragment.layoutFragmentFrame.origin
+            let dy = origin.y + textView.textContainerOrigin.y
+            return (dy + first.typographicBounds.minY + first.glyphOrigin.y, dy + first.typographicBounds.minY,
+                    dy + last.typographicBounds.maxY)
         }
 
-
-        // MARK: Uncertain words
-
-        func setShowsUncertain(_ shows: Bool) {
-            guard shows != showsUncertain else { return }
-            showsUncertain = shows
-            markUncertainWords()
+        /// Paragraphs whose lines are in a rect of the view, with one more on each side.
+        func paragraphs(in rect: NSRect) -> Range<Int> {
+            guard !starts.isEmpty else { return 0..<0 }
+            let first = paragraph(atY: rect.minY) ?? 0, last = paragraph(atY: rect.maxY) ?? paragraphs.count - 1
+            return max(0, first - 1)..<min(paragraphs.count, last + 2)
         }
 
-        /// A dotted underline under uncertain words. It is an attribute of the text, set around the text view's own
-        /// changes: it does not register undo, and copying writes plain text without it. (TextKit 2 does not draw
-        /// underlines given as rendering attributes.)
-        private func markUncertainWords() {
-            guard let storage = textView?.textStorage else { return }
-            storage.beginEditing()
-            for p in paragraphs.indices { markUncertain(paragraph: p) }
-            storage.endEditing()
+        /// The paragraph laid out at a height of the view, if one is.
+        func paragraph(atY y: CGFloat) -> Int? {
+            guard let textView, let layout = textView.textLayoutManager, let content = layout.textContentManager,
+                let fragment = layout.textLayoutFragment(
+                    for: CGPoint(x: textView.gutter + 4, y: max(0, y - textView.textContainerOrigin.y)))
+            else { return nil }
+            return paragraphIndex(at: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location))
         }
 
-        private func markUncertain(paragraph p: Int) {
-            guard let storage = textView?.textStorage else { return }
-            let body = bodyRange(ofParagraph: p)
-            storage.removeAttribute(.underlineStyle, range: body)
-            storage.removeAttribute(.underlineColor, range: body)
-            guard showsUncertain else { return }
-            for (w, word) in words[p].enumerated() where word.confidence < uncertainBelow && w < wordRanges[p].count {
-                let r = wordRanges[p][w]
-                storage.addAttributes(Style.uncertain, range: NSRange(location: body.location + r.location, length: r.length))
-            }
+        /// The turn a paragraph belongs to: its first and last paragraph.
+        func turn(of p: Int) -> ClosedRange<Int> {
+            let turnStart = isTurnStart
+            var first = p, last = p
+            while first > 0, !turnStart[first] { first -= 1 }
+            while last + 1 < paragraphs.count, !turnStart[last + 1] { last += 1 }
+            return first...last
+        }
+
+        func speakerColor(of p: Int) -> NSColor {
+            Palette.speakers[transcript.colorIndex(of: paragraphs[p].speaker)]
+        }
+
+        func clock(_ seconds: TimeInterval) -> String {
+            Style.clock(seconds, duration: transcript.duration)
         }
     }
 }
 
-extension NSAttributedString.Key {
-    /// The speaker number on the name in a label.
-    static let transcriptSpeaker = NSAttributedString.Key("TranscriptSpeaker")
+/// A menu item that runs a closure.
+final class ClosureMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(title: String, action run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(runAction), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func runAction() { run() }
+}
+
+/// A button's title with the key that presses it, dimmed after it, as the design reference shows them: "Replace ↩".
+struct KeyLabel: View {
+    let title: String
+    let key: String
+
+    init(_ title: String, key: String) {
+        self.title = title
+        self.key = key
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(title)
+            Text(key).opacity(0.6)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+    }
 }
 
 @MainActor
 enum Style {
-    static let speakerColors: [NSColor] = [.systemBlue, .systemOrange, .systemGreen, .systemPurple, .systemTeal, .systemPink]
-    static let bodyFont = NSFont.preferredFont(forTextStyle: .body)
-    static let labelFont = NSFont.preferredFont(forTextStyle: .subheadline)
-    static let nameFont =
-        NSFont(descriptor: labelFont.fontDescriptor.withSymbolicTraits(.bold), size: labelFont.pointSize) ?? labelFont
-    static let time = NSFont.monospacedDigitSystemFont(ofSize: labelFont.pointSize, weight: .regular)
+    static let bodyFont = NSFont.systemFont(ofSize: 16)
+    static let nameFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+    static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    /// The space under each line, where the marks go: lines 26 pt apart.
+    static let lineGap = 26 - bodyFont.ascender + bodyFont.descender
 
-    static let labelParagraph: NSParagraphStyle = {
+    /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 12 pt between
+    /// paragraphs of one turn and 28 pt before a new turn; indented past the margin.
+    static func body(turnStart: Bool, indent: CGFloat) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
-        style.paragraphSpacingBefore = 22
-        style.paragraphSpacing = 4
-        return style
-    }()
-    static let firstLabelParagraph: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.paragraphSpacing = 4
-        return style
-    }()
-    static let bodyParagraph: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.lineHeightMultiple = 1.25
-        style.paragraphSpacing = 10
-        return style
-    }()
-    static let body: [NSAttributedString.Key: Any] = [
-        .font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: bodyParagraph,
-    ]
-    static let uncertain: [NSAttributedString.Key: Any] = [
-        .underlineStyle: NSUnderlineStyle.single.union(.patternDot).rawValue, .underlineColor: NSColor.systemOrange,
-    ]
-
-    static func name(_ speaker: Int, _ style: NSParagraphStyle) -> [NSAttributedString.Key: Any] {
-        [
-            .font: nameFont, .foregroundColor: speakerColors[speaker % speakerColors.count], .paragraphStyle: style,
-            .link: URL(string: "transcribe://speaker/\(speaker)")!, .transcriptSpeaker: speaker,
-        ]
+        style.lineSpacing = lineGap
+        style.paragraphSpacingBefore = turnStart ? 22 : 6
+        style.headIndent = indent
+        style.firstLineHeadIndent = indent
+        return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
     static func clock(_ seconds: TimeInterval, duration: TimeInterval) -> String {
         Duration.seconds(seconds).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+
+    /// A dictionary term from selected text: its words without punctuation around them.
+    static func term(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     nonisolated static func isSpace(_ unit: unichar) -> Bool {
@@ -521,62 +869,91 @@ enum Style {
     }
 }
 
-/// The popover field for a speaker's name. Return saves it; an empty name goes back to "Speaker N".
-struct RenameField: View {
-    let placeholder: String
-    @State var name: String
-    let commit: (String) -> Void
-
-    init(placeholder: String, name: String, commit: @escaping (String) -> Void) {
-        self.placeholder = placeholder
-        _name = State(initialValue: name)
-        self.commit = commit
-    }
-
-    var body: some View {
-        TextField(placeholder, text: $name)
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 220)
-            .onSubmit { commit(name) }
-            .padding(12)
-    }
-}
-
-/// A text view that keeps its text in a centered column of a readable width, draws the playhead as a highlighter
-/// stroke behind the current word, and plays from a word on Option-click.
+/// A text view that keeps its text in a centered column of a readable width with a margin for the speakers, and
+/// draws the margin, the marks under words and the playhead behind the current word.
 final class ReadableTextView: NSTextView {
     static let column: CGFloat = 680
-    var optionClick: ((Int) -> Void)?
+    weak var coordinator: TranscriptView.Coordinator?
+    /// The margin's width, for the speakers' names and the paragraphs' times.
+    var gutter: CGFloat = 96 {
+        didSet {
+            guard gutter != oldValue else { return }
+            layoutColumn()
+        }
+    }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
     var playhead: NSRange? {
         didSet { if playhead != oldValue { setNeedsDisplay(visibleRect) } }
     }
+    var playingParagraph: Int? {
+        didSet { if playingParagraph != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+    var isPlaying = false {
+        didSet { if isPlaying != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+    /// The paragraph under the pointer, whose time in the margin gets a play button.
+    private var hovered: Int? {
+        didSet { if hovered != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+    /// The names and times drawn last, for clicks on them.
+    private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
 
     /// Where a range of the text is, in the view's coordinates.
     func rects(for range: NSRange) -> [NSRect] {
+        segments(for: range).map(\.rect)
+    }
+
+    /// Lays out the text from the start to the end of a range. TextKit lays out a long text as it scrolls into view
+    /// and estimates where the rest is; the text below a correction moves once the text above it is laid out.
+    func layOut(through range: NSRange) {
+        guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
+            let end = content.location(content.documentRange.location, offsetBy: NSMaxRange(range)),
+            let textRange = NSTextRange(location: content.documentRange.location, end: end)
+        else { return }
+        layoutManager.ensureLayout(for: textRange)
+    }
+
+    /// Where a range of the text is, line by line, with each line's baseline.
+    func segments(for range: NSRange) -> [(rect: NSRect, baseline: CGFloat)] {
         guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
             let start = content.location(content.documentRange.location, offsetBy: range.location),
             let end = content.location(start, offsetBy: range.length),
             let textRange = NSTextRange(location: start, end: end)
         else { return [] }
         layoutManager.ensureLayout(for: textRange)
-        var rects: [NSRect] = []
-        layoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, _, _ in
-            rects.append(frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y))
+        var segments: [(NSRect, CGFloat)] = []
+        layoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, baseline, _ in
+            let rect = frame.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            segments.append((rect, rect.minY + baseline))
             return true
         }
-        return rects
+        return segments.map { (rect: $0.0, baseline: $0.1) }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        let inset = NSSize(width: max(24, (newSize.width - Self.column) / 2), height: 28)
+        layoutColumn()
+    }
+
+    /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
+    private func layoutColumn() {
+        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: 40)
         if textContainerInset != inset { textContainerInset = inset }
+        guard let storage = textStorage, storage.length > 0 else { return }
+        storage.beginEditing()
+        storage.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let style = value as? NSParagraphStyle, style.headIndent != gutter else { return }
+            let new = style.mutableCopy() as! NSMutableParagraphStyle
+            new.headIndent = gutter
+            new.firstLineHeadIndent = gutter
+            storage.addAttribute(.paragraphStyle, value: new, range: range)
+        }
+        storage.endEditing()
     }
 
     /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click.
     /// Spelling and grammar checking start off here, because the window applies the app's settings: speech is not
-    /// written language, and the marks would cover the page. The Edit menu can turn them on.
+    /// written language, and the marks would cover the page.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         isContinuousSpellCheckingEnabled = false
@@ -587,7 +964,7 @@ final class ReadableTextView: NSTextView {
     /// Pasted and dropped text arrives as plain text in the paragraph's style.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    /// Copied text leaves as plain text, without the labels' links and colors or the underlines.
+    /// Copied text leaves as plain text.
     override func copy(_ sender: Any?) {
         let text = selectedRanges.map { (string as NSString).substring(with: $0.rangeValue) }.joined(separator: "\n")
         NSPasteboard.general.clearContents()
@@ -599,27 +976,352 @@ final class ReadableTextView: NSTextView {
         delete(sender)
     }
 
-    override func mouseDown(with event: NSEvent) {
-        guard event.modifierFlags.contains(.option), let optionClick else { return super.mouseDown(with: event) }
-        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
-        setSelectedRange(NSRange(location: index, length: 0))
-        optionClick(index)
+    // MARK: Mouse and keys
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.userInfo?["tips"] != nil { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self,
+            userInfo: ["tips": true]))
     }
+
+    override func scrollWheel(with event: NSEvent) {
+        coordinator?.userScrolled()
+        super.scrollWheel(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hovered = nil
+    }
+
+    /// Finds the paragraph under a pointer that stays put while the text scrolls under it.
+    func updateHover() {
+        guard let window else { return }
+        hover(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
+    private func hover(at point: NSPoint) {
+        guard let coordinator, coordinator.editor.player != nil, visibleRect.contains(point) else {
+            hovered = nil
+            return
+        }
+        hovered = coordinator.paragraph(atY: point.y)
+    }
+
+    /// What the words or the margin under the pointer are, as a tooltip.
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        hover(at: point)
+        var tip: String?
+        if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }), let coordinator {
+            let p = target.paragraph
+            tip = target.isName ? "Rename Speaker"
+                : isPlaying && playingParagraph == p ? "Pause"
+                : "Play \(coordinator.clock(coordinator.paragraphStarts[p]))–\(coordinator.clock(coordinator.paragraphEnd(p)))"
+        } else if let coordinator, let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
+            let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p),
+            rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
+        {
+            switch mark.kind {
+            case .uncertain(_, let confidence):
+                tip = "Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))"
+            case .suggestion(let m):
+                tip = "Dictionary: \(coordinator.transcript.matches[m].text) · click to review"
+            case .heard(let a):
+                tip = "Heard differently: “\(coordinator.transcript.alternatives![a].text)” · click to review"
+            case .correction(let original, let term):
+                tip = (original.isEmpty ? "Added" : "Was: \(original)") + (term != nil ? " · from the dictionary" : "")
+            }
+        }
+        if toolTip != tip { toolTip = tip }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }),
+            let coordinator
+        {
+            if target.isName {
+                coordinator.rename(coordinator.paragraphs[target.paragraph].speaker, at: target.rect)
+            } else if isPlaying && playingParagraph == target.paragraph {
+                coordinator.editor.playPause()
+            } else {
+                coordinator.playParagraph(target.paragraph)
+            }
+            return
+        }
+        if event.modifierFlags.contains(.option), let coordinator {
+            let index = characterIndexForInsertion(at: point)
+            setSelectedRange(NSRange(location: index, length: 0))
+            coordinator.play(at: index)
+            return
+        }
+        super.mouseDown(with: event)
+        // A click on a dictionary suggestion, or on words heard differently, offers them.
+        guard event.clickCount == 1, selectedRange().length == 0, let coordinator,
+            let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
+            mark.proposes, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
+                .contains(where: { $0.contains(point) })
+        else { return }
+        coordinator.showCheck(paragraph: p, mark: mark)
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let coordinator else { return super.menu(for: event) }
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        if selectedRange().length == 0 || !NSLocationInRange(index, selectedRange()) {
+            setSelectedRange(NSRange(location: index, length: 0))
+        }
+        return coordinator.menu(at: index)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if coordinator?.handleCheckKey(event) == true { return }
+        super.keyDown(with: event)
+    }
+
+    /// Escape plays or pauses: it has nothing else to do in the text, and it is the key transcription tools use.
+    override func cancelOperation(_ sender: Any?) {
+        if coordinator?.checking != nil {
+            coordinator?.closeCheck()
+        } else {
+            coordinator?.editor.playPause()
+        }
+    }
+
+    // MARK: Drawing
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
-        guard let playhead else { return }
-        NSColor.controlAccentColor.withAlphaComponent(0.3).setFill()
-        for word in rects(for: playhead) where word.intersects(rect) {
-            // A marker stroke: a little wider than the word, its ends slanted.
-            let r = word.insetBy(dx: -3, dy: 1)
-            let stroke = NSBezierPath()
-            stroke.move(to: NSPoint(x: r.minX + 2, y: r.minY))
-            stroke.line(to: NSPoint(x: r.maxX + 1, y: r.minY + 1))
-            stroke.line(to: NSPoint(x: r.maxX - 1, y: r.maxY))
-            stroke.line(to: NSPoint(x: r.minX, y: r.maxY - 1))
-            stroke.close()
-            stroke.fill()
+        guard let coordinator else { return }
+        let visible = coordinator.paragraphs(in: rect.union(visibleRect))
+        if let playhead {
+            NSColor.controlAccentColor.withAlphaComponent(0.18).setFill()
+            for (word, baseline) in segments(for: playhead) where word.intersects(rect) {
+                let pill = NSRect(
+                    x: word.minX - 2, y: baseline - Style.bodyFont.ascender - 1, width: word.width + 4,
+                    height: Style.bodyFont.ascender - Style.bodyFont.descender + 3)
+                NSBezierPath(roundedRect: pill, xRadius: 4, yRadius: 4).fill()
+            }
         }
+        for p in visible { drawMarks(ofParagraph: p, coordinator: coordinator, in: rect) }
+        drawMargin(visible, coordinator: coordinator)
+    }
+
+    /// Wavy underlines for uncertain words, a pencil line under corrections, a dotted one under suggestions.
+    private func drawMarks(ofParagraph p: Int, coordinator: TranscriptView.Coordinator, in rect: NSRect) {
+        for mark in coordinator.marks[p] {
+            guard let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p) else { continue }
+            for (word, baseline) in segments(for: range) where word.intersects(rect.insetBy(dx: 0, dy: -8)) {
+                let y = baseline + 3.5
+                let path = NSBezierPath()
+                switch mark.kind {
+                case .uncertain:
+                    // A wave with a period of 6 pt.
+                    path.move(to: NSPoint(x: word.minX, y: y))
+                    var x = word.minX, up = true
+                    while x < word.maxX {
+                        let next = min(x + 3, word.maxX)
+                        path.curve(
+                            to: NSPoint(x: next, y: y), controlPoint1: NSPoint(x: x + 1, y: y + (up ? -1.9 : 1.9)),
+                            controlPoint2: NSPoint(x: next - 1, y: y + (up ? -1.9 : 1.9)))
+                        x = next
+                        up.toggle()
+                    }
+                    path.lineWidth = 1.25
+                    Palette.attention.withAlphaComponent(0.85).setStroke()
+                case .correction:
+                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
+                    path.curve(
+                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
+                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
+                    path.lineWidth = 1
+                    NSColor.tertiaryLabelColor.withAlphaComponent(0.8).setStroke()
+                case .suggestion, .heard:
+                    path.move(to: NSPoint(x: word.minX, y: y + 0.5))
+                    path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
+                    path.lineWidth = 1.5
+                    path.setLineDash([2, 2.5], count: 2, phase: 0)
+                    NSColor.controlAccentColor.setStroke()
+                }
+                path.lineCapStyle = .round
+                path.stroke()
+            }
+        }
+    }
+
+    /// The speakers' names at the start of their turns, each paragraph's time, and a pencil stroke down each turn.
+    private func drawMargin(_ visible: Range<Int>, coordinator: TranscriptView.Coordinator) {
+        let right = textContainerOrigin.x + gutter - 24
+        let turnStart = coordinator.isTurnStart
+        var targets: [(NSRect, Int, Bool)] = []
+        var drawnTurns = Set<Int>()
+        let playingTurn = playingParagraph.map { coordinator.turn(of: $0) }
+        for p in visible {
+            guard let lines = coordinator.lines(ofParagraph: p) else { continue }
+            var y = lines.baseline
+            if turnStart[p] {
+                let name = NSAttributedString(
+                    string: coordinator.transcript.speakerName(coordinator.paragraphs[p].speaker),
+                    attributes: [.font: Style.nameFont, .foregroundColor: coordinator.speakerColor(of: p)])
+                let size = name.size()
+                let origin = NSPoint(x: right - min(size.width, gutter - 28), y: y - Style.nameFont.ascender)
+                let box = NSRect(origin: origin, size: NSSize(width: min(size.width, gutter - 28), height: size.height))
+                name.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+                targets.append((box, p, true))
+                y += 17
+            }
+            let time = NSAttributedString(
+                string: coordinator.clock(coordinator.paragraphStarts[p]),
+                attributes: [.font: Style.timeFont, .foregroundColor: NSColor.tertiaryLabelColor])
+            let size = time.size()
+            let box = NSRect(x: right - size.width, y: y - Style.timeFont.ascender, width: size.width, height: size.height)
+            time.draw(at: box.origin)
+            // Under the pointer, a button before the time plays the paragraph, or pauses it while it plays.
+            let button = NSRect(x: box.minX - 15, y: box.midY - 5, width: 10, height: 10)
+            if p == hovered, let symbol = NSImage(
+                systemSymbolName: isPlaying && playingParagraph == p ? "pause.fill" : "play.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold).applying(.init(paletteColors: [.secondaryLabelColor])))
+            {
+                let glyph = NSRect(
+                    x: button.midX - symbol.size.width / 2, y: button.midY - symbol.size.height / 2,
+                    width: symbol.size.width, height: symbol.size.height)
+                symbol.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            targets.append((box.union(button), p, false))
+
+            let turn = coordinator.turn(of: p)
+            guard !drawnTurns.contains(turn.lowerBound),
+                let top = coordinator.lines(ofParagraph: turn.lowerBound)?.top,
+                let bottom = coordinator.lines(ofParagraph: turn.upperBound)?.bottom
+            else { continue }
+            drawnTurns.insert(turn.lowerBound)
+            let x = textContainerOrigin.x + gutter - 12
+            let stroke = NSBezierPath()
+            let end = max(bottom - Style.lineGap - 3, top + 21)
+            var yy = top + 3
+            stroke.move(to: NSPoint(x: x + 0.7 * Sketch.drift(yy * 1.7, seed: 3 + turn.lowerBound), y: yy))
+            while yy < end {
+                yy = min(yy + 6, end)
+                stroke.line(to: NSPoint(x: x + 0.7 * Sketch.drift(yy * 1.7, seed: 3 + turn.lowerBound), y: yy))
+            }
+            stroke.lineWidth = 2
+            stroke.lineCapStyle = .round
+            stroke.lineJoinStyle = .round
+            coordinator.speakerColor(of: p).withAlphaComponent(playingTurn == turn ? 1 : 0.4).setStroke()
+            stroke.stroke()
+        }
+        gutterTargets = targets.map { (rect: $0.0, paragraph: $0.1, isName: $0.2) }
+    }
+}
+
+/// What can be done with a marked word: shown under it when stepping through the marks or clicking a suggestion.
+struct CheckPopover: View {
+    let mark: Mark
+    let transcript: Transcript
+    let text: String
+    let perform: (TranscriptView.Coordinator.CheckAction) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch mark.kind {
+            case .uncertain(_, let confidence):
+                Text("Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
+                    Button { perform(.looksRight) } label: { KeyLabel("Looks Right", key: "↩") }
+                        .buttonStyle(.borderedProminent)
+                }
+            case .suggestion(let m):
+                let match = transcript.matches[m]
+                Text("Dictionary · \((match.margin ?? .infinity) > Judge.auto ? "clear match" : "likely")")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(match.text).bold())")
+                    .font(.body)
+                HStack {
+                    Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "⌫") }
+                    Button { perform(.accept) } label: { KeyLabel("Accept", key: "↩") }
+                        .buttonStyle(.borderedProminent)
+                }
+            case .heard(let a):
+                Text("Heard differently")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(transcript.alternatives![a].text).bold())")
+                    .font(.body)
+                HStack {
+                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
+                    Button { perform(.dismiss) } label: { KeyLabel("Keep", key: "⌫") }
+                    Button { perform(.accept) } label: { KeyLabel("Replace", key: "↩") }
+                        .buttonStyle(.borderedProminent)
+                }
+            case .correction(let original, let term):
+                Text(term != nil ? "Corrected from the dictionary" : "Corrected")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(original.isEmpty ? "Added words" : "Was: \(original)")
+                HStack {
+                    Button("Play") { perform(.play) }
+                    Button("Revert") { perform(.revert) }
+                }
+            }
+        }
+        .controlSize(.small)
+        .padding(12)
+        .frame(minWidth: 180, alignment: .leading)
+    }
+}
+
+/// The popover for a speaker's name and colour. Return saves; an empty name goes back to "Speaker N".
+struct RenameSpeaker: View {
+    let placeholder: String
+    let turns: Int
+    @State private var name: String
+    @State private var color: Int
+    let commit: (String, Int) -> Void
+
+    init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int) -> Void) {
+        placeholder = "Speaker \(speaker + 1)"
+        turns = transcript.paragraphs.indices.filter { p in
+            transcript.paragraphs[p].speaker == speaker && (p == 0 || transcript.paragraphs[p - 1].speaker != speaker)
+        }.count
+        _name = State(initialValue: transcript.speakerName(speaker))
+        _color = State(initialValue: transcript.colorIndex(of: speaker))
+        self.commit = commit
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Rename Speaker").font(.caption).foregroundStyle(.secondary)
+            TextField(placeholder, text: $name)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 220)
+                .onSubmit { commit(name, color) }
+            HStack(spacing: 8) {
+                ForEach(Palette.speakers.indices, id: \.self) { index in
+                    Button {
+                        color = index
+                    } label: {
+                        Circle()
+                            .fill(Color(nsColor: Palette.speakers[index]))
+                            .frame(width: 18, height: 18)
+                            .padding(2)
+                            .overlay(Circle().strokeBorder(Color(nsColor: Palette.speakers[index]), lineWidth: color == index ? 1.5 : 0))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Palette.speakerColorNames[index])
+                    .accessibilityAddTraits(color == index ? .isSelected : [])
+                }
+            }
+            HStack {
+                Text("Applies to all \(turns) turns.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { commit(name, color) } label: { KeyLabel("Rename", key: "↩") }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(12)
     }
 }

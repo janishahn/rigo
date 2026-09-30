@@ -1,0 +1,681 @@
+import AVFoundation
+import SwiftUI
+import TranscribeKit
+
+/// What the sidebar selects: the project itself, or one interview.
+enum SidebarItem: Hashable {
+    case project
+    case interview(UUID)
+}
+
+/// A project window: the interviews in the sidebar, the selected one in the middle, the review and the dictionary
+/// in the inspector.
+struct ProjectView: View {
+    @ObservedObject var document: ProjectDocument
+    let fileURL: URL?
+    @Environment(\.undoManager) private var undoManager
+    @State private var selection: SidebarItem? = .project
+    @State private var transcriber = Transcriber()
+    @State private var editor = EditorModel()
+    @State private var showsInspector = false
+    @State private var inspectorTab = InspectorTab.review
+    @State private var showsOriginal = false
+    @State private var choosing = false
+    @State private var problem: Problem?
+
+    var projectName: String {
+        fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? "Untitled"
+    }
+
+    var selectedID: UUID? {
+        if case .interview(let id) = selection { id } else { nil }
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            Sidebar(
+                document: document, transcriber: transcriber, name: projectName, selection: $selection,
+                add: { choosing = true })
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+        } detail: {
+            // On the detail column: on the whole split view, the inspector sends the window into an endless layout
+            // loop when it opens in a narrow window.
+            detail
+                .frame(minWidth: 460)
+                .inspector(isPresented: $showsInspector) {
+                    Inspector(
+                        document: document, id: selectedID, editor: editor, transcriber: transcriber, tab: $inspectorTab,
+                        showsOriginal: $showsOriginal)
+                        .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
+                }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if showsInspector && inspectorTab != .review { inspectorTab = .review } else { showsInspector.toggle() }
+                } label: {
+                    Label("Review", systemImage: "checklist")
+                }
+                .help("Review (⌃⌘I)")
+                .badge(reviewCount)
+            }
+        }
+                .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
+            if case .success(let urls) = $0 { add(urls) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            add(urls)
+            return true
+        }
+        .alert(
+            problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }),
+            presenting: problem, actions: { _ in }, message: { Text($0.message) }
+        )
+        .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
+        .focusedSceneValue(\.review, ReviewActions(showInspector: { tab in
+            inspectorTab = tab
+            showsInspector = true
+        }))
+        .onAppear {
+            transcriber.document = document
+            transcriber.undoManager = undoManager
+            transcriber.start()
+            editor.addToDictionary = { addTerm($0) }
+        }
+        .onDisappear { transcriber.stop() }
+        .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
+        .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
+        .onChange(of: selection) { _, _ in
+            showsOriginal = false
+            // Terms belong to their interview, so another one starts with every mark shown.
+            editor.reviewFilter = .everything
+            // Undo belongs to the transcript it was made in; its entries would point at a text view that is gone.
+            undoManager?.removeAllActions()
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch selection {
+        case .interview(let id):
+            if let interview = document.project.interviews.first(where: { $0.id == id }) {
+                if interview.queued != nil || transcriber.finished.contains(id) {
+                    ProgressDetail(document: document, interview: interview, transcriber: transcriber)
+                } else {
+                    EditorView(document: document, id: id, editor: editor, showsOriginal: showsOriginal)
+                        .id(id)
+                }
+            } else {
+                overview
+            }
+        default:
+            overview
+        }
+    }
+
+    private var overview: some View {
+        Overview(document: document, name: projectName, add: { choosing = true }, drop: add)
+    }
+
+    private var reviewCount: Int {
+        guard let id = selectedID, let transcript = document.project.transcripts[id] else { return 0 }
+        return transcript.review.filter(\.mark.needsCheck).count
+    }
+
+    private func showDictionary() {
+        inspectorTab = .dictionary
+        showsInspector = true
+    }
+
+    /// Adds recordings to the project; the transcriber picks them up. The first one is shown.
+    private func add(_ urls: [URL]) {
+        var first: UUID?
+        var unreadable: [String] = []
+        for url in urls {
+            // A recording from the open panel is readable only inside its security scope; a dropped one always is.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let file = try? AVAudioFile(forReading: url) else {
+                unreadable.append(url.lastPathComponent)
+                continue
+            }
+            // Made now, while the app may read the file, so the interview finds its recording later.
+            let recording = Recording(
+                name: url.lastPathComponent, bookmark: try? url.bookmarkData(options: .withSecurityScope),
+                duration: Double(file.length) / file.processingFormat.sampleRate)
+            let id = document.add(recording, undoManager: undoManager)
+            first = first ?? id
+        }
+        if let first { selection = .interview(first) }
+        transcriber.start()
+        if !unreadable.isEmpty {
+            problem = Problem(
+                title: unreadable.count == 1 ? "Can’t read “\(unreadable[0])”" : "Can’t read \(unreadable.count) files",
+                message: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV.")
+        }
+    }
+
+    /// Adds a term to the open interview's dictionary.
+    private func addTerm(_ term: String) {
+        guard let id = selectedID else { return }
+        let dictionary = document.dictionary(of: id)
+        guard !term.isEmpty, !dictionary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) else { return }
+        document.setDictionary(dictionary + [term], of: id, undoManager: undoManager)
+        showDictionary()
+    }
+}
+
+struct Problem {
+    let title: String
+    let message: String
+}
+
+// MARK: - Sidebar
+
+struct Sidebar: View {
+    @ObservedObject var document: ProjectDocument
+    let transcriber: Transcriber
+    let name: String
+    @Binding var selection: SidebarItem?
+    let add: () -> Void
+    @State private var removing: Interview?
+
+    var body: some View {
+        List(selection: $selection) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.headline)
+                Text(summary).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 3)
+            .tag(SidebarItem.project)
+            if !document.project.interviews.isEmpty {
+                Section("Interviews") {
+                    ForEach(document.project.interviews) { interview in
+                        InterviewRow(document: document, interview: interview, transcriber: transcriber)
+                            .tag(SidebarItem.interview(interview.id))
+                            .contextMenu {
+                                Button("Remove…", role: .destructive) { remove(interview) }
+                            }
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .onDeleteCommand {
+            if case .interview(let id) = selection, let interview = document.project.interviews.first(where: { $0.id == id }) {
+                remove(interview)
+            }
+        }
+        .confirmationDialog(
+            "Remove “\(removing?.title ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { interview in
+            Button("Remove", role: .destructive) {
+                if selection == .interview(interview.id) { selection = .project }
+                transcriber.remove(interview.id)
+            }
+        } message: { _ in
+            Text("Its transcript and corrections are deleted from the project. The recording stays where it is.")
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: add) {
+                HStack {
+                    Label("Add Recording…", systemImage: "plus")
+                    Spacer()
+                    Text("⇧⌘I").foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Add Recording…")
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+    }
+
+    /// Removes an interview; one with a transcript only after asking.
+    private func remove(_ interview: Interview) {
+        if interview.queued == nil {
+            removing = interview
+        } else {
+            if selection == .interview(interview.id) { selection = .project }
+            transcriber.remove(interview.id)
+        }
+    }
+
+    private var summary: String {
+        let interviews = document.project.interviews
+        guard !interviews.isEmpty else { return "No interviews yet" }
+        let seconds = interviews.reduce(0) { total, interview in
+            total + (interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0)
+        }
+        return "\(interviews.count) \(interviews.count == 1 ? "interview" : "interviews") · \(ProgressDetail.total(seconds))"
+    }
+}
+
+/// An interview in the sidebar: its name, and a line that says where it is.
+struct InterviewRow: View {
+    @ObservedObject var document: ProjectDocument
+    let interview: Interview
+    let transcriber: Transcriber
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(interview.title)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(state.text)
+                .font(.caption)
+                .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .monospacedDigit()
+                .lineLimit(1)
+            if let fraction = state.fraction {
+                ProgressView(value: fraction)
+                    .progressViewStyle(.linear)
+                    .controlSize(.mini)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var state: (text: String, isProblem: Bool, fraction: Double?) {
+        if let failure = transcriber.failures[interview.id] {
+            switch failure {
+            case .noSpeech: return ("No speech found", true, nil)
+            case .download: return ("Couldn’t download the models", true, nil)
+            case .unreadable: return ("Recording not found", true, nil)
+            case .failed: return ("Couldn’t be transcribed", true, nil)
+            }
+        }
+        if let job = transcriber.job(interview.id) {
+            let duration = interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0
+            switch job.stage {
+            case .downloading(let fraction): return ("Downloading models · \(Int(fraction * 100)) %", false, fraction)
+            case .downloadingDictionary(let fraction):
+                return ("Downloading the dictionary model · \(Int(fraction * 100)) %", false, fraction)
+            case _ where job.kind == .dictionaryCheck:
+                if case .transcribing(let fraction) = job.stage { return ("Checking the dictionary", false, fraction) }
+                return ("Checking the dictionary", false, nil)
+            case .preparing: return ("Loading models", false, nil)
+            case .transcribing(let fraction):
+                return ("Transcribing · \(ProgressDetail.progress(fraction * duration, of: duration))", false, fraction)
+            case .findingSpeakers(let fraction):
+                return ("Telling speakers apart" + (fraction.map { " · \(Int($0 * 100)) %" } ?? ""), false, fraction)
+            case .checkingWords(let fraction):
+                return ("Checking words" + (fraction.map { " · \(Int($0 * 100)) %" } ?? ""), false, fraction)
+            }
+        }
+        if interview.queued != nil { return ("Waiting", false, nil) }
+        guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
+        let checks = transcript.review.filter(\.mark.needsCheck).count
+        let speakers = transcript.speakerCount
+        return (
+            "\(ProgressDetail.length(transcript.duration)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")"
+                + (checks > 0 ? " · \(checks) to check" : ""), false, nil
+        )
+    }
+}
+
+// MARK: - Overview
+
+/// The project with nothing selected: where recordings come in. Empty, it explains itself once.
+struct Overview: View {
+    @ObservedObject var document: ProjectDocument
+    let name: String
+    let add: () -> Void
+    let drop: ([URL]) -> Void
+    @State private var targeted = false
+
+    var body: some View {
+        let empty = document.project.interviews.isEmpty
+        VStack(spacing: 16) {
+            if !empty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name).font(.largeTitle.weight(.semibold))
+                    Text(summary).font(.title3).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 12)
+            }
+            dropZone(empty: empty)
+            if empty {
+                Text("Transcription runs on this Mac. Recordings and transcripts stay in your folders.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: empty ? 520 : 680)
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: empty ? .center : .top)
+        .background(Color(nsColor: Palette.paper))
+    }
+
+    private func dropZone(empty: Bool) -> some View {
+        VStack(spacing: 8) {
+            if empty {
+                PencilWaveform(levels: Self.doodleLevels, spans: Self.doodle, duration: 200, progress: 1, height: 28)
+                    .frame(width: 160)
+            }
+            Text("Drop a recording here")
+                .font(.title2.weight(.semibold))
+            Text("M4A, MP3, WAV, MP4, MOV and most others. Or [choose a file…](transcribe:choose)")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .environment(\.openURL, OpenURLAction { _ in
+                    add()
+                    return .handled
+                })
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .frame(height: empty ? 260 : 160)
+        .background {
+            SketchedOutline()
+                .stroke(
+                    targeted ? Color.accentColor : Color(nsColor: .tertiaryLabelColor),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: targeted ? [] : [5, 4]))
+                .background(targeted ? Color.accentColor.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            drop(urls)
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+
+    /// A made-up conversation for the empty project's illustration.
+    static let doodle: [SpeakerSpan] = [(0, 24, 0), (24, 90, 1), (90, 106, 0), (106, 172, 1), (172, 188, 0), (188, 200, 1)]
+        .map { SpeakerSpan(start: $0.0, end: $0.1, color: Color(nsColor: Palette.speakers[$0.2])) }
+    static let doodleLevels: [Float] = (0..<46).map { Float(0.35 + 0.35 * abs(Sketch.wobble($0 * 7))) }
+
+    private var summary: String {
+        let project = document.project
+        let seconds = project.interviews.reduce(0) { total, interview in
+            total + (interview.queued?.duration ?? project.transcripts[interview.id]?.duration ?? 0)
+        }
+        let checks = project.transcripts.values.reduce(0) { $0 + $1.review.filter(\.mark.needsCheck).count }
+        return "\(project.interviews.count) \(project.interviews.count == 1 ? "interview" : "interviews") · \(ProgressDetail.total(seconds))"
+            + (checks > 0 ? " · \(checks) \(checks == 1 ? "word" : "words") to check" : "")
+    }
+}
+
+// MARK: - Transcribing
+
+/// An interview on its way to a transcript: its waveform inked as it is transcribed, a line that says how far it is
+/// and how long it will take, and the steps, ticked off as they finish.
+struct ProgressDetail: View {
+    @ObservedObject var document: ProjectDocument
+    let interview: Interview
+    let transcriber: Transcriber
+    @State private var sawDownload = false
+    @State private var levels: [Float]?
+    @State private var height: CGFloat = 0
+
+    /// The download size of both speech models, and of the dictionary's part of the speech model.
+    static let modelMegabytes = 1030.0
+    static let dictionaryMegabytes = 72.0
+
+    enum Step: CaseIterable { case download, load, transcribe, speakers, words, done }
+    enum State { case todo, now, done, failed }
+
+    var body: some View {
+        let transcript = document.project.transcripts[interview.id]
+        let duration = interview.queued?.duration ?? transcript?.duration ?? 0
+        VStack(alignment: .leading, spacing: 0) {
+            Text(interview.title)
+                .font(.title2.weight(.semibold))
+            Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
+                .foregroundStyle(.secondary)
+                .padding(.top, 2)
+                .padding(.bottom, 24)
+            // Updated every second, so the time left counts down between reports.
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                VStack(alignment: .leading, spacing: 8) {
+                    RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
+                    status(transcript, duration: duration)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(steps, id: \.self) { step in
+                    row(step)
+                }
+            }
+            .padding(.top, 24)
+            actions
+                .padding(.top, 28)
+        }
+        .frame(maxWidth: 640, alignment: .leading)
+        .padding(.horizontal, 40)
+        // At a fixed height from the top, as in the design reference, so steps and messages appearing below do not
+        // move the waveform.
+        .padding(.top, max(48, height * 0.22))
+        .padding(.bottom, 48)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .background(Color(nsColor: Palette.paper))
+        .onChange(of: job?.stage) { _, stage in
+            switch stage {
+            case .downloading, .downloadingDictionary: sawDownload = true
+            default: break
+            }
+        }
+        .task(id: interview.id) {
+            levels = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
+        }
+        .task(id: transcriber.finished.contains(interview.id)) {
+            // A moment of "done", then the transcript.
+            guard transcriber.finished.contains(interview.id) else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            transcriber.dismissFinished(interview.id)
+        }
+    }
+
+    private var job: Transcriber.Job? { transcriber.job(interview.id) }
+    private var failure: Transcriber.Failure? { transcriber.failures[interview.id] }
+
+    private var steps: [Step] {
+        sawDownload || failure.map { if case .download = $0 { true } else { false } } == true
+            ? Step.allCases : Step.allCases.filter { $0 != .download }
+    }
+
+    /// Which step is under way, or failed.
+    private var current: Step? {
+        if transcriber.finished.contains(interview.id) { return nil }
+        if let failure {
+            switch failure {
+            case .download: return .download
+            case .noSpeech, .failed, .unreadable: return .transcribe
+            }
+        }
+        switch job?.stage {
+        case .downloading, .downloadingDictionary: return .download
+        case .preparing: return .load
+        case .transcribing: return .transcribe
+        case .findingSpeakers: return .speakers
+        case .checkingWords: return .words
+        case nil: return nil
+        }
+    }
+
+    private func state(_ step: Step) -> State {
+        if transcriber.finished.contains(interview.id) { return .done }
+        guard let current else { return .todo }
+        let order = Step.allCases
+        if step == current { return failure == nil ? .now : .failed }
+        return order.firstIndex(of: step)! < order.firstIndex(of: current)! ? .done : .todo
+    }
+
+    private func phase(_ transcript: Transcript?) -> RecordingProgress.Phase {
+        if let transcript, transcriber.finished.contains(interview.id) {
+            return .done(transcript.turns.map {
+                SpeakerSpan(start: $0.start, end: $0.end, color: Color(nsColor: Palette.speakers[transcript.colorIndex(of: $0.speaker)]))
+            })
+        }
+        switch job?.stage {
+        case .transcribing(let fraction): return .transcribing(fraction)
+        case .findingSpeakers(let fraction): return .speakers(fraction ?? 0)
+        case .checkingWords(let fraction): return .checking(fraction ?? 0)
+        default: return .waiting
+        }
+    }
+
+    /// Where the step under way is, and how long it will take: always there, under the waveform.
+    @ViewBuilder
+    private func status(_ transcript: Transcript?, duration: TimeInterval) -> some View {
+        let (what, left) = statusTexts(transcript, duration: duration)
+        HStack(alignment: .firstTextBaseline) {
+            Text(what)
+                .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
+            Spacer()
+            Text(left).foregroundStyle(.secondary)
+        }
+        .monospacedDigit()
+    }
+
+    private func statusTexts(_ transcript: Transcript?, duration: TimeInterval) -> (String, String) {
+        if transcriber.finished.contains(interview.id), let transcript {
+            let checks = transcript.review.filter(\.mark.needsCheck).count
+            let speakers = transcript.speakerCount
+            return ("Done · \(speakers) \(speakers == 1 ? "speaker" : "speakers") · "
+                + (checks == 0 ? "nothing to check" : "\(checks) \(checks == 1 ? "word" : "words") to check"), "")
+        }
+        if let failure { return (message(failure), "") }
+        // The last percent includes putting the results together, which reports no progress.
+        let left = (job?.stage.fraction ?? 0) >= 0.99 || job?.secondsLeft == 0 ? "finishing…"
+            : job?.secondsLeft.map { "about \(Self.remaining($0)) left" } ?? "estimating the time left…"
+        switch job?.stage {
+        case .downloading(let fraction)?:
+            let gigabytes = (Self.modelMegabytes / 1000).formatted(.number.precision(.fractionLength(1)))
+            return ("\(Int(fraction * Self.modelMegabytes)) MB of \(gigabytes) GB downloaded", left)
+        case .downloadingDictionary(let fraction)?:
+            return ("\(Int(fraction * Self.dictionaryMegabytes)) of \(Int(Self.dictionaryMegabytes)) MB of the dictionary’s model downloaded", left)
+        case .preparing?:
+            return ("Loading the models…", "")
+        case .transcribing(let fraction)?:
+            return ("\(Self.progress(fraction * duration, of: duration)) of the recording transcribed", left)
+        case .findingSpeakers(nil)?:
+            return ("Loading the speaker model…", left)
+        case .findingSpeakers(let fraction?)?:
+            return (fraction >= 1 ? "Speakers told apart; finishing…" : "Telling speakers apart · \(Int(fraction * 100)) %",
+                    fraction >= 1 ? "" : left)
+        case .checkingWords(nil)?:
+            return ("Loading the speech recognizer…", left)
+        case .checkingWords(let fraction?)?:
+            return (fraction >= 1 ? "Words checked; finishing…" : "Checking words · \(Int(fraction * 100)) %",
+                    fraction >= 1 ? "" : left)
+        case nil:
+            if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
+                return ("Waiting · starts after \(running.title)", "")
+            }
+            return ("Waiting", "")
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ step: Step) -> some View {
+        let state = state(step)
+        // Without Apple's recognizer for the language, or its model and a connection, the words are not checked.
+        let skipped = step == .words && state == .done
+            && document.project.transcripts[interview.id].map { $0.alternatives == nil } == true
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Group {
+                switch state {
+                case _ where skipped: Color.clear
+                case .done: SketchedCheck()
+                case .now: SketchedCircle()
+                case .failed: SketchedCross()
+                case .todo: Color.clear
+                }
+            }
+            .frame(width: 16, height: 16)
+            .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title(step))
+                    .strikethrough(skipped)
+                    .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
+                if skipped {
+                    Text("Not available for this language yet")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if step == .download, state == .now {
+                    Text("Only this once. Afterwards nothing needs the network.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .font(.title3)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func title(_ step: Step) -> String {
+        switch step {
+        case .download: "Downloading speech models"
+        case .load: "Loading models"
+        case .transcribe: "Transcribing"
+        case .speakers: "Telling speakers apart"
+        case .words: "Checking words"
+        case .done: "Done"
+        }
+    }
+
+    private func message(_ failure: Transcriber.Failure) -> String {
+        switch failure {
+        case .noSpeech: "No speech found in “\(interview.title)”. The recording may be silent or mostly noise."
+        case .download: "Couldn’t download the speech models. Check the connection, then try again."
+        case .unreadable: "The recording isn’t where it was. Remove the interview and add the recording again."
+        case .failed(let reason): "It couldn’t be transcribed: \(reason)"
+        }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if transcriber.finished.contains(interview.id) {
+                Button { transcriber.dismissFinished(interview.id) } label: { KeyLabel("Open Transcript", key: "↩") }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            } else if failure != nil {
+                Button("Try Again") { transcriber.retry(interview.id) }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                Button("Remove") { transcriber.remove(interview.id) }
+            } else if job != nil {
+                Button { transcriber.remove(interview.id) } label: { KeyLabel("Cancel", key: "Esc") }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .frame(minHeight: 28)
+    }
+
+    /// The recording's loudness, read through its bookmark.
+    static func levels(of bookmark: Data?) async -> [Float]? {
+        var stale = false
+        guard let bookmark,
+            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+        else { return nil }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
+    }
+
+    /// "2:37" for short recordings, "61 min" for long ones.
+    static func length(_ seconds: TimeInterval) -> String {
+        seconds < 600
+            ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) : "\(Int((seconds / 60).rounded())) min"
+    }
+
+    /// A total length: hours and minutes from 10 minutes on, minutes and seconds below.
+    static func total(_ seconds: TimeInterval) -> String {
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 600 ? [.hours, .minutes] : [.minutes, .seconds]
+        return Duration.seconds(seconds.rounded()).formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2))
+    }
+
+    static func progress(_ done: TimeInterval, of total: TimeInterval) -> String {
+        total < 600 ? "\(length(done)) of \(length(total))" : "\(Int(done / 60)) of \(Int((total / 60).rounded())) min"
+    }
+
+    static func remaining(_ seconds: Double) -> String {
+        seconds < 60 ? "\(max(1, Int(seconds.rounded()))) s" : "\(Int((seconds / 60).rounded())) min"
+    }
+}

@@ -1,0 +1,233 @@
+import AVFoundation
+import SwiftUI
+import TranscribeKit
+
+/// Transcribes a project's queued recordings, the oldest first, one at a time, while its window is open, with Apple's
+/// recognizer as a second opinion on the words; then checks transcribed interviews for terms added to their
+/// dictionaries since. Queued recordings stay in the project, so closing the
+/// window pauses the queue and opening it again resumes it.
+@Observable @MainActor
+final class Transcriber {
+    /// A transcription, or a check for new dictionary terms, under way.
+    struct Job {
+        enum Kind { case transcription, dictionaryCheck }
+        var kind = Kind.transcription
+        var stage = Pipeline.Stage.preparing
+        /// When the step under way started to report its progress, and how far it had got then, for the time left.
+        var stepSince: (date: Date, fraction: Double)?
+        /// When the step last got further, and how far.
+        var progressed: (date: Date, fraction: Double)?
+    }
+
+    enum Failure: Equatable {
+        case noSpeech
+        /// The models could not be downloaded, most likely because there is no connection.
+        case download(String)
+        case unreadable
+        case failed(String)
+    }
+
+    private(set) var running: (id: UUID, job: Job)?
+    private(set) var failures: [UUID: Failure] = [:]
+    /// Interviews that finished a moment ago, for a moment of "done" before the transcript opens.
+    private(set) var finished: Set<UUID> = []
+    /// Interviews whose recording could not be checked for their dictionary, left alone until a dictionary changes.
+    private var uncheckable: Set<UUID> = []
+    private var task: Task<Void, Never>?
+    private var stopped = false
+
+    weak var document: ProjectDocument?
+    var undoManager: UndoManager?
+
+    func job(_ id: UUID) -> Job? {
+        running?.id == id ? running?.job : nil
+    }
+
+    /// Starts working through the queue unless it already is.
+    func start() {
+        stopped = false
+        guard task == nil else { return }
+        task = Task {
+            while !stopped {
+                if let next = next() {
+                    await transcribe(next)
+                } else if let (id, terms) = nextCheck() {
+                    await check(id, for: terms)
+                } else {
+                    break
+                }
+            }
+            task = nil
+        }
+    }
+
+    /// A dictionary changed: its interview gets checked for the new terms, and so do those that could not be before.
+    func dictionaryChanged() {
+        uncheckable = []
+        start()
+    }
+
+    /// Stops when the window closes; the current recording starts over next time.
+    func stop() {
+        stopped = true
+        task?.cancel()
+    }
+
+    /// Removes an interview, stopping its transcription if it is running.
+    func remove(_ id: UUID) {
+        if running?.id == id { task?.cancel() }
+        failures[id] = nil
+        document?.remove(id, undoManager: undoManager)
+    }
+
+    func retry(_ id: UUID) {
+        failures[id] = nil
+        start()
+    }
+
+    func dismissFinished(_ id: UUID) {
+        finished.remove(id)
+    }
+
+    private func next() -> Interview? {
+        document?.project.interviews.filter { $0.queued != nil && failures[$0.id] == nil }.min { $0.added < $1.added }
+    }
+
+    /// A transcribed interview, the oldest first, with terms in its dictionary it was not checked for.
+    private func nextCheck() -> (UUID, [String])? {
+        guard let project = document?.project else { return nil }
+        for interview in project.interviews.reversed() where !uncheckable.contains(interview.id) {
+            guard let transcript = project.transcripts[interview.id] else { continue }
+            let terms = interview.dictionary.filter { !transcript.judgedTerms.contains($0) }
+            if !terms.isEmpty { return (interview.id, terms) }
+        }
+        return nil
+    }
+
+    private func transcribe(_ interview: Interview) async {
+        guard let document, let recording = interview.queued else { return }
+        var stale = false
+        guard let bookmark = recording.bookmark,
+            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+        else {
+            failures[interview.id] = .unreadable
+            return
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        running = (interview.id, Job())
+        defer { running = nil }
+        // The pipeline reports stages from its own threads; the stream keeps them in order.
+        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let reader = Task {
+            for await stage in stages { report(stage, for: interview.id) }
+        }
+        defer {
+            reported.finish()
+            reader.cancel()
+        }
+        do {
+            let terms = interview.dictionary
+            var transcript = try await Pipeline.transcribe(url, terms: terms, secondOpinion: true) { reported.yield($0) }
+            transcript.recordingBookmark = stale ? (try? url.bookmarkData(options: .withSecurityScope)) : bookmark
+            transcript.judgedTerms = terms
+            if transcript.words.isEmpty {
+                failures[interview.id] = .noSpeech
+            } else {
+                document.finish(interview.id, with: transcript, undoManager: undoManager)
+                // "Done" shows only to someone watching it finish; later the transcript opens directly.
+                finished.insert(interview.id)
+                Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    finished.remove(interview.id)
+                }
+            }
+        } catch {
+            // Cancelling can surface as FluidAudio's own errors.
+            guard !Task.isCancelled else { return }
+            switch running?.job.stage {
+            case .downloading, .downloadingDictionary: failures[interview.id] = .download(error.localizedDescription)
+            default: failures[interview.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Checks a transcribed interview's recording for dictionary terms. It is transcribed again, which takes a few
+    /// seconds per ten minutes, because the judge listens to the speech model's view of the audio.
+    private func check(_ id: UUID, for terms: [String]) async {
+        guard let document, let transcript = document.project.transcripts[id] else { return }
+        var stale = false
+        guard let bookmark = transcript.recordingBookmark,
+            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+        else {
+            uncheckable.insert(id)
+            return
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        running = (id, Job(kind: .dictionaryCheck))
+        defer { running = nil }
+        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let reader = Task {
+            for await stage in stages { report(stage, for: id) }
+        }
+        defer {
+            reported.finish()
+            reader.cancel()
+        }
+        do {
+            let matches = try await Pipeline.judge(url, words: transcript.words, terms: terms) { reported.yield($0) }
+            document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
+        } catch {
+            if !Task.isCancelled { uncheckable.insert(id) }
+        }
+    }
+
+    private func report(_ stage: Pipeline.Stage, for id: UUID) {
+        guard running?.id == id else { return }
+        let previous = running!.job.stage
+        running!.job.stage = stage
+        if !stage.isSameStep(as: previous) || running!.job.stepSince == nil {
+            running!.job.stepSince = stage.fraction.map { (.now, $0) }
+            running!.job.progressed = running!.job.stepSince
+        } else if let fraction = stage.fraction, fraction > running!.job.progressed?.fraction ?? 0 {
+            running!.job.progressed = (.now, fraction)
+        }
+    }
+}
+
+extension Transcriber.Job {
+    /// Seconds left of the step under way: its pace since it started, counted down between reports. Only once a
+    /// fifth of it is done: the steps start slowly, and earlier estimates came out up to twice too long.
+    var secondsLeft: Double? {
+        guard let since = stepSince, let last = progressed else { return nil }
+        let elapsed = last.date.timeIntervalSince(since.date), done = last.fraction - since.fraction
+        guard elapsed > 2, done >= 0.2 * (1 - since.fraction) else { return nil }
+        return max(0, (1 - last.fraction) / done * elapsed - Date.now.timeIntervalSince(last.date))
+    }
+}
+
+extension Pipeline.Stage {
+    /// How far a step that reports its progress has got.
+    var fraction: Double? {
+        switch self {
+        case .downloading(let fraction), .downloadingDictionary(let fraction), .transcribing(let fraction):
+            fraction
+        case .findingSpeakers(let fraction), .checkingWords(let fraction):
+            fraction
+        case .preparing:
+            nil
+        }
+    }
+
+    /// Whether two stages are the same step, whatever their progress.
+    func isSameStep(as other: Self) -> Bool {
+        switch (self, other) {
+        case (.preparing, .preparing), (.downloading, .downloading), (.downloadingDictionary, .downloadingDictionary),
+            (.transcribing, .transcribing), (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords):
+            true
+        default:
+            false
+        }
+    }
+}

@@ -20,10 +20,14 @@ final class Player {
     }
     private let player: AVPlayer
     private var timeObserver: Any?
+    private var stopObserver: Any?
     private var observations: [NSKeyValueObservation] = []
 
     /// Resuming after a pause goes back this far, as in f4, so the listener hears the end of the last phrase again.
-    static let resumeRewind: TimeInterval = 2
+    /// The speed menu sets it.
+    static var resumeRewind: TimeInterval {
+        UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2
+    }
 
     init(url: URL, duration: TimeInterval) {
         self.url = url
@@ -38,10 +42,12 @@ final class Player {
             if time.isNumeric { MainActor.assumeIsolated { self?.time = time.seconds } }
         }
         observations = [
-            player.observe(\.timeControlStatus) { [weak self] player, _ in
-                let playing = player.timeControlStatus != .paused
+            player.observe(\.timeControlStatus) { [weak self] _, _ in
+                // Read when it runs, so reports arriving late or out of order end with the player's state.
                 Task { @MainActor in
-                    guard let self, self.isPlaying != playing else { return }
+                    guard let self else { return }
+                    let playing = self.player.timeControlStatus != .paused
+                    guard self.isPlaying != playing else { return }
                     self.isPlaying = playing
                     NowPlaying.update(self)
                 }
@@ -55,11 +61,31 @@ final class Player {
 
     isolated deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
+        if let stopObserver { player.removeTimeObserver(stopObserver) }
     }
 
     func play(from start: TimeInterval) {
+        clearStop()
         seek(to: start)
         player.play()
+    }
+
+    /// Plays a stretch and pauses at its end, then waits at `rest`: for hearing one word in its context.
+    func play(from start: TimeInterval, until end: TimeInterval, restingAt rest: TimeInterval) {
+        play(from: start)
+        stopObserver = player.addBoundaryTimeObserver(
+            forTimes: [NSValue(time: CMTime(seconds: end, preferredTimescale: 1000))], queue: .main
+        ) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.pause()
+                self?.seek(to: rest)
+            }
+        }
+    }
+
+    private func clearStop() {
+        if let stopObserver { player.removeTimeObserver(stopObserver) }
+        stopObserver = nil
     }
 
     /// Plays on from where it paused, a little earlier.
@@ -68,14 +94,19 @@ final class Player {
     }
 
     func pause() {
+        clearStop()
         player.pause()
+        // The last periodic report can be a little behind the audio; resuming starts from where it stopped.
+        if player.currentTime().isNumeric { time = player.currentTime().seconds }
     }
 
     func skip(by seconds: TimeInterval) {
         seek(to: min(max(0, time + seconds), duration))
     }
 
+    /// Going elsewhere ends a stretch played with `play(from:until:restingAt:)`.
     func seek(to seconds: TimeInterval) {
+        clearStop()
         time = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
         NowPlaying.update(self)
@@ -113,7 +144,7 @@ final class Playback {
         guard FileManager.default.isReadableFile(atPath: url.path) else { return nil }
         state = .ready(Player(url: url, duration: duration))
         Task {
-            levels = try? await Task.detached(priority: .utility) { try Levels.load(url, count: 240) }.value
+            levels = try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
         }
         return stale ? try? url.bookmarkData(options: .withSecurityScope) : nil
     }
@@ -153,14 +184,14 @@ enum NowPlaying {
             Task { @MainActor in NowPlaying.editor?.player?.pause() }
             return .success
         }
-        center.skipBackwardCommand.preferredIntervals = [5]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: EditorModel.skip)]
         center.skipBackwardCommand.addTarget { _ in
-            Task { @MainActor in NowPlaying.editor?.skip(by: -5) }
+            Task { @MainActor in NowPlaying.editor?.skip(by: -EditorModel.skip) }
             return .success
         }
-        center.skipForwardCommand.preferredIntervals = [5]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: EditorModel.skip)]
         center.skipForwardCommand.addTarget { _ in
-            Task { @MainActor in NowPlaying.editor?.skip(by: 5) }
+            Task { @MainActor in NowPlaying.editor?.skip(by: EditorModel.skip) }
             return .success
         }
     }

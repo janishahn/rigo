@@ -2,33 +2,47 @@ import AppKit
 import SwiftUI
 import TranscribeKit
 
-/// What a transcript window's commands act on: its recording and where the caret is.
+/// What a window's commands act on while it shows a transcript: its recording, where the caret is, and the text.
 @Observable @MainActor
 final class EditorModel {
     let playback = Playback()
+    /// The interview whose recording `playback` has open.
+    var interview: UUID?
     /// The start of the word at the caret, and whether the caret moved since playback last paused.
     var caretTime: TimeInterval?
     var caretMoved = false
     /// Counts jumps in the recording (seeks, clicks on a time), which the transcript scrolls to.
     private(set) var jumps = 0
+    /// Whether the transcript keeps the playhead in view; the user scrolling away while it plays stops that.
+    var following = true
     weak var transcriptView: TranscriptView.Coordinator?
     var locate: (() -> Void)?
+    var addToDictionary: ((String) -> Void)?
+    /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
+    var reviewFilter = ReviewFilter.everything
+    var reviewShown = false
+
+    /// Skipping goes this far.
+    static let skip: TimeInterval = 3
 
     var player: Player? { playback.player }
 
-    /// Plays from the word at the caret if the caret moved since the last pause, else resumes; pauses if playing.
+    /// Pauses if playing; otherwise resumes a little before where it paused.
     func playPause() {
         guard let player else { return }
         NowPlaying.claim(self)
         if player.isPlaying {
             player.pause()
-        } else if caretMoved, let caretTime {
-            player.play(from: caretTime)
-            jumps += 1
         } else {
             player.resume()
         }
         caretMoved = false
+    }
+
+    /// Plays from the word at the caret.
+    func playFromCaret() {
+        guard let caretTime else { return playPause() }
+        play(from: caretTime)
     }
 
     func play(from start: TimeInterval) {
@@ -36,6 +50,23 @@ final class EditorModel {
         NowPlaying.claim(self)
         player.play(from: start)
         caretMoved = false
+        jumps += 1
+    }
+
+    /// Plays a stretch, such as a paragraph, and pauses at its end.
+    func playSection(from start: TimeInterval, to end: TimeInterval) {
+        guard let player else { return }
+        NowPlaying.claim(self)
+        player.play(from: start, until: end, restingAt: end)
+        caretMoved = false
+        jumps += 1
+    }
+
+    /// Plays a word with a little around it, then pauses on the word.
+    func playClip(from start: TimeInterval, to end: TimeInterval) {
+        guard let player else { return }
+        NowPlaying.claim(self)
+        player.play(from: max(0, start - 1.5), until: end + 0.6, restingAt: start)
         jumps += 1
     }
 
@@ -48,76 +79,175 @@ final class EditorModel {
         player?.seek(to: seconds)
         jumps += 1
     }
+
+    static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// One speed slower or faster.
+    func stepRate(_ direction: Int) {
+        guard let player, let i = Self.rates.firstIndex(of: player.rate) ?? Self.rates.firstIndex(of: 1) else { return }
+        player.rate = Self.rates[min(max(i + direction, 0), Self.rates.count - 1)]
+    }
 }
 
-/// A window with a transcript: the text, and below it the recording's controls.
+/// An interview's transcript: its name and speakers, the text, and below it the recording's controls.
 struct EditorView: View {
-    @ObservedObject var document: TranscriptDocument
-    let fileURL: URL?
-    @State private var editor = EditorModel()
-    @AppStorage("showsUncertainWords") private var showsUncertain = true
+    @ObservedObject var document: ProjectDocument
+    let id: UUID
+    let editor: EditorModel
+    let showsOriginal: Bool
     @Environment(\.undoManager) private var undoManager
+    @State private var title = ""
+    @State private var renaming: Int?
 
     var body: some View {
-        let transcript = document.transcript!
-        VStack(spacing: 0) {
-            TranscriptView(
-                document: document, editor: editor, time: editor.player?.time, isPlaying: editor.player?.isPlaying == true,
-                showsUncertain: showsUncertain)
-            Divider()
-            PlayerBar(editor: editor, recording: transcript.recording, duration: transcript.duration)
+        if let transcript = document.project.transcripts[id] {
+            VStack(spacing: 0) {
+                header(transcript)
+                TranscriptView(
+                    document: document, id: id, editor: editor, transcript: transcript,
+                    time: editor.player.flatMap { $0.isPlaying || $0.time > 0 ? $0.time : nil },
+                    isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
+                    .overlay(alignment: .top) {
+                        if showsOriginal {
+                            Label("Original transcript · read-only", systemImage: "text.badge.checkmark")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(.regularMaterial, in: Capsule())
+                                .padding(.top, 8)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if !editor.following, editor.player?.isPlaying == true {
+                            Button {
+                                editor.transcriptView?.followPlayhead()
+                            } label: {
+                                Label("Follow Playback", systemImage: "arrow.down")
+                            }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
+                            .padding(.bottom, 14)
+                        }
+                    }
+                Divider()
+                PlayerBar(editor: editor, transcript: transcript)
+            }
+            .background(Color(nsColor: Palette.paper))
+            .focusedSceneValue(\.editor, editor)
+            .onAppear {
+                editor.locate = { locate(transcript) }
+                open(transcript)
+            }
+            .onDisappear {
+                // The next interview's editor may already have opened its recording.
+                guard editor.interview == id else { return }
+                editor.playback.close()
+                editor.interview = nil
+            }
         }
-        .focusedSceneValue(\.editor, editor)
-        .onAppear {
-            editor.locate = locate
-            open()
-        }
-        .onDisappear { editor.playback.close() }
     }
 
-    private func open() {
-        guard let transcript = document.transcript else { return }
+    private func header(_ transcript: Transcript) -> some View {
+        HStack(spacing: 16) {
+            // As wide as the name, up to 240 pt as in the design reference; a longer name ends in an ellipsis, and
+            // the speakers stay in view.
+            Text(title.isEmpty ? "Name" : title)
+                .font(.title2.weight(.semibold))
+                .lineLimit(1)
+                .hidden()
+                .frame(maxWidth: 240, alignment: .leading)
+                .fixedSize()
+                .overlay(alignment: .leading) {
+                    TextField("Name", text: $title)
+                        .textFieldStyle(.plain)
+                        .font(.title2.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(title)
+                        .onSubmit { commitTitle() }
+                        .accessibilityLabel("Interview name")
+                }
+                .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
+                .onChange(of: document.project.interviews.first { $0.id == id }?.title) { _, new in title = new ?? title }
+            HStack(spacing: 2) {
+                ForEach(0..<transcript.speakerCount, id: \.self) { speaker in
+                    Button {
+                        renaming = speaker
+                    } label: {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(Color(nsColor: Palette.speakers[transcript.colorIndex(of: speaker)]))
+                                .frame(width: 8, height: 8)
+                            Text(transcript.speakerName(speaker))
+                        }
+                    }
+                    .buttonStyle(.accessoryBar)
+                    .foregroundStyle(.secondary)
+                    .help("Rename Speaker")
+                    .popover(isPresented: Binding(get: { renaming == speaker }, set: { if !$0 { renaming = nil } })) {
+                        RenameSpeaker(transcript: transcript, speaker: speaker) { name, color in
+                            renaming = nil
+                            editor.transcriptView?.setSpeaker(speaker, name: name, color: color)
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+            Spacer()
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+    }
+
+    private func commitTitle() {
+        document.rename(id, to: title.trimmingCharacters(in: .whitespacesAndNewlines), undoManager: undoManager)
+        editor.transcriptView?.textView?.window?.makeFirstResponder(editor.transcriptView?.textView)
+    }
+
+    private func open(_ transcript: Transcript) {
+        editor.interview = id
         if let fresh = editor.playback.open(transcript.recordingBookmark, duration: transcript.duration) {
-            document.refreshBookmark(fresh)
+            document.refreshBookmark(fresh, of: id)
         }
     }
 
-    /// Asks where the recording is now, starting in the transcript's folder.
-    private func locate() {
-        guard let transcript = document.transcript else { return }
+    /// Asks where the recording is now.
+    private func locate(_ transcript: Transcript) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audiovisualContent]
         panel.message = "Where is “\(transcript.recording)”?"
         panel.prompt = "Locate"
-        panel.directoryURL = fileURL?.deletingLastPathComponent()
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                 let bookmark = try? url.bookmarkData(options: .withSecurityScope)
             else { return }
-            document.setRecording(url.lastPathComponent, bookmark: bookmark, undoManager: undoManager)
-            open()
+            document.update(id, "Locate Recording", undoManager: undoManager) {
+                $0.recording = url.lastPathComponent
+                $0.recordingBookmark = bookmark
+            }
+            if let transcript = document.project.transcripts[id] { open(transcript) }
         }
     }
 }
 
-/// The recording's controls: skip back, play or pause, skip forward, the time, the waveform to seek in, the speed.
-/// Without a playable recording it says so and offers to locate it.
+/// The recording's controls: back, play or pause, forward, the time, the waveform to seek in, the speed. Without a
+/// playable recording it says so and offers to locate it.
 struct PlayerBar: View {
     let editor: EditorModel
-    let recording: String
-    let duration: TimeInterval
-
-    static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+    let transcript: Transcript
+    @AppStorage("resumeRewind") private var rewind = 2.0
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             if let player = editor.player, player.failure == nil {
                 controls(player)
             } else {
                 Image(systemName: "waveform.slash")
                     .foregroundStyle(.secondary)
-                Text(editor.player?.failure.map { "“\(recording)” can’t be played: \($0)" }
-                    ?? "“\(recording)” isn’t available")
+                Text(editor.player?.failure.map { "“\(transcript.recording)” can’t be played: \($0)" }
+                    ?? "“\(transcript.recording)” isn’t where it was")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -125,75 +255,111 @@ struct PlayerBar: View {
                 Button("Locate…") { editor.locate?() }
             }
         }
-        .padding(.horizontal, 14)
-        .frame(height: 46)
+        .padding(.horizontal, 16)
+        .frame(height: 56)
         .background(.bar)
     }
 
     @ViewBuilder
     private func controls(_ player: Player) -> some View {
-        HStack(spacing: 6) {
-            Button { editor.skip(by: -5) } label: { Image(systemName: "gobackward.5") }
-                .help("Back 5 Seconds (⌥⌘←)")
-            Button { editor.playPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title3)
-                    .frame(width: 24)
-            }
-            .help(player.isPlaying ? "Pause (⌘↩)" : "Play from the Caret (⌘↩)")
-            Button { editor.skip(by: 5) } label: { Image(systemName: "goforward.5") }
-                .help("Forward 5 Seconds (⌥⌘→)")
+        Button { editor.skip(by: -EditorModel.skip) } label: { Image(systemName: "gobackward").font(.system(size: 15)) }
+            .buttonStyle(.accessoryBar)
+            .foregroundStyle(.secondary)
+            .help("Back 3 Seconds (⌘J)")
+            .accessibilityLabel("Back 3 Seconds")
+        Button { editor.playPause() } label: {
+            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 13))
+                .frame(width: 32, height: 32)
+                .foregroundStyle(.white)
+                .background(Circle().fill(Color.accentColor))
+                .contentShape(Circle())
         }
-        .buttonStyle(.borderless)
-        .labelStyle(.iconOnly)
-        Text("\(Style.clock(player.time, duration: duration)) / \(Style.clock(duration, duration: duration))")
+        .buttonStyle(.plain)
+        .help(player.isPlaying ? "Pause (Esc or ⌘K)" : "Play (Esc or ⌘K)")
+        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        Button { editor.skip(by: EditorModel.skip) } label: { Image(systemName: "goforward").font(.system(size: 15)) }
+            .buttonStyle(.accessoryBar)
+            .foregroundStyle(.secondary)
+            .help("Forward 3 Seconds (⌘L)")
+            .accessibilityLabel("Forward 3 Seconds")
+        Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(Style.clock(transcript.duration, duration: transcript.duration))")
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("playback time")
-        WaveformScrubber(levels: editor.playback.levels, progress: duration > 0 ? player.time / duration : 0) {
-            editor.seek(to: $0 * duration)
-        }
+        WaveformScrubber(
+            levels: editor.playback.levels, spans: spans, duration: transcript.duration,
+            progress: transcript.duration > 0 ? player.time / transcript.duration : 0
+        ) { editor.seek(to: $0 * transcript.duration) }
         Menu {
             Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
-                ForEach(Self.rates, id: \.self) { Text(Self.label($0)).tag($0) }
+                ForEach(EditorModel.rates, id: \.self) { Text(Self.label($0)).tag($0) }
             }
             .pickerStyle(.inline)
+            Divider()
+            Picker("Rewind on Resume", selection: $rewind) {
+                ForEach([0.0, 1, 2, 3, 5], id: \.self) { Text($0 == 0 ? "None" : "\(Int($0)) Seconds").tag($0) }
+            }
         } label: {
             Text(Self.label(player.rate)).monospacedDigit()
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Speed")
+        .help("Speed (⇧⌘J slower, ⇧⌘L faster)")
+    }
+
+    private var spans: [SpeakerSpan] {
+        transcript.turns.map {
+            SpeakerSpan(start: $0.start, end: $0.end, color: Color(nsColor: Palette.speakers[transcript.colorIndex(of: $0.speaker)]))
+        }
     }
 
     static func label(_ rate: Float) -> String {
-        rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
+        rate.formatted(.number.precision(.fractionLength(1...2))) + "×"
     }
 }
 
-/// The recording's sketched waveform: the part already played in color. Clicking or dragging seeks.
+/// The recording's pencil waveform, coloured by speaker: the part already played in full. Clicking or dragging
+/// seeks; the playhead is a drawn stroke.
 struct WaveformScrubber: View {
     let levels: [Float]?
+    let spans: [SpeakerSpan]
+    let duration: TimeInterval
     let progress: Double
     let seek: (Double) -> Void
     @State private var dragged: Double?
+    @State private var hover: CGFloat?
 
     var body: some View {
         GeometryReader { geometry in
-            SketchedWaveform(levels: levels ?? Array(repeating: 0.08, count: 240), progress: dragged ?? progress)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { dragged = min(max($0.location.x / geometry.size.width, 0), 1) }
-                        .onEnded {
-                            seek(min(max($0.location.x / geometry.size.width, 0), 1))
-                            dragged = nil
-                        })
+            let shown = dragged ?? progress
+            ZStack(alignment: .leading) {
+                PencilWaveform(
+                    levels: levels ?? Array(repeating: 0.05, count: 400), spans: spans, duration: duration, progress: shown)
+                Canvas { context, size in
+                    let x = size.width * CGFloat(shown)
+                    let head = Sketch.stroke(through: [CGPoint(x: x + 0.3, y: 1), CGPoint(x: x - 0.3, y: size.height - 1)], seed: 4, bend: 0.3)
+                    context.stroke(head, with: .color(.primary), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                }
+                .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { dragged = min(max($0.location.x / geometry.size.width, 0), 1) }
+                    .onEnded {
+                        seek(min(max($0.location.x / geometry.size.width, 0), 1))
+                        dragged = nil
+                    })
+            .onContinuousHover { phase in
+                if case .active(let point) = phase { hover = point.x } else { hover = nil }
+            }
+            .help(hover.map { Style.clock(duration * Double($0 / max(geometry.size.width, 1)), duration: duration) } ?? "")
         }
-        .frame(height: 26)
+        .frame(height: 32)
         .accessibilityElement()
         .accessibilityLabel("Position")
-        .accessibilityValue("\(Int(progress * 100)) percent")
+        .accessibilityValue(Style.clock(progress * duration, duration: duration))
         .accessibilityAdjustableAction { direction in
             seek(min(max(progress + (direction == .increment ? 0.02 : -0.02), 0), 1))
         }

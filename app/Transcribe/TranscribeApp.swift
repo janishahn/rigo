@@ -1,23 +1,24 @@
+import AppKit
 import SwiftUI
 
 @main
 struct TranscribeApp: App {
     var body: some Scene {
-        DocumentGroup(newDocument: { TranscriptDocument() }) { file in
-            DocumentView(document: file.document, fileURL: file.fileURL)
+        DocumentGroup(newDocument: { ProjectDocument() }) { file in
+            ProjectView(document: file.document, fileURL: file.fileURL)
         }
-        .defaultSize(width: 720, height: 820)
+        .defaultSize(width: 1180, height: 780)
         .commands {
-            TextEditingCommands()
+            SidebarCommands()
+            InspectorCommands()
             CommandGroup(after: .newItem) {
-                ChooseRecordingButton()
+                AddRecordingButton()
                 LocateRecordingButton()
             }
             CommandGroup(after: .pasteboard) {
-                RenameSpeakerButton()
-            }
-            CommandGroup(before: .toolbar) {
-                UncertainWordsToggle()
+                FindCommands()
+                Divider()
+                ReviewCommands()
             }
             CommandMenu("Playback") {
                 PlaybackCommands()
@@ -28,19 +29,29 @@ struct TranscribeApp: App {
 }
 
 extension FocusedValues {
-    /// Whether the front document window shows the open panel for a recording; nil when that window has one.
-    @Entry var choosingRecording: Binding<Bool>?
-    /// The front window's transcript editor, when it has a transcript.
+    /// The front window's transcript editor, when it shows a transcript.
     @Entry var editor: EditorModel?
+    /// Asks the front window for recordings to add.
+    @Entry var addRecording: AddRecordingAction?
+    @Entry var review: ReviewActions?
 }
 
-struct ChooseRecordingButton: View {
-    @FocusedBinding(\.choosingRecording) private var choosing
+struct AddRecordingAction {
+    let run: () -> Void
+}
+
+/// What the front window's inspector can be asked to do.
+struct ReviewActions {
+    let showInspector: (InspectorTab) -> Void
+}
+
+struct AddRecordingButton: View {
+    @FocusedValue(\.addRecording) private var addRecording
 
     var body: some View {
-        Button("Choose Recording…") { choosing = true }
+        Button("Add Recording…") { addRecording?.run() }
             .keyboardShortcut("i", modifiers: [.command, .shift])
-            .disabled(choosing == nil)
+            .disabled(addRecording == nil)
     }
 }
 
@@ -53,40 +64,80 @@ struct LocateRecordingButton: View {
     }
 }
 
-struct RenameSpeakerButton: View {
+/// Find, without Jump to Selection: its Command-J skips back in the recording here.
+struct FindCommands: View {
+    var body: some View {
+        Menu("Find") {
+            Button("Find…") { find(.showFindInterface) }
+                .keyboardShortcut("f")
+            Button("Find and Replace…") { find(.showReplaceInterface) }
+                .keyboardShortcut("f", modifiers: [.command, .option])
+            Button("Find Next") { find(.nextMatch) }
+                .keyboardShortcut("g")
+            Button("Find Previous") { find(.previousMatch) }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+            Button("Use Selection for Find") { find(.setSearchString) }
+                .keyboardShortcut("e")
+        }
+    }
+
+    private func find(_ action: NSTextFinder.Action) {
+        let sender = NSMenuItem()
+        sender.tag = action.rawValue
+        NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: sender)
+    }
+}
+
+struct ReviewCommands: View {
     @FocusedValue(\.editor) private var editor
+    @FocusedValue(\.review) private var review
 
     var body: some View {
+        Button("Next Word to Check") { editor?.transcriptView?.step(1) }
+            .keyboardShortcut("u")
+            .disabled(editor == nil)
+        Button("Previous Word to Check") { editor?.transcriptView?.step(-1) }
+            .keyboardShortcut("u", modifiers: [.command, .shift])
+            .disabled(editor == nil)
+        Button("Add to Dictionary") {
+            guard let textView = editor?.transcriptView?.textView else { return }
+            let term = Style.term((textView.string as NSString).substring(with: textView.selectedRange()))
+            if term.isEmpty { NSSound.beep() } else { editor?.addToDictionary?(term) }
+        }
+        .keyboardShortcut("d")
+        .disabled(editor == nil)
         Button("Rename Speaker…") { editor?.transcriptView?.renameSpeakerAtCaret() }
             .disabled(editor == nil)
     }
 }
 
-struct UncertainWordsToggle: View {
-    @AppStorage("showsUncertainWords") private var showsUncertain = true
-
-    var body: some View {
-        Toggle("Uncertain Words", isOn: $showsUncertain)
-    }
-}
-
-/// Play/Pause is Command-Return and skipping Option-Command-Arrow: Space and Escape belong to the text.
+/// Play/Pause is Escape or Command-K, and skipping Command-J and Command-L: no shortcut types or deletes text.
 struct PlaybackCommands: View {
     @FocusedValue(\.editor) private var editor
 
     var body: some View {
         Button(editor?.player?.isPlaying == true ? "Pause" : "Play") { editor?.playPause() }
+            .keyboardShortcut("k")
+            .disabled(editor?.player == nil)
+        Button("Play from Caret") { editor?.playFromCaret() }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(editor?.player == nil)
-        Button("Back 5 Seconds") { editor?.skip(by: -5) }
-            .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+        Divider()
+        Button("Back 3 Seconds") { editor?.skip(by: -EditorModel.skip) }
+            .keyboardShortcut("j")
             .disabled(editor?.player == nil)
-        Button("Forward 5 Seconds") { editor?.skip(by: 5) }
-            .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+        Button("Forward 3 Seconds") { editor?.skip(by: EditorModel.skip) }
+            .keyboardShortcut("l")
             .disabled(editor?.player == nil)
         Divider()
+        Button("Slower") { editor?.stepRate(-1) }
+            .keyboardShortcut("j", modifiers: [.command, .shift])
+            .disabled(editor?.player == nil)
+        Button("Faster") { editor?.stepRate(1) }
+            .keyboardShortcut("l", modifiers: [.command, .shift])
+            .disabled(editor?.player == nil)
         Picker("Speed", selection: Binding(get: { editor?.player?.rate ?? 1 }, set: { editor?.player?.rate = $0 })) {
-            ForEach(PlayerBar.rates, id: \.self) { Text(PlayerBar.label($0)).tag($0) }
+            ForEach(EditorModel.rates, id: \.self) { Text(PlayerBar.label($0)).tag($0) }
         }
         .disabled(editor?.player == nil)
     }
