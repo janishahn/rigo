@@ -21,6 +21,7 @@ struct ProjectView: View {
     @State private var inspectorTab = InspectorTab.review
     @State private var showsOriginal = false
     @State private var choosing = false
+    @State private var exporting = false
     @State private var problem: Problem?
 
     var projectName: String {
@@ -51,6 +52,13 @@ struct ProjectView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                Button(action: export) {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .help("Export (⇧⌘E)")
+                .disabled(!canExport)
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     if showsInspector && inspectorTab != .review { inspectorTab = .review } else { showsInspector.toggle() }
                 } label: {
@@ -71,7 +79,11 @@ struct ProjectView: View {
             problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }),
             presenting: problem, actions: { _ in }, message: { Text($0.message) }
         )
+        .sheet(isPresented: $exporting) {
+            if let id = selectedID { ExportSheet(document: document, id: id) }
+        }
         .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
+        .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
         .focusedSceneValue(\.review, ReviewActions(showInspector: { tab in
             inspectorTab = tab
             showsInspector = true
@@ -120,6 +132,16 @@ struct ProjectView: View {
     private var reviewCount: Int {
         guard let id = selectedID, let transcript = document.project.transcripts[id] else { return 0 }
         return transcript.review.filter(\.mark.needsCheck).count
+    }
+
+    private var canExport: Bool {
+        selectedID.map { document.project.transcripts[$0] != nil } ?? false
+    }
+
+    /// Stores what was typed last, then asks how to export.
+    private func export() {
+        editor.transcriptView?.storeEdits()
+        exporting = true
     }
 
     private func showDictionary() {

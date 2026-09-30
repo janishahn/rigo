@@ -37,6 +37,20 @@ again as many errors (`bench-second-opinion` in `../bench`).
   there; the play button by a paragraph's time, shown under the pointer, plays that paragraph.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
+## Export
+
+File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it reads, with its corrections:
+
+- MAXQDA: a Word file, one paragraph per speaker's paragraph, `Name: text #00:01:27-4#`. MAXQDA and ATLAS.ti read
+  f4's timestamps (tenths of a second) at a paragraph's end and link them to the recording: in MAXQDA, Import >
+  Transcripts (or Import > Focus Group Transcripts, which also codes each speaker), then pick the recording.
+- f4 / ATLAS.ti: the same as text.
+- Word, plain text: each speaker's name (with the time) above their words.
+- Subtitles (.srt): lines of up to about 70 characters and 5.5 seconds.
+
+Timestamps go on every paragraph, on each speaker's turn, or nowhere; speakers keep their names or are numbered. With
+several transcribed interviews, all of them can be exported into a folder at once; existing files are not overwritten.
+
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later

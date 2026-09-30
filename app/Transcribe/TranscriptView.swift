@@ -1316,7 +1316,7 @@ struct RenameSpeaker: View {
                 }
             }
             HStack {
-                Text("Applies to all \(turns) turns.").font(.caption).foregroundStyle(.secondary)
+                Text("Applies to all \(turns) turns and to exports.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { commit(name, color) } label: { KeyLabel("Rename", key: "↩") }
                     .keyboardShortcut(.defaultAction)

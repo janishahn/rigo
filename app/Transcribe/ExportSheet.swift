@@ -1,0 +1,209 @@
+import AppKit
+import SwiftUI
+import TranscribeKit
+import UniformTypeIdentifiers
+
+/// The export sheet of the design reference: a format, which paragraphs get their time, how speakers are named,
+/// optionally every transcribed interview at once, and the start of the file as a preview.
+struct ExportSheet: View {
+    @ObservedObject var document: ProjectDocument
+    let id: UUID
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("exportFormat") private var format = Export.Format.maxqda
+    @AppStorage("exportTimestamps") private var timestamps = Export.Timestamps.paragraph
+    @AppStorage("exportLabels") private var labels = Export.Labels.named
+    @State private var all = false
+
+    var body: some View {
+        let project = document.project
+        let transcribed = project.interviews.filter { project.transcripts[$0.id] != nil }
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Export \(project.interviews.first { $0.id == id }?.title ?? "")")
+                .font(.headline)
+            HStack(alignment: .top, spacing: 20) {
+                List(selection: Binding(get: { format }, set: { if let new = $0 { format = new } })) {
+                    ForEach(Export.Format.allCases, id: \.self) { format in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(Self.name(format))
+                            Text(Self.detail(format)).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                        .tag(format)
+                    }
+                }
+                .listStyle(.sidebar)
+                .scrollDisabled(true)
+                .frame(width: 180, height: 250)
+                VStack(alignment: .leading, spacing: 14) {
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                        GridRow {
+                            Text("Timestamps").foregroundStyle(.secondary)
+                            Picker("Timestamps", selection: $timestamps) {
+                                Text("Paragraph").tag(Export.Timestamps.paragraph)
+                                Text("Turn").tag(Export.Timestamps.turn)
+                                Text("None").tag(Export.Timestamps.none)
+                            }
+                        }
+                        GridRow {
+                            Text("Speaker labels").foregroundStyle(.secondary)
+                            Picker("Speaker labels", selection: $labels) {
+                                Text("As named").tag(Export.Labels.named)
+                                Text("Speaker 1, 2").tag(Export.Labels.numbered)
+                            }
+                        }
+                    }
+                    .pickerStyle(.radioGroup)
+                    .horizontalRadioGroupLayout()
+                    .labelsHidden()
+                    if transcribed.count > 1 {
+                        Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
+                    }
+                    ScrollView {
+                        Text(preview)
+                            .font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                    }
+                    .frame(height: 180)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+                    .accessibilityLabel("Preview")
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Export…") { export(all ? transcribed : transcribed.filter { $0.id == id }) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 640)
+    }
+
+    /// The file's first lines; a Word file shows its text.
+    private var preview: String {
+        guard let transcript = document.project.transcripts[id] else { return "" }
+        return Export.text(of: transcript, as: format, timestamps: timestamps, labels: labels)
+            .split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n")
+    }
+
+    /// Asks where to put the file, or the folder for several, and writes them.
+    private func export(_ interviews: [Interview]) {
+        let (format, timestamps, labels, project) = (format, timestamps, labels, document.project)
+        dismiss()
+        let files = interviews.compactMap { interview in
+            project.transcripts[interview.id].map { (name: Self.fileName(of: interview, as: format), transcript: $0) }
+        }
+        if files.count == 1 {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = files[0].name
+            panel.allowedContentTypes = [Self.type(format)]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            write(files[0].transcript, to: url, format: format, timestamps: timestamps, labels: labels)
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export"
+        panel.message = "Choose a folder for \(files.count) files."
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        for file in files {
+            write(file.transcript, to: Self.unused(folder.appending(path: file.name)), format: format, timestamps: timestamps, labels: labels)
+        }
+    }
+
+    private func write(_ transcript: Transcript, to url: URL, format: Export.Format, timestamps: Export.Timestamps, labels: Export.Labels) {
+        do {
+            try Self.data(of: transcript, as: format, timestamps: timestamps, labels: labels).write(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    static func data(of transcript: Transcript, as format: Export.Format, timestamps: Export.Timestamps, labels: Export.Labels) throws
+        -> Data
+    {
+        guard format == .word || format == .maxqda else {
+            return Data(Export.text(of: transcript, as: format, timestamps: timestamps, labels: labels).utf8)
+        }
+        // A Word file, which MAXQDA prefers too, in a font every copy of Word has: for MAXQDA one paragraph each,
+        // "Name: text #00:01:27-4#"; for Word each speaker's line in bold above the text.
+        let body = NSFont(name: "Arial", size: 11) ?? .systemFont(ofSize: 11)
+        let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+        let headingStyle = NSMutableParagraphStyle(), textStyle = NSMutableParagraphStyle()
+        headingStyle.paragraphSpacing = 2
+        textStyle.paragraphSpacing = 10
+        let out = NSMutableAttributedString()
+        let paragraphs = Export.paragraphs(of: transcript, labels: labels)
+        if format == .maxqda {
+            for line in Export.lines(of: paragraphs, timestamps: timestamps) {
+                out.append(NSAttributedString(string: line + "\n", attributes: [.font: body, .paragraphStyle: textStyle]))
+            }
+        } else {
+            for paragraph in paragraphs {
+                if let heading = Export.heading(of: paragraph, timestamps: timestamps) {
+                    out.append(NSAttributedString(string: heading + "\n", attributes: [.font: bold, .paragraphStyle: headingStyle]))
+                }
+                out.append(NSAttributedString(string: paragraph.text + "\n", attributes: [.font: body, .paragraphStyle: textStyle]))
+            }
+        }
+        return try out.data(
+            from: NSRange(location: 0, length: out.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
+    }
+
+    static func name(_ format: Export.Format) -> String {
+        switch format {
+        case .maxqda: "MAXQDA"
+        case .f4: "f4 / ATLAS.ti"
+        case .word: "Word"
+        case .text: "Plain text"
+        case .subtitles: "Subtitles"
+        }
+    }
+
+    static func detail(_ format: Export.Format) -> String {
+        switch format {
+        case .maxqda: "Word file with #timestamps#"
+        case .f4: "Text with #timestamps#"
+        case .word: ".docx"
+        case .text: ".txt"
+        case .subtitles: ".srt"
+        }
+    }
+
+    static func type(_ format: Export.Format) -> UTType {
+        switch format {
+        case .word, .maxqda: UTType("org.openxmlformats.wordprocessingml.document") ?? .data
+        case .subtitles: UTType(filenameExtension: "srt") ?? .plainText
+        case .f4, .text: .plainText
+        }
+    }
+
+    /// "B03_Hoffmann (MAXQDA).txt"
+    static func fileName(of interview: Interview, as format: Export.Format) -> String {
+        let title = interview.title.replacingOccurrences(of: "/", with: "-")
+        switch format {
+        case .maxqda: return "\(title) (MAXQDA).docx"
+        case .f4: return "\(title) (f4).txt"
+        case .word: return "\(title).docx"
+        case .text: return "\(title).txt"
+        case .subtitles: return "\(title).srt"
+        }
+    }
+
+    /// The URL, or the same name with a number where a file has it already, so exporting never overwrites.
+    static func unused(_ url: URL) -> URL {
+        var candidate = url, n = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = url.deletingLastPathComponent()
+                .appending(path: "\(url.deletingPathExtension().lastPathComponent) \(n).\(url.pathExtension)")
+            n += 1
+        }
+        return candidate
+    }
+}

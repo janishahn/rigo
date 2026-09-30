@@ -15,6 +15,9 @@ struct TranscribeApp: App {
                 AddRecordingButton()
                 LocateRecordingButton()
             }
+            CommandGroup(replacing: .importExport) {
+                ExportButton()
+            }
             CommandGroup(after: .pasteboard) {
                 FindCommands()
                 Divider()
@@ -33,10 +36,16 @@ extension FocusedValues {
     @Entry var editor: EditorModel?
     /// Asks the front window for recordings to add.
     @Entry var addRecording: AddRecordingAction?
+    /// Asks the front window to export the open transcript.
+    @Entry var export: ExportAction?
     @Entry var review: ReviewActions?
 }
 
 struct AddRecordingAction {
+    let run: () -> Void
+}
+
+struct ExportAction {
     let run: () -> Void
 }
 
@@ -52,6 +61,17 @@ struct AddRecordingButton: View {
         Button("Add Recording…") { addRecording?.run() }
             .keyboardShortcut("i", modifiers: [.command, .shift])
             .disabled(addRecording == nil)
+    }
+}
+
+/// Export is Shift-Command-E: Command-E is Use Selection for Find.
+struct ExportButton: View {
+    @FocusedValue(\.export) private var export
+
+    var body: some View {
+        Button("Export…") { export?.run() }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(export == nil)
     }
 }
 
