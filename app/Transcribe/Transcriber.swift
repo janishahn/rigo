@@ -4,13 +4,13 @@ import TranscribeKit
 
 /// Transcribes a project's queued recordings, the oldest first, one at a time, while its window is open, with Apple's
 /// recognizer as a second opinion on the words; then checks transcribed interviews for terms added to their
-/// dictionaries since. Queued recordings stay in the project, so closing the
-/// window pauses the queue and opening it again resumes it.
+/// dictionaries since, and listens for laughter in those transcribed before laughter was. Queued recordings stay in
+/// the project, so closing the window pauses the queue and opening it again resumes it.
 @Observable @MainActor
 final class Transcriber {
     /// A transcription, or a check for new dictionary terms, under way.
     struct Job {
-        enum Kind { case transcription, dictionaryCheck }
+        enum Kind { case transcription, dictionaryCheck, laughter }
         var kind = Kind.transcription
         var stage = Pipeline.Stage.preparing
         /// When the step under way started to report its progress, and how far it had got then, for the time left.
@@ -33,6 +33,8 @@ final class Transcriber {
     private(set) var finished: Set<UUID> = []
     /// Interviews whose recording could not be checked for their dictionary, left alone until a dictionary changes.
     private var uncheckable: Set<UUID> = []
+    /// Interviews whose recording could not be listened to for laughter, left alone while the window is open.
+    private var unheard: Set<UUID> = []
     private var task: Task<Void, Never>?
     private var stopped = false
 
@@ -53,6 +55,8 @@ final class Transcriber {
                     await transcribe(next)
                 } else if let (id, terms) = nextCheck() {
                     await check(id, for: terms)
+                } else if let id = nextLaughter() {
+                    await listen(id)
                 } else {
                     break
                 }
@@ -102,6 +106,14 @@ final class Transcriber {
             if !terms.isEmpty { return (interview.id, terms) }
         }
         return nil
+    }
+
+    /// A transcribed interview, the oldest first, that has not been listened to for laughter.
+    private func nextLaughter() -> UUID? {
+        guard let project = document?.project else { return nil }
+        return project.interviews.reversed().first {
+            !unheard.contains($0.id) && project.transcripts[$0.id].map { $0.laughs == nil } == true
+        }?.id
     }
 
     private func transcribe(_ interview: Interview) async {
@@ -180,6 +192,33 @@ final class Transcriber {
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
             if !Task.isCancelled { uncheckable.insert(id) }
+        }
+    }
+
+    /// Listens for laughter in a transcribed interview's recording; it takes a few seconds.
+    private func listen(_ id: UUID) async {
+        guard let document, let transcript = document.project.transcripts[id] else { return }
+        var stale = false
+        guard let bookmark = transcript.recordingBookmark,
+            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+        else {
+            unheard.insert(id)
+            return
+        }
+        running = (id, Job(kind: .laughter))
+        defer { running = nil }
+        // Off the main actor: the classifier reads the recording as it goes.
+        let listening = Task.detached {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            return try? Laughter.laughs(in: url)
+        }
+        let laughs = await withTaskCancellationHandler { await listening.value } onCancel: { listening.cancel() }
+        guard !Task.isCancelled else { return }
+        if let laughs {
+            document.setLaughs(laughs, of: id, undoManager: undoManager)
+        } else {
+            unheard.insert(id)
         }
     }
 

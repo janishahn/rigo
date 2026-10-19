@@ -117,7 +117,7 @@ struct ReviewPanel: View {
                 // Reverting puts back whole paragraphs, typing included, so it is offered only with all corrections in view.
                 let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
                 if corrections > 0, !showsOriginal, filter == .everything || filter == .corrections {
-                    Button("Revert all \(corrections) \(corrections == 1 ? "correction" : "corrections")") {
+                    Button("Revert all \(corrections) corrections") {
                         editor.transcriptView?.revertAll()
                     }
                     .buttonStyle(.link)
@@ -151,7 +151,7 @@ struct ReviewPanel: View {
         if !terms.isEmpty {
             Section("Dictionary Terms") {
                 ForEach(terms, id: \.self) { term in
-                    Text("\(term) (\(DictionaryPanel.found(term, in: transcript, items: items) ?? "none left"))")
+                    Text("\(term) (\(DictionaryPanel.found(term, in: transcript, items: items) ?? String(localized: "none left")))")
                         .tag(ReviewFilter.term(term))
                 }
             }
@@ -314,9 +314,11 @@ struct DictionaryPanel: View {
 
     /// What the term found in the open transcript, or when it applies without one.
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
-        guard let transcript else { return "Used when it’s transcribed" }
-        guard transcript.judgedTerms.contains(term) else { return checking ? "Checking…" : "Not checked yet" }
-        return Self.found(term, in: transcript, items: items) ?? "No match in this interview"
+        guard let transcript else { return String(localized: "Used when it’s transcribed") }
+        guard transcript.judgedTerms.contains(term) else {
+            return checking ? String(localized: "Checking…") : String(localized: "Not checked yet")
+        }
+        return Self.found(term, in: transcript, items: items) ?? String(localized: "No match in this interview")
     }
 
     /// "2 to review · 5 corrected · 1 dismissed", counted from what Review shows; nil without any.
@@ -324,8 +326,11 @@ struct DictionaryPanel: View {
         let shown = items.filter { ReviewFilter.term(term).shows($0.mark, in: transcript) }
         let toReview = shown.filter(\.mark.needsCheck).count
         let dismissed = transcript.matches.filter { $0.term == term && $0.state == .dismissed }.count
-        let parts = [(toReview, "to review"), (shown.count - toReview, "corrected"), (dismissed, "dismissed")]
-            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+        let parts = [
+            toReview > 0 ? String(localized: "\(toReview) to review") : nil,
+            shown.count > toReview ? String(localized: "\(shown.count - toReview) corrected") : nil,
+            dismissed > 0 ? String(localized: "\(dismissed) dismissed") : nil,
+        ].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

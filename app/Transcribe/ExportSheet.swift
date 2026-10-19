@@ -109,8 +109,8 @@ struct ExportSheet: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Export"
-        panel.message = "Choose a folder for \(files.count) files."
+        panel.prompt = String(localized: "Export")
+        panel.message = String(localized: "Choose a folder for \(files.count) files.")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         for file in files {
             write(file.transcript, to: Self.unused(folder.appending(path: file.name)), format: format, timestamps: timestamps, labels: labels)
@@ -156,7 +156,7 @@ struct ExportSheet: View {
             from: NSRange(location: 0, length: out.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
     }
 
-    static func name(_ format: Export.Format) -> String {
+    static func name(_ format: Export.Format) -> LocalizedStringResource {
         switch format {
         case .maxqda: "MAXQDA"
         case .f4: "f4 / ATLAS.ti"
@@ -166,7 +166,7 @@ struct ExportSheet: View {
         }
     }
 
-    static func detail(_ format: Export.Format) -> String {
+    static func detail(_ format: Export.Format) -> LocalizedStringResource {
         switch format {
         case .maxqda: "Word file with #timestamps#"
         case .f4: "Text with #timestamps#"

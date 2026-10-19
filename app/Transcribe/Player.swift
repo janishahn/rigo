@@ -53,7 +53,7 @@ final class Player {
                 }
             },
             item.observe(\.status) { [weak self] item, _ in
-                let failure = item.status == .failed ? item.error?.localizedDescription ?? "It could not be played." : nil
+                let failure = item.status == .failed ? item.error?.localizedDescription ?? String(localized: "It could not be played.") : nil
                 Task { @MainActor in self?.failure = failure }
             },
         ]

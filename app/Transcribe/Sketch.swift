@@ -15,7 +15,10 @@ enum Palette {
         NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2E8585, dark: 0x5DBABA),
         NSColor(light: 0xA85870, dark: 0xD08AA0), NSColor(light: 0x7D8A3A, dark: 0xAEB964),
     ]
-    static let speakerColorNames = ["Terracotta", "Moss", "Plum", "Teal", "Rose", "Olive"]
+    static let speakerColorNames = [
+        String(localized: "Terracotta"), String(localized: "Moss"), String(localized: "Plum"), String(localized: "Teal"),
+        String(localized: "Rose"), String(localized: "Olive"),
+    ]
 
     /// Colours for a new transcript's speakers: the palette in order, starting with the colour farthest in hue from
     /// the system accent, so the first speaker never looks like the play button or the playhead.

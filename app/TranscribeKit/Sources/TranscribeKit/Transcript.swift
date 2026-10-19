@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 /// A transcribed recording: the recognized words, each with a speaker, the speaker turns the speakers came from, and
 /// the user's corrections on top. Speakers are numbered from 0 in the order they first speak.
@@ -26,6 +27,8 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// Where a second recognizer heard the recording differently; nil until it has listened, or where it does not
     /// know the language.
     public var alternatives: [Alternative]?
+    /// Laughter heard in the recording (`Laughter`) and laughter the user added; nil until it has been listened for.
+    public var laughs: [Laugh]?
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -90,6 +93,25 @@ public struct Transcript: Codable, Sendable, Equatable {
         }
     }
 
+    /// Someone laughing, read as a tag such as "(laughs)" where it happens in the text.
+    public struct Laugh: Codable, Sendable, Equatable {
+        public var start: TimeInterval
+        public var end: TimeInterval
+        /// Who laughed, by speaker number; empty while nobody has said. The classifier hears laughter, not whose.
+        public var speakers: [Int]
+
+        public init(start: TimeInterval, end: TimeInterval, speakers: [Int] = []) {
+            self.start = start
+            self.end = end
+            self.speakers = speakers
+        }
+    }
+
+    /// The language of the laughter tags: German in a German transcript, else English.
+    public enum TagLanguage: Sendable {
+        case german, english
+    }
+
     /// A word of a paragraph as it reads now.
     public struct Token: Sendable, Equatable {
         public var word: Word
@@ -124,7 +146,8 @@ public struct Transcript: Codable, Sendable, Equatable {
         judgedTerms = []
     }
 
-    // Transcripts written before names, edits, bookmarks, the dictionary and the second opinion existed have none.
+    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion and laughter existed have
+    // none.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -139,12 +162,18 @@ public struct Transcript: Codable, Sendable, Equatable {
         matches = try c.decodeIfPresent([Match].self, forKey: .matches) ?? []
         judgedTerms = try c.decodeIfPresent([String].self, forKey: .judgedTerms) ?? []
         alternatives = try c.decodeIfPresent([Alternative].self, forKey: .alternatives)
+        laughs = try c.decodeIfPresent([Laugh].self, forKey: .laughs)
     }
 
     public var speakerCount: Int { (words.map(\.speaker).max() ?? -1) + 1 }
 
     public func speakerName(_ speaker: Int) -> String {
-        (speaker < speakerNames.count ? speakerNames[speaker] : nil) ?? "Speaker \(speaker + 1)"
+        (speaker < speakerNames.count ? speakerNames[speaker] : nil) ?? Self.defaultName(of: speaker)
+    }
+
+    /// "Speaker 1", in the app's language: the name of a speaker without one.
+    public static func defaultName(of speaker: Int) -> String {
+        String(localized: "Speaker \(speaker + 1)", bundle: .module)
     }
 
     /// Paragraphs for reading: a new one at each change of speaker, and after a sentence that ends with a pause of
@@ -224,5 +253,83 @@ public struct Transcript: Codable, Sendable, Equatable {
             new = run.upperBound
         }
         return out
+    }
+
+    // MARK: Laughter
+
+    /// Where the laughs read: in the paragraph they start in, after its tokens that start before them, in order. One
+    /// at the end of a paragraph that only the next speaker laughs opens the next paragraph instead. `tokens` gives a
+    /// paragraph's tokens; it is asked only for paragraphs with laughs.
+    public func laughs(in paragraphs: [Paragraph], tokens: (Int) -> [Token]) -> [[(laugh: Laugh, after: Int)]] {
+        var out = Array(repeating: [(laugh: Laugh, after: Int)](), count: paragraphs.count)
+        guard !paragraphs.isEmpty else { return out }
+        for laugh in laughs ?? [] {
+            var p = paragraphs.lastIndex { words[$0.words.lowerBound].start <= laugh.start } ?? 0
+            let read = tokens(p)
+            var after = read.count { $0.word.start < laugh.start }
+            if after == read.count, p + 1 < paragraphs.count, laugh.speakers == [paragraphs[p + 1].speaker],
+                paragraphs[p].speaker != paragraphs[p + 1].speaker
+            {
+                p += 1
+                after = 0
+            }
+            out[p].append((laugh, after))
+        }
+        for p in out.indices { out[p].sort { ($0.after, $0.laugh.start) < ($1.after, $1.laugh.start) } }
+        return out
+    }
+
+    /// A paragraph's text as it reads, in runs: its own text, and the tag of each of its laughs (`laughs(in:tokens:)`)
+    /// after the words it follows, with the space that separates it.
+    public func reading(of paragraph: Paragraph, laughs: [(laugh: Laugh, after: Int)], tag: (Laugh) -> String)
+        -> [(text: String, laugh: Laugh?)]
+    {
+        let text = text(of: paragraph)
+        // Where each word ends, as `tokens(of:)` splits the text.
+        var ends: [String.Index] = []
+        var i = text.startIndex
+        while i < text.endIndex {
+            if text[i].isWhitespace {
+                i = text.index(after: i)
+                continue
+            }
+            while i < text.endIndex, !text[i].isWhitespace { i = text.index(after: i) }
+            ends.append(i)
+        }
+        var runs: [(text: String, laugh: Laugh?)] = []
+        var from = text.startIndex
+        for (laugh, after) in laughs {
+            let at = after == 0 || ends.isEmpty ? text.startIndex : ends[min(after, ends.count) - 1]
+            if at > from { runs.append((String(text[from..<at]), nil)) }
+            runs.append((after == 0 ? "\(tag(laugh)) " : " \(tag(laugh))", laugh))
+            from = max(from, at)
+        }
+        if from < text.endIndex || runs.isEmpty { runs.append((String(text[from...]), nil)) }
+        return runs
+    }
+
+    /// The language the laughter tags are written in, from the words.
+    public var tagLanguage: TagLanguage {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(words.prefix(2000).map(\.text).joined(separator: " "))
+        return recognizer.dominantLanguage == .german ? .german : .english
+    }
+
+    /// A laugh's tag in a paragraph of `speaker`: "(laughter)" while nobody has said who laughed, "(laughs)" for the
+    /// speaker, "(Anna laughs)" for someone else, "(both laugh)"; in German, "(Lachen)", "(lacht)", "(Anna lacht)",
+    /// "(beide lachen)", as German transcription rules write them.
+    public func tag(of laugh: Laugh, speaker: Int, language: TagLanguage, name: (Int) -> String) -> String {
+        let german = language == .german
+        switch laugh.speakers {
+        case []: return german ? "(Lachen)" : "(laughter)"
+        case [speaker]: return german ? "(lacht)" : "(laughs)"
+        case let one where one.count == 1: return german ? "(\(name(one[0])) lacht)" : "(\(name(one[0])) laughs)"
+        case let all where all.count == speakerCount:
+            return speakerCount == 2 ? (german ? "(beide lachen)" : "(both laugh)") : (german ? "(alle lachen)" : "(all laugh)")
+        case let some:
+            let names = some.map(name)
+            let list = names.dropLast().joined(separator: ", ") + (german ? " und " : " and ") + names.last!
+            return german ? "(\(list) lachen)" : "(\(list) laugh)"
+        }
     }
 }

@@ -4,7 +4,8 @@ import TranscribeKit
 
 /// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
 /// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and dictionary suggestions
-/// are marked under the words. Line breaks cannot be edited. The text is rendered once; after that the text view
+/// are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
+/// carry their laugh. Line breaks cannot be edited. The text is rendered once; after that the text view
 /// owns it, with its own undo, and each changed paragraph is stored in the document as a correction.
 struct TranscriptView: NSViewRepresentable {
     let document: ProjectDocument
@@ -50,7 +51,7 @@ struct TranscriptView: NSViewRepresentable {
         textView.autoresizingMask = .width
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
-        textView.setAccessibilityLabel("Transcript")
+        textView.setAccessibilityLabel(String(localized: "Transcript"))
         let scrollView = NSScrollView()
         scrollView.documentView = textView
         scrollView.hasVerticalScroller = true
@@ -106,6 +107,11 @@ struct TranscriptView: NSViewRepresentable {
         private(set) var tokens: [[Transcript.Token]] = []
         private var tokenRanges: [[NSRange]] = []
         private(set) var marks: [[Mark]] = []
+        /// Each paragraph's laughter tags: where they are in its line, with the space that separates them, and their
+        /// laughs.
+        private var laughTags: [[(range: NSRange, laugh: Transcript.Laugh)]] = []
+        /// The language of the laughter tags, from the recognized words, which do not change.
+        let tagLanguage: Transcript.TagLanguage
         /// The text changed since the paragraphs were last stored, in the text as it is now.
         private var edited: NSRange?
         private var playhead: NSRange?
@@ -124,6 +130,7 @@ struct TranscriptView: NSViewRepresentable {
             self.transcript = transcript
             paragraphs = transcript.paragraphs
             paragraphStarts = paragraphs.map { transcript.words[$0.words.lowerBound].start }
+            tagLanguage = transcript.tagLanguage
         }
 
         var isTurnStart: [Bool] {
@@ -138,11 +145,17 @@ struct TranscriptView: NSViewRepresentable {
             let turn = isTurnStart
             textView.gutter = gutterWidth()
             let text = NSMutableAttributedString()
+            let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
             for (p, paragraph) in paragraphs.enumerated() {
-                let words = showsOriginal
-                    ? transcript.words[paragraph.words].map(\.text).joined(separator: " ") : transcript.text(of: paragraph)
-                let end = p < paragraphs.count - 1 ? "\n" : ""
-                text.append(NSAttributedString(string: words + end, attributes: attributes(ofParagraph: p, turn)))
+                if showsOriginal {
+                    let words = transcript.words[paragraph.words].map(\.text).joined(separator: " ")
+                    text.append(NSAttributedString(string: words, attributes: attributes(ofParagraph: p, turn)))
+                } else {
+                    text.append(reading(ofParagraph: p, laughs: laughs[p], in: transcript, turnStart: turn))
+                }
+                if p < paragraphs.count - 1 {
+                    text.append(NSAttributedString(string: "\n", attributes: attributes(ofParagraph: p, turn)))
+                }
             }
             storage.setAttributedString(text)
             textView.isEditable = !showsOriginal
@@ -170,6 +183,9 @@ struct TranscriptView: NSViewRepresentable {
                 if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
                     textView?.setSelectedRange(selection)
                 }
+                // Laughter heard in a transcript from before it was listened for changed the text without the text
+                // view's undo, whose steps no longer fit the text.
+                if old.laughs == nil, new.laughs != nil { undoManager?.removeAllActions() }
                 return
             }
             if old.speakerNames != new.speakerNames { textView?.gutter = gutterWidth() }
@@ -178,9 +194,95 @@ struct TranscriptView: NSViewRepresentable {
             textView?.needsDisplay = true
         }
 
+        /// Whether the text reads as the transcript has it: the same words, and tags for the same laughs, wherever
+        /// they are.
         private func matchesText(of transcript: Transcript) -> Bool {
-            guard let string = textView?.string as NSString? else { return true }
-            return paragraphs.indices.allSatisfy { string.substring(with: bodyRange(ofParagraph: $0)) == transcript.text(of: paragraphs[$0]) }
+            guard textView != nil else { return true }
+            var laughs: [Transcript.Laugh] = []
+            for p in paragraphs.indices {
+                let contents = contents(ofParagraph: p)
+                guard contents.text == transcript.text(of: paragraphs[p]) else { return false }
+                laughs += contents.laughs
+            }
+            let order = { (a: Transcript.Laugh, b: Transcript.Laugh) in
+                (a.start, a.end) < (b.start, b.end)
+                    || (a.start, a.end) == (b.start, b.end) && a.speakers.lexicographicallyPrecedes(b.speakers)
+            }
+            return laughs.sorted(by: order) == (transcript.laughs ?? []).sorted(by: order)
+        }
+
+        /// A paragraph's text in the view without its laughter tags, which is what its correction stores, and the
+        /// laughs of its tags.
+        private func contents(ofParagraph p: Int) -> (text: String, laughs: [Transcript.Laugh]) {
+            guard let storage = textView?.textStorage else { return ("", []) }
+            var text = "", laughs: [Transcript.Laugh] = []
+            storage.enumerateAttribute(.laugh, in: bodyRange(ofParagraph: p)) { value, range, _ in
+                if let tag = value as? LaughTag {
+                    laughs.append(tag.laugh)
+                } else {
+                    text += storage.mutableString.substring(with: range)
+                }
+            }
+            return (text, laughs)
+        }
+
+        /// A paragraph's text as it reads, with the tags of its laughs, in its style.
+        private func reading(
+            ofParagraph p: Int, laughs: [(laugh: Transcript.Laugh, after: Int)], in transcript: Transcript,
+            turnStart: [Bool]? = nil
+        ) -> NSAttributedString {
+            let text = NSMutableAttributedString()
+            let runs = transcript.reading(of: paragraphs[p], laughs: laughs) { self.tag($0, inParagraph: p, of: transcript) }
+            for run in runs {
+                text.append(
+                    run.laugh.map { tagText(run.text, $0, inParagraph: p, turnStart: turnStart) }
+                        ?? NSAttributedString(string: run.text, attributes: attributes(ofParagraph: p, turnStart)))
+            }
+            return text
+        }
+
+        /// A laugh's tag in a paragraph, with the transcript's names for the speakers.
+        private func tag(_ laugh: Transcript.Laugh, inParagraph p: Int, of transcript: Transcript) -> String {
+            transcript.tag(of: laugh, speaker: paragraphs[p].speaker, language: tagLanguage, name: transcript.speakerName)
+        }
+
+        /// A tag in the paragraph's style, in grey: a note, not what was said. It carries its laugh.
+        private func tagText(_ text: String, _ laugh: Transcript.Laugh, inParagraph p: Int, turnStart: [Bool]? = nil)
+            -> NSAttributedString
+        {
+            var attributes = attributes(ofParagraph: p, turnStart)
+            attributes[.foregroundColor] = NSColor.secondaryLabelColor
+            attributes[.laugh] = LaughTag(laugh)
+            return NSAttributedString(string: text, attributes: attributes)
+        }
+
+        /// The laughter tag of the character at `index`, if it is part of one.
+        func tag(at index: Int) -> (range: NSRange, laugh: Transcript.Laugh)? {
+            guard let storage = textView?.textStorage, index >= 0, index < storage.length else { return nil }
+            var range = NSRange()
+            guard let tag = storage.attribute(
+                .laugh, at: index, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length)) as? LaughTag
+            else { return nil }
+            return (range, tag.laugh)
+        }
+
+        /// The laughter tag under a point of the text view.
+        func tag(under point: NSPoint) -> (range: NSRange, laugh: Transcript.Laugh)? {
+            guard let textView else { return nil }
+            let index = textView.characterIndexForInsertion(at: point)
+            return [index, index - 1].lazy.compactMap { self.tag(at: $0) }.first { tag in
+                textView.rects(for: tag.range).contains { $0.insetBy(dx: 0, dy: -3).contains(point) }
+            }
+        }
+
+        /// A range grown to take whole laughter tags where it starts or ends inside one.
+        private func overWholeTags(_ range: NSRange) -> NSRange {
+            var range = range
+            if let tag = tag(at: range.location), tag.range.location < range.location { range = NSUnionRange(range, tag.range) }
+            if range.length > 0, let tag = tag(at: NSMaxRange(range) - 1), NSMaxRange(tag.range) > NSMaxRange(range) {
+                range = NSUnionRange(range, tag.range)
+            }
+            return range
         }
 
         private func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
@@ -232,22 +334,33 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         private func refresh(paragraph p: Int) {
-            guard let string = textView?.string as NSString? else { return }
+            guard let string = textView?.string as NSString?, let storage = textView?.textStorage else { return }
             let body = bodyRange(ofParagraph: p)
+            var tags: [(range: NSRange, laugh: Transcript.Laugh)] = []
+            storage.enumerateAttribute(.laugh, in: body) { value, range, _ in
+                guard let tag = value as? LaughTag else { return }
+                tags.append((NSRange(location: range.location - body.location, length: range.length), tag.laugh))
+            }
+            // The words are what is between spaces and tags.
+            let isWord = { (i: Int) in
+                !Style.isSpace(string.character(at: i)) && !tags.contains { NSLocationInRange(i - body.location, $0.range) }
+            }
             var ranges: [NSRange] = []
             var i = body.location
             while i < NSMaxRange(body) {
-                while i < NSMaxRange(body), Style.isSpace(string.character(at: i)) { i += 1 }
+                while i < NSMaxRange(body), !isWord(i) { i += 1 }
                 let start = i
-                while i < NSMaxRange(body), !Style.isSpace(string.character(at: i)) { i += 1 }
+                while i < NSMaxRange(body), isWord(i) { i += 1 }
                 if i > start { ranges.append(NSRange(location: start - body.location, length: i - start)) }
             }
             if tokens.count != paragraphs.count {
                 tokens = Array(repeating: [], count: paragraphs.count)
                 tokenRanges = Array(repeating: [], count: paragraphs.count)
                 marks = Array(repeating: [], count: paragraphs.count)
+                laughTags = Array(repeating: [], count: paragraphs.count)
             }
             tokenRanges[p] = ranges
+            laughTags[p] = tags
             if showsOriginal {
                 tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
                 marks[p] = tokens[p].indices.compactMap { j in
@@ -272,7 +385,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func time(at location: Int) -> TimeInterval? {
-            token(at: location).map { tokens[$0.paragraph][$0.token].word.start }
+            tag(at: location)?.laugh.start ?? token(at: location).map { tokens[$0.paragraph][$0.token].word.start }
         }
 
         func mark(at location: Int) -> (paragraph: Int, mark: Mark)? {
@@ -302,6 +415,16 @@ struct TranscriptView: NSViewRepresentable {
                 NSSound.beep()
                 return false
             }
+            // A laughter tag goes whole: deleting a character of it, as Delete next to it does, deletes it all.
+            let whole = ranges.map(overWholeTags)
+            if whole != ranges {
+                if whole.count == 1 {
+                    DispatchQueue.main.async { [weak self] in self?.replace(whole[0], with: replacements[0]) }
+                } else {
+                    NSSound.beep()
+                }
+                return false
+            }
             // Pasting comes this way too: text with line breaks is inserted again with spaces. Return alone does
             // nothing.
             if replacements.contains(where: { $0.contains(where: \.isNewline) }) {
@@ -328,16 +451,31 @@ struct TranscriptView: NSViewRepresentable {
         /// Replaces text as the user would, so it can be undone with the rest of the typing.
         @discardableResult
         func replace(_ range: NSRange, with text: String) -> Bool {
+            replace(range, with: NSAttributedString(string: text, attributes: attributes(ofParagraph: paragraphIndex(at: range.location))))
+        }
+
+        @discardableResult
+        func replace(_ range: NSRange, with text: NSAttributedString) -> Bool {
             guard let textView else { return false }
             // Its own undo step, not part of the typing before it.
             textView.breakUndoCoalescing()
-            guard textView.shouldChangeText(in: range, replacementString: text) else { return false }
-            let p = paragraphIndex(at: range.location)
-            textView.textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes(ofParagraph: p)))
+            guard textView.shouldChangeText(in: range, replacementString: text.string) else { return false }
+            textView.textStorage?.replaceCharacters(in: range, with: text)
             textView.didChangeText()
             storeEdits()
-            textView.setSelectedRange(NSRange(location: range.location + (text as NSString).length, length: 0))
+            textView.setSelectedRange(NSRange(location: range.location + text.length, length: 0))
             return true
+        }
+
+        /// Replaces words, keeping the laughter tags among them after the new words.
+        @discardableResult
+        func replaceWords(_ range: NSRange, with text: String) -> Bool {
+            guard let storage = textView?.textStorage else { return false }
+            let new = NSMutableAttributedString(string: text, attributes: attributes(ofParagraph: paragraphIndex(at: range.location)))
+            storage.enumerateAttribute(.laugh, in: range) { value, tag, _ in
+                if value != nil { new.append(storage.attributedSubstring(from: tag)) }
+            }
+            return replace(range, with: new)
         }
 
         /// Every change of the text passes here, typing as well as undo and redo, which the text view makes
@@ -362,8 +500,12 @@ struct TranscriptView: NSViewRepresentable {
             let length = (textView.string as NSString).length
             let first = paragraphIndex(at: min(range.location, length)), last = paragraphIndex(at: min(NSMaxRange(range), length))
             for p in first...last {
-                let text = (textView.string as NSString).substring(with: bodyRange(ofParagraph: p))
-                document.setText(text, of: paragraphs[p], in: id)
+                let (text, laughs) = contents(ofParagraph: p)
+                var removed = laughTags[p].map(\.laugh), added: [Transcript.Laugh] = []
+                for laugh in laughs {
+                    if let i = removed.firstIndex(of: laugh) { removed.remove(at: i) } else { added.append(laugh) }
+                }
+                document.setText(text, of: paragraphs[p], in: id, removing: removed, adding: added)
             }
             if let new = document.project.transcripts[id] { transcript = new }
             for p in first...last { refresh(paragraph: p) }
@@ -387,6 +529,21 @@ struct TranscriptView: NSViewRepresentable {
                 !NSLocationInRange(location, NSRange(location: range.location, length: range.length + 1))
             {
                 closeCheck()
+            }
+        }
+
+        /// The caret steps over a laughter tag, and a selection takes all of it or none of it.
+        func textView(
+            _ textView: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]
+        ) -> [NSValue] {
+            guard ready else { return new }
+            let before = old.first?.rangeValue.location ?? 0
+            return new.map { value in
+                let range = value.rangeValue
+                guard range.length == 0 else { return NSValue(range: overWholeTags(range)) }
+                guard let tag = tag(at: range.location), tag.range.location < range.location else { return value }
+                let end = NSMaxRange(tag.range)
+                return NSValue(range: NSRange(location: before <= tag.range.location ? end : tag.range.location, length: 0))
             }
         }
 
@@ -460,11 +617,11 @@ struct TranscriptView: NSViewRepresentable {
                 undoManager?.beginUndoGrouping()
                 switch mark.kind {
                 case .suggestion(let m):
-                    if replace(range, with: transcript.matches[m].text) {
+                    if replaceWords(range, with: transcript.matches[m].text) {
                         document.update(id, "Accept Suggestion", undoManager: undoManager) { $0.matches[m].state = .accepted }
                     }
                 case .heard(let a):
-                    if replace(range, with: transcript.alternatives![a].text) {
+                    if replaceWords(range, with: transcript.alternatives![a].text) {
                         document.update(id, "Replace", undoManager: undoManager) { $0.alternatives![a].state = .accepted }
                     }
                 case .uncertain, .correction:
@@ -488,7 +645,7 @@ struct TranscriptView: NSViewRepresentable {
                 let recognized = tokens[p][mark.tokens.lowerBound].recognized
                 let text = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
                 undoManager?.beginUndoGrouping()
-                if replace(range, with: original) {
+                if replaceWords(range, with: original) {
                     // A dictionary match or a second opinion that made the change is set aside.
                     document.update(id, "Revert", undoManager: undoManager) { transcript in
                         for i in transcript.matches.indices
@@ -502,7 +659,7 @@ struct TranscriptView: NSViewRepresentable {
                     }
                 }
                 undoManager?.endUndoGrouping()
-                undoManager?.setActionName("Revert to Original")
+                undoManager?.setActionName(String(localized: "Revert to Original"))
             }
             closeCheck()
         }
@@ -512,10 +669,16 @@ struct TranscriptView: NSViewRepresentable {
             storeEdits()
             closeCheck()
             undoManager?.beginUndoGrouping()
+            var original = transcript
+            original.edits = []
             for p in paragraphs.indices.reversed() {
-                let recognized = transcript.words[paragraphs[p].words].map(\.text).joined(separator: " ")
-                let range = bodyRange(ofParagraph: p)
-                if (textView?.string as NSString?)?.substring(with: range) != recognized { replace(range, with: recognized) }
+                let words = transcript.words[paragraphs[p].words]
+                let (text, laughs) = contents(ofParagraph: p)
+                guard text != words.map(\.text).joined(separator: " ") else { continue }
+                // Its laughs stay, among the recognized words.
+                let placed = laughs.map { laugh in (laugh: laugh, after: words.count { $0.start < laugh.start }) }
+                    .sorted { $0.after < $1.after }
+                replace(bodyRange(ofParagraph: p), with: reading(ofParagraph: p, laughs: placed, in: original))
             }
             document.update(id, "Revert All Corrections", undoManager: undoManager) { transcript in
                 for i in transcript.matches.indices where transcript.matches[i].state == .accepted {
@@ -526,18 +689,20 @@ struct TranscriptView: NSViewRepresentable {
                 }
             }
             undoManager?.endUndoGrouping()
-            undoManager?.setActionName("Revert All Corrections")
+            undoManager?.setActionName(String(localized: "Revert All Corrections"))
         }
 
-        /// What the keyboard does while a mark is being checked: Return accepts, Delete dismisses a suggestion.
+        /// What the keyboard does while a mark is being checked: Return accepts a suggestion, Delete dismisses it.
+        /// Words heard differently are kept with Return and replaced with Tab: Apple's words are right a third of the
+        /// time.
         func handleCheckKey(_ event: NSEvent) -> Bool {
             guard let checking, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return false }
             switch (event.keyCode, checking.mark.kind) {
             case (36, .uncertain), (76, .uncertain):
                 perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
-            case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
+            case (36, .suggestion), (76, .suggestion), (48, .heard):
                 perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
-            case (51, .suggestion), (51, .heard):
+            case (51, .suggestion), (36, .heard), (76, .heard):
                 perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
                 return false
@@ -612,10 +777,16 @@ struct TranscriptView: NSViewRepresentable {
         func setSpeaker(_ speaker: Int, name: String, color: Int) {
             storeEdits()
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            undoManager?.beginUndoGrouping()
+            defer {
+                retag()
+                undoManager?.endUndoGrouping()
+                undoManager?.setActionName(String(localized: "Rename Speaker"))
+            }
             document.update(id, "Rename Speaker", undoManager: undoManager) { transcript in
                 while transcript.speakerNames.count <= speaker { transcript.speakerNames.append(nil) }
                 while transcript.speakerColors.count <= speaker { transcript.speakerColors.append(nil) }
-                transcript.speakerNames[speaker] = trimmed.isEmpty || trimmed == "Speaker \(speaker + 1)" ? nil : trimmed
+                transcript.speakerNames[speaker] = trimmed.isEmpty || trimmed == Transcript.defaultName(of: speaker) ? nil : trimmed
                 // Two speakers never share a colour: the one that had it takes this speaker's old colour.
                 let old = transcript.colorIndex(of: speaker)
                 for other in 0..<transcript.speakerCount where other != speaker && transcript.colorIndex(of: other) == color {
@@ -626,12 +797,85 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
+        /// Writes the laughter tags again where the speakers' names changed them, as changes of the text, so undo
+        /// takes them back with the names.
+        private func retag() {
+            guard let renamed = document.project.transcripts[id], let textView else { return }
+            let selection = textView.selectedRange()
+            for p in paragraphs.indices.reversed() {
+                for tag in laughTags[p].reversed() {
+                    let range = NSRange(location: starts[p] + tag.range.location, length: tag.range.length)
+                    let old = (textView.string as NSString).substring(with: range)
+                    let text = self.tag(tag.laugh, inParagraph: p, of: renamed)
+                    let new = old.hasPrefix(" ") ? " \(text)" : "\(text) "
+                    if new != old { replace(range, with: tagText(new, tag.laugh, inParagraph: p)) }
+                }
+            }
+            if NSMaxRange(selection) <= (textView.string as NSString).length { textView.setSelectedRange(selection) }
+        }
+
+        /// Puts a laugh's tag where it reads in place of the tag at `old`, or adds or removes one, as one step that
+        /// can be undone.
+        func setLaugh(_ laugh: Transcript.Laugh?, replacing old: NSRange?, action: LocalizedStringResource) {
+            closeCheck()
+            storeEdits()
+            undoManager?.beginUndoGrouping()
+            if let old { replace(old, with: NSAttributedString()) }
+            if let laugh {
+                var alone = transcript
+                alone.laughs = [laugh]
+                let placed = alone.laughs(in: paragraphs) { self.tokens[$0] }
+                if let p = placed.firstIndex(where: { !$0.isEmpty }) {
+                    let after = min(placed[p][0].after, tokenRanges[p].count)
+                    let location = starts[p] + (after == 0 ? 0 : NSMaxRange(tokenRanges[p][after - 1]))
+                    let tag = self.tag(laugh, inParagraph: p, of: transcript)
+                    replace(NSRange(location: location, length: 0), with: tagText(after == 0 ? "\(tag) " : " \(tag)", laugh, inParagraph: p))
+                }
+            }
+            undoManager?.endUndoGrouping()
+            undoManager?.setActionName(String(localized: action))
+        }
+
+        /// The menu for a laughter tag: playing it, who laughed, and removing it, above Cut, Copy and Paste.
+        func menu(forTag range: NSRange, laugh: Transcript.Laugh) -> NSMenu {
+            let menu = NSMenu()
+            func item(_ title: String, checked: Bool = false, _ action: @escaping () -> Void) {
+                let item = ClosureMenuItem(title: title, action: action)
+                item.state = checked ? .on : .off
+                menu.addItem(item)
+            }
+            if editor.player != nil {
+                item(String(localized: "Play Laughter")) { [weak self] in self?.editor.playClip(from: laugh.start, to: laugh.end) }
+                menu.addItem(.separator())
+            }
+            menu.addItem(.sectionHeader(title: String(localized: "Who Laughed")))
+            let count = transcript.speakerCount
+            var choices = [([Int](), String(localized: "Unknown"))] + (0..<count).map { ([$0], transcript.speakerName($0)) }
+            if count > 1 { choices.append((Array(0..<count), count == 2 ? String(localized: "Both") : String(localized: "Everyone"))) }
+            for (speakers, title) in choices {
+                item(title, checked: laugh.speakers == speakers) { [weak self] in
+                    guard laugh.speakers != speakers else { return }
+                    var changed = laugh
+                    changed.speakers = speakers
+                    self?.setLaugh(changed, replacing: range, action: "Change Laughter")
+                }
+            }
+            menu.addItem(.separator())
+            item(String(localized: "Remove Laughter")) { [weak self] in self?.setLaugh(nil, replacing: range, action: "Remove Laughter") }
+            menu.addItem(.separator())
+            menu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+            menu.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+            return menu
+        }
+
         /// The menu for the words under the pointer: playing, the dictionary, and what a mark offers, above Cut,
         /// Copy and Paste.
         func menu(at location: Int) -> NSMenu {
             let menu = NSMenu()
-            func item(_ title: String, key: String = "", modifiers: NSEvent.ModifierFlags = [], _ action: @escaping () -> Void) {
-                let item = ClosureMenuItem(title: title, action: action)
+            func item(
+                _ title: LocalizedStringResource, key: String = "", modifiers: NSEvent.ModifierFlags = [], _ action: @escaping () -> Void
+            ) {
+                let item = ClosureMenuItem(title: String(localized: title), action: action)
                 item.keyEquivalent = key
                 item.keyEquivalentModifierMask = modifiers
                 menu.addItem(item)
@@ -646,6 +890,12 @@ struct TranscriptView: NSViewRepresentable {
                 let term = Style.term(selected.isEmpty ? token(at: location).map { tokens[$0.paragraph][$0.token].word.text } ?? "" : selected)
                 if !term.isEmpty {
                     item("Add “\(term)” to Dictionary", key: "d", modifiers: .command) { [weak self] in self?.editor.addToDictionary?(term) }
+                }
+                // After the word: whoever adds it heard it, so it is the speaker's until they say otherwise.
+                if let (p, t) = token(at: location) {
+                    let laugh = Transcript.Laugh(
+                        start: tokens[p][t].word.end, end: tokens[p][t].word.end, speakers: [paragraphs[p].speaker])
+                    item("Add Laughter") { [weak self] in self?.setLaugh(laugh, replacing: nil, action: "Add Laughter") }
                 }
             }
             if !showsOriginal, let (p, mark) = mark(at: location) {
@@ -667,9 +917,9 @@ struct TranscriptView: NSViewRepresentable {
                 }
             }
             menu.addItem(.separator())
-            menu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-            menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-            menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+            menu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+            menu.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+            menu.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
             return menu
         }
 
@@ -800,6 +1050,21 @@ struct TranscriptView: NSViewRepresentable {
 }
 
 /// A menu item that runs a closure.
+extension NSAttributedString.Key {
+    /// A laughter tag's `LaughTag`, on its characters and the space that separates it.
+    static let laugh = NSAttributedString.Key("TranscribeLaugh")
+}
+
+/// The laugh a tag in the text stands for. The text keeps it, so typing, undo and redo carry it with the tag; each
+/// tag has its own, so two tags side by side stay two.
+final class LaughTag: NSObject {
+    let laugh: Transcript.Laugh
+
+    init(_ laugh: Transcript.Laugh) {
+        self.laugh = laugh
+    }
+}
+
 final class ClosureMenuItem: NSMenuItem {
     private let run: () -> Void
 
@@ -814,12 +1079,12 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func runAction() { run() }
 }
 
-/// A button's title with the key that presses it, dimmed after it, as the design reference shows them: "Replace ↩".
+/// A button's title with the key that presses it, dimmed after it, as the design reference shows them: "Keep ↩".
 struct KeyLabel: View {
-    let title: String
+    let title: LocalizedStringKey
     let key: String
 
-    init(_ title: String, key: String) {
+    init(_ title: LocalizedStringKey, key: String) {
         self.title = title
         self.key = key
     }
@@ -830,7 +1095,7 @@ struct KeyLabel: View {
             Text(key).opacity(0.6)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title)
+        .accessibilityLabel(Text(title))
     }
 }
 
@@ -853,8 +1118,9 @@ enum Style {
         return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
+    /// Whole seconds, cut off as players and the exported timestamps show them.
     static func clock(_ seconds: TimeInterval, duration: TimeInterval) -> String {
-        Duration.seconds(seconds).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
+        Duration.seconds(Int(seconds)).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
     /// A dictionary term from selected text: its words without punctuation around them.
@@ -1018,22 +1284,23 @@ final class ReadableTextView: NSTextView {
         var tip: String?
         if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }), let coordinator {
             let p = target.paragraph
-            tip = target.isName ? "Rename Speaker"
-                : isPlaying && playingParagraph == p ? "Pause"
-                : "Play \(coordinator.clock(coordinator.paragraphStarts[p]))–\(coordinator.clock(coordinator.paragraphEnd(p)))"
+            tip = target.isName ? String(localized: "Rename Speaker")
+                : isPlaying && playingParagraph == p ? String(localized: "Pause")
+                : String(localized: "Play \(coordinator.clock(coordinator.paragraphStarts[p]))–\(coordinator.clock(coordinator.paragraphEnd(p)))")
         } else if let coordinator, let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
             let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p),
             rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
         {
             switch mark.kind {
             case .uncertain(_, let confidence):
-                tip = "Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))"
+                tip = String(localized: "Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))")
             case .suggestion(let m):
-                tip = "Dictionary: \(coordinator.transcript.matches[m].text) · click to review"
+                tip = String(localized: "Dictionary: \(coordinator.transcript.matches[m].text) · click to review")
             case .heard(let a):
-                tip = "Heard differently: “\(coordinator.transcript.alternatives![a].text)” · click to review"
+                tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)” · click to review")
             case .correction(let original, let term):
-                tip = (original.isEmpty ? "Added" : "Was: \(original)") + (term != nil ? " · from the dictionary" : "")
+                let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
+                tip = term != nil ? String(localized: "\(what) · from the dictionary") : what
             }
         }
         if toolTip != tip { toolTip = tip }
@@ -1071,7 +1338,12 @@ final class ReadableTextView: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let coordinator else { return super.menu(for: event) }
-        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        let point = convert(event.locationInWindow, from: nil)
+        if !coordinator.showsOriginal, let tag = coordinator.tag(under: point) {
+            setSelectedRange(tag.range)
+            return coordinator.menu(forTag: tag.range, laugh: tag.laugh)
+        }
+        let index = characterIndexForInsertion(at: point)
         if selectedRange().length == 0 || !NSLocationInRange(index, selectedRange()) {
             setSelectedRange(NSRange(location: index, length: 0))
         }
@@ -1238,7 +1510,7 @@ struct CheckPopover: View {
                 }
             case .suggestion(let m):
                 let match = transcript.matches[m]
-                Text("Dictionary · \((match.margin ?? .infinity) > Judge.auto ? "clear match" : "likely")")
+                ((match.margin ?? .infinity) > Judge.auto ? Text("Dictionary · clear match") : Text("Dictionary · likely"))
                     .font(.caption).foregroundStyle(.secondary)
                 Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(match.text).bold())")
                     .font(.body)
@@ -1254,14 +1526,14 @@ struct CheckPopover: View {
                     .font(.body)
                 HStack {
                     Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
-                    Button { perform(.dismiss) } label: { KeyLabel("Keep", key: "⌫") }
-                    Button { perform(.accept) } label: { KeyLabel("Replace", key: "↩") }
+                    Button { perform(.accept) } label: { KeyLabel("Replace", key: "⇥") }
+                    Button { perform(.dismiss) } label: { KeyLabel("Keep", key: "↩") }
                         .buttonStyle(.borderedProminent)
                 }
             case .correction(let original, let term):
-                Text(term != nil ? "Corrected from the dictionary" : "Corrected")
+                (term != nil ? Text("Corrected from the dictionary") : Text("Corrected"))
                     .font(.caption).foregroundStyle(.secondary)
-                Text(original.isEmpty ? "Added words" : "Was: \(original)")
+                original.isEmpty ? Text("Added words") : Text("Was: \(original)")
                 HStack {
                     Button("Play") { perform(.play) }
                     Button("Revert") { perform(.revert) }
@@ -1283,7 +1555,7 @@ struct RenameSpeaker: View {
     let commit: (String, Int) -> Void
 
     init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int) -> Void) {
-        placeholder = "Speaker \(speaker + 1)"
+        placeholder = Transcript.defaultName(of: speaker)
         turns = transcript.paragraphs.indices.filter { p in
             transcript.paragraphs[p].speaker == speaker && (p == 0 || transcript.paragraphs[p - 1].speaker != speaker)
         }.count

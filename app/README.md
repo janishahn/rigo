@@ -8,9 +8,10 @@ A window is a project: a document (`.transcribe`, a package) that the user saves
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
 (`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
 only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
-recognized words unchanged: corrections, speaker names and colours, confirmed words and dictionary matches are
-stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
-a `.transcript` from an earlier version opens as a project with one interview.
+recognized words unchanged: corrections, speaker names and colours, confirmed words, dictionary matches and laughter
+are stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
+a `.transcript` from an earlier version opens as a project with one interview,
+which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
 
 The design follows the HTML reference: a typed page with pencil marks. Uncertain words have a wavy underline,
 corrections a pencil line, dictionary suggestions and words heard differently a dotted one; each speaker's turn has a
@@ -19,9 +20,16 @@ stroke down the margin; the recording is a pencil waveform coloured by speaker.
 While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
 framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
 transcript opens). Uncertain words it heard the same lose their mark;
-where it heard something else, its words are offered in place of them ("Heard differently": Return replaces, Delete
-keeps). On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
+where it heard something else, its words are offered in place of them ("Heard differently": Return keeps
+the words, Tab replaces them). On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
 again as many errors (`bench-second-opinion` in `../bench`).
+
+Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
+(SoundAnalysis) listens for it in a few seconds while the recording is transcribed; transcripts from before listen
+when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)" or
+"(laughter)" until someone says who laughed, then "(lacht)", "(Anna lacht)", "(beide lachen)". The classifier
+hears laughter, not whose it is, so that is left to the user. On the interview test set it found 5 of the 6 laughs
+the reference transcripts note, and 3 they do not.
 
 ## Editing
 
@@ -32,6 +40,8 @@ again as many errors (`bench-second-opinion` in `../bench`).
   keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
   correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
+- A laughter tag moves and deletes as one piece. Its context menu plays it, says who laughed, or removes it; a word's
+  context menu adds one after the word.
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L
   skip 3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from
   there; the play button by a paragraph's time, shown under the pointer, plays that paragraph.
@@ -39,7 +49,7 @@ again as many errors (`bench-second-opinion` in `../bench`).
 
 ## Export
 
-File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it reads, with its corrections:
+File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it reads, with its corrections and laughter tags:
 
 - MAXQDA: a Word file, one paragraph per speaker's paragraph, `Name: text #00:01:27-4#`. MAXQDA and ATLAS.ti read
   f4's timestamps (tenths of a second) at a paragraph's end and link them to the recording: in MAXQDA, Import >

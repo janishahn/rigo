@@ -25,7 +25,7 @@ struct ProjectView: View {
     @State private var problem: Problem?
 
     var projectName: String {
-        fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? "Untitled"
+        fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? String(localized: "Untitled")
     }
 
     var selectedID: UUID? {
@@ -172,8 +172,9 @@ struct ProjectView: View {
         transcriber.start()
         if !unreadable.isEmpty {
             problem = Problem(
-                title: unreadable.count == 1 ? "Can’t read “\(unreadable[0])”" : "Can’t read \(unreadable.count) files",
-                message: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV.")
+                title: unreadable.count == 1
+                    ? String(localized: "Can’t read “\(unreadable[0])”") : String(localized: "Can’t read \(unreadable.count) files"),
+                message: String(localized: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV."))
         }
     }
 
@@ -268,11 +269,11 @@ struct Sidebar: View {
 
     private var summary: String {
         let interviews = document.project.interviews
-        guard !interviews.isEmpty else { return "No interviews yet" }
+        guard !interviews.isEmpty else { return String(localized: "No interviews yet") }
         let seconds = interviews.reduce(0) { total, interview in
             total + (interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0)
         }
-        return "\(interviews.count) \(interviews.count == 1 ? "interview" : "interviews") · \(ProgressDetail.total(seconds))"
+        return String(localized: "\(interviews.count) interviews · \(ProgressDetail.total(seconds))")
     }
 }
 
@@ -304,37 +305,43 @@ struct InterviewRow: View {
     private var state: (text: String, isProblem: Bool, fraction: Double?) {
         if let failure = transcriber.failures[interview.id] {
             switch failure {
-            case .noSpeech: return ("No speech found", true, nil)
-            case .download: return ("Couldn’t download the models", true, nil)
-            case .unreadable: return ("Recording not found", true, nil)
-            case .failed: return ("Couldn’t be transcribed", true, nil)
+            case .noSpeech: return (String(localized: "No speech found"), true, nil)
+            case .download: return (String(localized: "Couldn’t download the models"), true, nil)
+            case .unreadable: return (String(localized: "Recording not found"), true, nil)
+            case .failed: return (String(localized: "Couldn’t be transcribed"), true, nil)
             }
         }
         if let job = transcriber.job(interview.id) {
             let duration = interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0
             switch job.stage {
-            case .downloading(let fraction): return ("Downloading models · \(Int(fraction * 100)) %", false, fraction)
+            case .downloading(let fraction): return (String(localized: "Downloading models · \(Int(fraction * 100)) %"), false, fraction)
             case .downloadingDictionary(let fraction):
-                return ("Downloading the dictionary model · \(Int(fraction * 100)) %", false, fraction)
+                return (String(localized: "Downloading the dictionary model · \(Int(fraction * 100)) %"), false, fraction)
             case _ where job.kind == .dictionaryCheck:
-                if case .transcribing(let fraction) = job.stage { return ("Checking the dictionary", false, fraction) }
-                return ("Checking the dictionary", false, nil)
-            case .preparing: return ("Loading models", false, nil)
+                if case .transcribing(let fraction) = job.stage { return (String(localized: "Checking the dictionary"), false, fraction) }
+                return (String(localized: "Checking the dictionary"), false, nil)
+            case _ where job.kind == .laughter:
+                return (String(localized: "Listening for laughter"), false, nil)
+            case .preparing: return (String(localized: "Loading models"), false, nil)
             case .transcribing(let fraction):
-                return ("Transcribing · \(ProgressDetail.progress(fraction * duration, of: duration))", false, fraction)
+                return (String(localized: "Transcribing · \(ProgressDetail.progress(fraction * duration, of: duration))"), false, fraction)
             case .findingSpeakers(let fraction):
-                return ("Telling speakers apart" + (fraction.map { " · \(Int($0 * 100)) %" } ?? ""), false, fraction)
+                return (
+                    fraction.map { String(localized: "Telling speakers apart · \(Int($0 * 100)) %") }
+                        ?? String(localized: "Telling speakers apart"), false, fraction)
             case .checkingWords(let fraction):
-                return ("Checking words" + (fraction.map { " · \(Int($0 * 100)) %" } ?? ""), false, fraction)
+                return (
+                    fraction.map { String(localized: "Checking words · \(Int($0 * 100)) %") } ?? String(localized: "Checking words"),
+                    false, fraction)
             }
         }
-        if interview.queued != nil { return ("Waiting", false, nil) }
+        if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
         let checks = transcript.review.filter(\.mark.needsCheck).count
         let speakers = transcript.speakerCount
         return (
-            "\(ProgressDetail.length(transcript.duration)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")"
-                + (checks > 0 ? " · \(checks) to check" : ""), false, nil
+            String(localized: "\(ProgressDetail.length(transcript.duration)) · \(speakers) speakers")
+                + (checks > 0 ? " · " + String(localized: "\(checks) to check") : ""), false, nil
         )
     }
 }
@@ -417,8 +424,8 @@ struct Overview: View {
             total + (interview.queued?.duration ?? project.transcripts[interview.id]?.duration ?? 0)
         }
         let checks = project.transcripts.values.reduce(0) { $0 + $1.review.filter(\.mark.needsCheck).count }
-        return "\(project.interviews.count) \(project.interviews.count == 1 ? "interview" : "interviews") · \(ProgressDetail.total(seconds))"
-            + (checks > 0 ? " · \(checks) \(checks == 1 ? "word" : "words") to check" : "")
+        return String(localized: "\(project.interviews.count) interviews · \(ProgressDetail.total(seconds))")
+            + (checks > 0 ? " · " + String(localized: "\(checks) words to check") : "")
     }
 }
 
@@ -559,38 +566,45 @@ struct ProgressDetail: View {
         if transcriber.finished.contains(interview.id), let transcript {
             let checks = transcript.review.filter(\.mark.needsCheck).count
             let speakers = transcript.speakerCount
-            return ("Done · \(speakers) \(speakers == 1 ? "speaker" : "speakers") · "
-                + (checks == 0 ? "nothing to check" : "\(checks) \(checks == 1 ? "word" : "words") to check"), "")
+            return (String(localized: "Done · \(speakers) speakers") + " · "
+                + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check")), "")
         }
         if let failure { return (message(failure), "") }
         // The last percent includes putting the results together, which reports no progress.
-        let left = (job?.stage.fraction ?? 0) >= 0.99 || job?.secondsLeft == 0 ? "finishing…"
-            : job?.secondsLeft.map { "about \(Self.remaining($0)) left" } ?? "estimating the time left…"
+        let left = (job?.stage.fraction ?? 0) >= 0.99 || job?.secondsLeft == 0 ? String(localized: "finishing…")
+            : job?.secondsLeft.map { String(localized: "about \(Self.remaining($0)) left") }
+                ?? String(localized: "estimating the time left…")
         switch job?.stage {
         case .downloading(let fraction)?:
             let gigabytes = (Self.modelMegabytes / 1000).formatted(.number.precision(.fractionLength(1)))
-            return ("\(Int(fraction * Self.modelMegabytes)) MB of \(gigabytes) GB downloaded", left)
+            return (String(localized: "\(Int(fraction * Self.modelMegabytes)) MB of \(gigabytes) GB downloaded"), left)
         case .downloadingDictionary(let fraction)?:
-            return ("\(Int(fraction * Self.dictionaryMegabytes)) of \(Int(Self.dictionaryMegabytes)) MB of the dictionary’s model downloaded", left)
+            return (
+                String(localized: "\(Int(fraction * Self.dictionaryMegabytes)) of \(Int(Self.dictionaryMegabytes)) MB of the dictionary’s model downloaded"),
+                left)
         case .preparing?:
-            return ("Loading the models…", "")
+            return (String(localized: "Loading the models…"), "")
         case .transcribing(let fraction)?:
-            return ("\(Self.progress(fraction * duration, of: duration)) of the recording transcribed", left)
+            return (String(localized: "\(Self.progress(fraction * duration, of: duration)) of the recording transcribed"), left)
         case .findingSpeakers(nil)?:
-            return ("Loading the speaker model…", left)
+            return (String(localized: "Loading the speaker model…"), left)
         case .findingSpeakers(let fraction?)?:
-            return (fraction >= 1 ? "Speakers told apart; finishing…" : "Telling speakers apart · \(Int(fraction * 100)) %",
-                    fraction >= 1 ? "" : left)
+            return (
+                fraction >= 1
+                    ? String(localized: "Speakers told apart; finishing…")
+                    : String(localized: "Telling speakers apart · \(Int(fraction * 100)) %"),
+                fraction >= 1 ? "" : left)
         case .checkingWords(nil)?:
-            return ("Loading the speech recognizer…", left)
+            return (String(localized: "Loading the speech recognizer…"), left)
         case .checkingWords(let fraction?)?:
-            return (fraction >= 1 ? "Words checked; finishing…" : "Checking words · \(Int(fraction * 100)) %",
-                    fraction >= 1 ? "" : left)
+            return (
+                fraction >= 1 ? String(localized: "Words checked; finishing…") : String(localized: "Checking words · \(Int(fraction * 100)) %"),
+                fraction >= 1 ? "" : left)
         case nil:
             if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
-                return ("Waiting · starts after \(running.title)", "")
+                return (String(localized: "Waiting · starts after \(running.title)"), "")
             }
-            return ("Waiting", "")
+            return (String(localized: "Waiting"), "")
         }
     }
 
@@ -632,21 +646,21 @@ struct ProgressDetail: View {
 
     private func title(_ step: Step) -> String {
         switch step {
-        case .download: "Downloading speech models"
-        case .load: "Loading models"
-        case .transcribe: "Transcribing"
-        case .speakers: "Telling speakers apart"
-        case .words: "Checking words"
-        case .done: "Done"
+        case .download: String(localized: "Downloading speech models")
+        case .load: String(localized: "Loading models")
+        case .transcribe: String(localized: "Transcribing")
+        case .speakers: String(localized: "Telling speakers apart")
+        case .words: String(localized: "Checking words")
+        case .done: String(localized: "Done")
         }
     }
 
     private func message(_ failure: Transcriber.Failure) -> String {
         switch failure {
-        case .noSpeech: "No speech found in “\(interview.title)”. The recording may be silent or mostly noise."
-        case .download: "Couldn’t download the speech models. Check the connection, then try again."
-        case .unreadable: "The recording isn’t where it was. Remove the interview and add the recording again."
-        case .failed(let reason): "It couldn’t be transcribed: \(reason)"
+        case .noSpeech: String(localized: "No speech found in “\(interview.title)”. The recording may be silent or mostly noise.")
+        case .download: String(localized: "Couldn’t download the speech models. Check the connection, then try again.")
+        case .unreadable: String(localized: "The recording isn’t where it was. Remove the interview and add the recording again.")
+        case .failed(let reason): String(localized: "It couldn’t be transcribed: \(reason)")
         }
     }
 
@@ -684,7 +698,8 @@ struct ProgressDetail: View {
     /// "2:37" for short recordings, "61 min" for long ones.
     static func length(_ seconds: TimeInterval) -> String {
         seconds < 600
-            ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) : "\(Int((seconds / 60).rounded())) min"
+            ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+            : String(localized: "\(Int((seconds / 60).rounded())) min")
     }
 
     /// A total length: hours and minutes from 10 minutes on, minutes and seconds below.
@@ -694,10 +709,12 @@ struct ProgressDetail: View {
     }
 
     static func progress(_ done: TimeInterval, of total: TimeInterval) -> String {
-        total < 600 ? "\(length(done)) of \(length(total))" : "\(Int(done / 60)) of \(Int((total / 60).rounded())) min"
+        total < 600
+            ? String(localized: "\(length(done)) of \(length(total))")
+            : String(localized: "\(Int(done / 60)) of \(Int((total / 60).rounded())) min")
     }
 
     static func remaining(_ seconds: Double) -> String {
-        seconds < 60 ? "\(max(1, Int(seconds.rounded()))) s" : "\(Int((seconds / 60).rounded())) min"
+        seconds < 60 ? String(localized: "\(max(1, Int(seconds.rounded()))) s") : String(localized: "\(Int((seconds / 60).rounded())) min")
     }
 }

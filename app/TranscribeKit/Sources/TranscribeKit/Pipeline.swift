@@ -4,7 +4,8 @@ import Foundation
 import Synchronization
 
 /// Transcribes a recording on the device: NVIDIA Parakeet TDT v3 for the words and Nemotron 3 for the speakers,
-/// at the same time. Each word gets the speaker whose turn overlaps it most.
+/// at the same time, and Apple's sound classifier listens for laughter meanwhile. Each word gets the speaker whose
+/// turn overlaps it most.
 public enum Pipeline {
     public enum Stage: Sendable, Equatable {
         /// Loading the models and reading the recording.
@@ -80,6 +81,8 @@ public enum Pipeline {
             if reporting { stage(.findingSpeakers(fraction)) }
         }
         async let judge = terms.isEmpty ? nil : JudgeFiles.load()
+        // Laughter takes seconds, and the transcription goes on without it.
+        async let laughs = try? Laughter.laughs(in: audio)
 
         let windows = Judge.Windows()
         let result = try await recognize(
@@ -119,6 +122,7 @@ public enum Pipeline {
             recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
         transcript.matches = matches
         transcript.alternatives = heard
+        transcript.laughs = await laughs
         return transcript
     }
 

@@ -25,24 +25,37 @@ public enum Export {
         public var start: TimeInterval
         public var end: TimeInterval
         public var text: String
-        /// Its words with their times, for subtitles.
+        /// Its words with their times, for subtitles, and its laughter tags among them.
         public var words: [Transcript.Word]
     }
 
-    /// The transcript's paragraphs as they read now; paragraphs left empty by corrections are left out.
+    /// The transcript's paragraphs as they read now, with their laughter tags; paragraphs left empty by corrections
+    /// are left out.
     public static func paragraphs(of transcript: Transcript, labels: Labels) -> [Paragraph] {
         var out: [Paragraph] = []
         var previous: Int?
-        for paragraph in transcript.paragraphs {
-            let words = transcript.words(of: paragraph)
-            let text = transcript.text(of: paragraph).trimmingCharacters(in: .whitespaces)
+        let paragraphs = transcript.paragraphs
+        let tokens = paragraphs.map(transcript.tokens(of:))
+        let laughs = transcript.laughs(in: paragraphs) { tokens[$0] }
+        let language = transcript.tagLanguage
+        let name = { labels == .named ? transcript.speakerName($0) : Transcript.defaultName(of: $0) }
+        for (p, paragraph) in paragraphs.enumerated() {
+            let tag = { transcript.tag(of: $0, speaker: paragraph.speaker, language: language, name: name) }
+            var words = tokens[p].map(\.word)
+            for (laugh, after) in laughs[p].reversed() {
+                words.insert(
+                    Transcript.Word(text: tag(laugh), start: laugh.start, end: laugh.end, confidence: 1, speaker: paragraph.speaker),
+                    at: min(after, words.count))
+            }
+            let text = transcript.reading(of: paragraph, laughs: laughs[p], tag: tag).map(\.text).joined()
+                .trimmingCharacters(in: .whitespaces)
             let startsTurn = paragraph.speaker != previous
             previous = paragraph.speaker
             guard !text.isEmpty, let first = words.first, let last = words.last else { continue }
             if !out.isEmpty, startsTurn { out[out.count - 1].endsTurn = true }
             out.append(Paragraph(
-                speaker: labels == .named ? transcript.speakerName(paragraph.speaker) : "Speaker \(paragraph.speaker + 1)",
-                startsTurn: startsTurn, endsTurn: false, start: first.start, end: last.end, text: text, words: words))
+                speaker: name(paragraph.speaker), startsTurn: startsTurn, endsTurn: false, start: first.start,
+                end: last.end, text: text, words: words))
         }
         if !out.isEmpty { out[out.count - 1].endsTurn = true }
         return out

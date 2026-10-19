@@ -217,8 +217,8 @@ struct EditorView: View {
     private func locate(_ transcript: Transcript) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audiovisualContent]
-        panel.message = "Where is “\(transcript.recording)”?"
-        panel.prompt = "Locate"
+        panel.message = String(localized: "Where is “\(transcript.recording)”?")
+        panel.prompt = String(localized: "Locate")
         panel.begin { response in
             guard response == .OK, let url = panel.url,
                 let bookmark = try? url.bookmarkData(options: .withSecurityScope)
@@ -246,8 +246,8 @@ struct PlayerBar: View {
             } else {
                 Image(systemName: "waveform.slash")
                     .foregroundStyle(.secondary)
-                Text(editor.player?.failure.map { "“\(transcript.recording)” can’t be played: \($0)" }
-                    ?? "“\(transcript.recording)” isn’t where it was")
+                Text(editor.player?.failure.map { String(localized: "“\(transcript.recording)” can’t be played: \($0)") }
+                    ?? String(localized: "“\(transcript.recording)” isn’t where it was"))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -276,8 +276,8 @@ struct PlayerBar: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(player.isPlaying ? "Pause (Esc or ⌘K)" : "Play (Esc or ⌘K)")
-        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+        .help(player.isPlaying ? Text("Pause (Esc or ⌘K)") : Text("Play (Esc or ⌘K)"))
+        .accessibilityLabel(player.isPlaying ? Text("Pause") : Text("Play"))
         Button { editor.skip(by: EditorModel.skip) } label: { Image(systemName: "goforward").font(.system(size: 15)) }
             .buttonStyle(.accessoryBar)
             .foregroundStyle(.secondary)
@@ -298,7 +298,7 @@ struct PlayerBar: View {
             .pickerStyle(.inline)
             Divider()
             Picker("Rewind on Resume", selection: $rewind) {
-                ForEach([0.0, 1, 2, 3, 5], id: \.self) { Text($0 == 0 ? "None" : "\(Int($0)) Seconds").tag($0) }
+                ForEach([0.0, 1, 2, 3, 5], id: \.self) { ($0 == 0 ? Text("None") : Text("\(Int($0)) Seconds")).tag($0) }
             }
         } label: {
             Text(Self.label(player.rate)).monospacedDigit()

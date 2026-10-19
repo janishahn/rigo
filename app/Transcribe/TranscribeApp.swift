@@ -136,7 +136,7 @@ struct PlaybackCommands: View {
     @FocusedValue(\.editor) private var editor
 
     var body: some View {
-        Button(editor?.player?.isPlaying == true ? "Pause" : "Play") { editor?.playPause() }
+        Button { editor?.playPause() } label: { editor?.player?.isPlaying == true ? Text("Pause") : Text("Play") }
             .keyboardShortcut("k")
             .disabled(editor?.player == nil)
         Button("Play from Caret") { editor?.playFromCaret() }

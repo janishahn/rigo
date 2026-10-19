@@ -109,9 +109,17 @@ final class ProjectDocument: ReferenceFileDocument {
     }
 
     func fileWrapper(snapshot: Project, configuration: WriteConfiguration) throws -> FileWrapper {
+        // A transcript from an earlier version opens as a project, which its file cannot hold.
+        if configuration.contentType == .transcript {
+            throw CocoaError(.fileWriteUnknown, userInfo: [
+                NSLocalizedRecoverySuggestionErrorKey: String(localized: "Choose File > Save As… to save it as a project.")
+            ])
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let existing = configuration.existingFile?.fileWrappers?["Transcripts"]?.fileWrappers ?? [:]
+        // Saved as a project for the first time, the existing file is that transcript; asking it for children throws.
+        let package = configuration.existingFile.flatMap { $0.isDirectory ? $0 : nil }
+        let existing = package?.fileWrappers?["Transcripts"]?.fileWrappers ?? [:]
         let written = written.withLock { $0 }
         var files: [String: FileWrapper] = [:]
         var now: [UUID: Int] = [:]
@@ -215,28 +223,45 @@ final class ProjectDocument: ReferenceFileDocument {
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] in
             $0.rename(id, to: old, undoManager: undoManager)
         }
-        undoManager?.setActionName("Rename Interview")
+        undoManager?.setActionName(String(localized: "Rename Interview"))
     }
 
-    /// Stores the text of a paragraph, as a correction unless it is the recognized text. The text view has
-    /// registered the undo for the typing, which also marks the document as edited.
+    /// Stores the text of a paragraph, as a correction unless it is the recognized text, and the laughter tags
+    /// removed from it and added to it. The text view has registered the undo for the typing, which also marks the
+    /// document as edited.
     @MainActor
-    func setText(_ text: String, of paragraph: Transcript.Paragraph, in id: UUID) {
+    func setText(
+        _ text: String, of paragraph: Transcript.Paragraph, in id: UUID, removing removed: [Transcript.Laugh],
+        adding added: [Transcript.Laugh]
+    ) {
         changeTranscript(id) { transcript in
             transcript.edits.removeAll { $0.words == paragraph.words }
             if text != transcript.words[paragraph.words].map(\.text).joined(separator: " ") {
                 transcript.edits.append(Transcript.Edit(words: paragraph.words, text: text))
             }
+            guard !removed.isEmpty || !added.isEmpty else { return }
+            var laughs = transcript.laughs ?? []
+            for laugh in removed {
+                if let i = laughs.firstIndex(of: laugh) { laughs.remove(at: i) }
+            }
+            transcript.laughs = (laughs + added).sorted { $0.start < $1.start }
         }
     }
 
-    /// Changes a transcript's own data, as a change that can be undone. The text view registers changes of the
-    /// text itself, so undoing this keeps the text as it is.
+    /// Stores the laughter heard in a transcript from before laughter was listened for.
     @MainActor
-    func update(_ id: UUID, _ action: String, undoManager: UndoManager?, _ body: (inout Transcript) -> Void) {
+    func setLaughs(_ laughs: [Transcript.Laugh], of id: UUID, undoManager: UndoManager?) {
+        changeTranscript(id) { $0.laughs = laughs }
+        markEdited(undoManager)
+    }
+
+    /// Changes a transcript's own data, as a change that can be undone. The text view registers changes of the
+    /// text itself, laughter tags included, so undoing this keeps the text as it is.
+    @MainActor
+    func update(_ id: UUID, _ action: LocalizedStringResource, undoManager: UndoManager?, _ body: (inout Transcript) -> Void) {
         guard let old = project.transcripts[id] else { return }
         changeTranscript(id, body)
-        registerRestore(id, to: old, action, undoManager: undoManager)
+        registerRestore(id, to: old, String(localized: action), undoManager: undoManager)
     }
 
     @MainActor
@@ -246,6 +271,7 @@ final class ProjectDocument: ReferenceFileDocument {
             document.changeTranscript(id) {
                 $0 = old
                 $0.edits = current.edits
+                $0.laughs = current.laughs
                 // What a dictionary check found since stays.
                 $0.judgedTerms = current.judgedTerms
                 $0.matches += current.matches.filter { match in
@@ -285,7 +311,7 @@ final class ProjectDocument: ReferenceFileDocument {
         undoManager?.registerUndo(withTarget: self) { [weak undoManager] in
             $0.setDictionary(old, of: id, undoManager: undoManager)
         }
-        undoManager?.setActionName("Change Dictionary")
+        undoManager?.setActionName(String(localized: "Change Dictionary"))
     }
 
     /// Stores what the judge found for terms added after the transcription. Words that already have a match keep
