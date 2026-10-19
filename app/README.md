@@ -65,7 +65,7 @@ open Transcribe.xcodeproj
 
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`.
-- `Transcribe/` is the SwiftUI app.
+- `Transcribe/` is the SwiftUI app. Its icon, `AppIcon.icon`, is an Icon Composer document; `make-icon.mjs` drew it.
 
 ## Tests
 
