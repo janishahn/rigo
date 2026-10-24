@@ -22,7 +22,9 @@ framework; the system downloads its model for the language once; "Checking words
 transcript opens). Uncertain words it heard the same lose their mark;
 where it heard something else, its words are offered in place of them ("Heard differently": Return keeps
 the words, Tab replaces them). On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
-again as many errors (`bench-second-opinion` in `../bench`).
+again as many errors (`bench-second-opinion` in `../bench`). In German recordings, Parakeet now and then goes on in
+English or Dutch where the audio is hard, mostly translating what was said; Apple's words take the place of those
+stretches before the dictionary terms are judged.
 
 Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
 (SoundAnalysis) listens for it in a few seconds while the recording is transcribed; transcripts from before listen

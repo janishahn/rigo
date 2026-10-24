@@ -2,8 +2,9 @@ import Foundation
 import TranscribeKit
 
 /// Transcribes a recording with the app's pipeline and writes the transcript document, which the app opens. With
-/// `--terms`, a JSON array of dictionary terms, the transcript has the judge's matches; with `--second-opinion`, what
-/// Apple's recognizer heard differently. The benchmark runs it as the systems `app`, `app+judge` and `app+second`.
+/// `--terms`, a JSON array of dictionary terms, the transcript has the judge's matches; with `--second-opinion`, as in
+/// the app, Apple's words where Parakeet left German and what Apple heard differently. The benchmark runs it as the
+/// systems `app`, `app+judge` and `app+second`.
 var args = Array(CommandLine.arguments.dropFirst())
 var terms: [String] = []
 if let flag = args.firstIndex(of: "--terms"), flag + 1 < args.count {

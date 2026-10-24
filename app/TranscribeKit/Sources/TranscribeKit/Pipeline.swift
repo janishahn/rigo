@@ -18,7 +18,7 @@ public enum Pipeline {
         case transcribing(Double)
         /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
         /// through it, or nil while the model still loads. It started with the transcription, so it can be well on its
-        /// way. The dictionary terms are judged meanwhile.
+        /// way.
         case findingSpeakers(Double?)
         /// The words and the speakers are done: how much of the recording Apple's recognizer has heard for a second
         /// opinion on the words (`SecondOpinion`), or nil while it still loads. It started with the transcription, so
@@ -32,10 +32,11 @@ public enum Pipeline {
     /// The speech model's share of the download: about 460 MB of 1 GB.
     static let speechDownloadShare = 0.45
 
-    /// Transcribes the recording, reporting each stage. With dictionary terms, it also finds the recognized words
-    /// that may be one of them and judges them against the audio (`Judge`), in `matches`; with `secondOpinion`, it
-    /// has Apple's recognizer listen too, in `alternatives`. The words stay as recognized. Cancelling the calling task
-    /// stops it within a model load or a chunk of audio.
+    /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
+    /// `alternatives`, and in German Apple's words replace stretches where Parakeet left the language. With dictionary
+    /// terms, it then finds the recognized words that may be one of them and judges them against the audio (`Judge`),
+    /// in `matches`. The words stay as recognized. Cancelling the calling task stops it within a model load or a chunk
+    /// of audio.
     public static func transcribe(
         _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
@@ -92,18 +93,14 @@ public enum Pipeline {
             return $0.fraction
         }))
 
-        let recognized = words(result.tokenTimings ?? [])
-        async let alternatives = secondOpinion
+        let recognized = words(result.tokenTimings ?? []).map {
+            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
+        }
+        async let opinion = secondOpinion
             ? listen(
-                audio, to: recognized.map { Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0) },
-                early: early.flatMap { locale in earlyWords.map { (locale, $0) } }, progress: reportWords)
+                audio, to: recognized, early: early.flatMap { locale in earlyWords.map { (locale, $0) } },
+                progress: reportWords)
             : nil
-        let matches =
-            try await judge.map {
-                try Judge.matches(
-                    recognized.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted,
-                    model: $0.model, tokenizer: $0.tokenizer)
-            } ?? []
         let turns = try await speakers
         if secondOpinion {
             stage(.checkingWords(wordsProgress.withLock {
@@ -111,35 +108,51 @@ public enum Pipeline {
                 return $0.fraction
             }))
         }
-        let heard = await alternatives
+        let heard = await opinion
+        // The judge judges the words the transcript keeps.
+        let kept = heard?.words ?? recognized
+        let matches =
+            try await judge.map {
+                try Judge.matches(
+                    kept.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted,
+                    model: $0.model, tokenizer: $0.tokenizer)
+            } ?? []
         try Task.checkCancellation()
-        let words = recognized.map { word in
-            Transcript.Word(
-                text: word.text, start: word.start, end: word.end, confidence: word.confidence,
-                speaker: speaker(from: word.start, to: word.end, turns: turns))
+        let words = kept.map { word in
+            var word = word
+            word.speaker = speaker(from: word.start, to: word.end, turns: turns)
+            return word
         }
         var transcript = Transcript(
             recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
         transcript.matches = matches
-        transcript.alternatives = heard
+        transcript.alternatives = heard?.alternatives
         transcript.laughs = await laughs
         return transcript
     }
 
     /// Apple's second opinion, or nil where there is none: a language it does not know, or no model for it and no
     /// connection to download one. It never stops the transcription. What Apple heard from the start is used when
-    /// the whole transcript is in the language the first minute was.
+    /// the whole transcript is in the language the first minute was. In German, Apple's words replace the stretches
+    /// where ours left the language (`SecondOpinion.replacingForeign`); the alternatives are where Apple heard the
+    /// words kept differently.
     static func listen(
         _ audio: URL, to words: [Transcript.Word], early: (locale: Locale, words: Task<[SecondOpinion.Word], Error>)?,
         progress: @escaping @Sendable (Double) -> Void
-    ) async -> [Transcript.Alternative]? {
+    ) async -> (words: [Transcript.Word], alternatives: [Transcript.Alternative])? {
         guard let locale = await SecondOpinion.locale(of: words) else { return nil }
-        if let early, early.locale == locale, let heard = try? await early.words.value {
-            return SecondOpinion.alternatives(words, heard)
+        let heard: [SecondOpinion.Word]
+        if let early, early.locale == locale, let value = try? await early.words.value {
+            heard = value
+        } else {
+            early?.words.cancel()
+            guard let value = try? await SecondOpinion.words(of: audio, locale: locale, progress: progress) else {
+                return nil
+            }
+            heard = value
         }
-        early?.words.cancel()
-        guard let heard = try? await SecondOpinion.words(of: audio, locale: locale, progress: progress) else { return nil }
-        return SecondOpinion.alternatives(words, heard)
+        let kept = locale.language.languageCode == .german ? SecondOpinion.replacingForeign(words, with: heard) : words
+        return (kept, SecondOpinion.alternatives(kept, heard))
     }
 
     /// The language of the recording's first minute, as Apple's recognizer knows it, from Parakeet's words for it.
