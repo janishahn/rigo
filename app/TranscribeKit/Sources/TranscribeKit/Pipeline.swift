@@ -35,10 +35,12 @@ public enum Pipeline {
     /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
     /// `alternatives`, and in German Apple's words replace stretches where Parakeet left the language. With dictionary
     /// terms, it then finds the recognized words that may be one of them and judges them against the audio (`Judge`),
-    /// in `matches`. The words stay as recognized. Cancelling the calling task stops it within a model load or a chunk
-    /// of audio.
+    /// in `matches`. The words stay as recognized. With `arbitrate` as well as `secondOpinion`, the judge scores what
+    /// Apple heard against the words (`Transcript.Alternative.margin`), which the app does not use yet. Cancelling the
+    /// calling task stops it within a model load or a chunk of audio.
     public static func transcribe(
-        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
+        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, arbitrate: Bool = false,
+        stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
         // The first time, the models download one after the other, so the progress is one bar.
@@ -53,7 +55,8 @@ public enum Pipeline {
                     stage(.downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted))
                 }
             }
-        if !terms.isEmpty && !JudgeFiles.areDownloaded {
+        let judging = !terms.isEmpty || secondOpinion && arbitrate
+        if judging && !JudgeFiles.areDownloaded {
             try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
         }
         stage(.preparing)
@@ -81,13 +84,13 @@ public enum Pipeline {
             }
             if reporting { stage(.findingSpeakers(fraction)) }
         }
-        async let judge = terms.isEmpty ? nil : JudgeFiles.load()
+        async let judge = judging ? JudgeFiles.load() : nil
         // Laughter takes seconds, and the transcription goes on without it.
         async let laughs = try? Laughter.laughs(in: audio)
 
         let windows = Judge.Windows()
         let result = try await recognize(
-            audio, models: asrModels, encoderOutput: terms.isEmpty ? nil : windows, stage: stage)
+            audio, models: asrModels, encoderOutput: judging ? windows : nil, stage: stage)
         stage(.findingSpeakers(speakersProgress.withLock {
             $0.reporting = true
             return $0.fraction
@@ -111,12 +114,25 @@ public enum Pipeline {
         let heard = await opinion
         // The judge judges the words the transcript keeps.
         let kept = heard?.words ?? recognized
+        let judgeFiles = try await judge
+        let times = kept.map { ($0.text, $0.start, $0.end) }
         let matches =
-            try await judge.map {
-                try Judge.matches(
-                    kept.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted,
-                    model: $0.model, tokenizer: $0.tokenizer)
+            try terms.isEmpty
+            ? []
+            : judgeFiles.map {
+                try Judge.matches(times, terms: terms, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
             } ?? []
+        var alternatives = heard?.alternatives
+        if arbitrate, let judgeFiles, let heard {
+            let margins = try Judge.margins(
+                of: heard.alternatives, in: times, windows: windows.sorted, model: judgeFiles.model,
+                tokenizer: judgeFiles.tokenizer)
+            alternatives = zip(heard.alternatives, margins).map { alternative, margin in
+                var alternative = alternative
+                alternative.margin = margin
+                return alternative
+            }
+        }
         try Task.checkCancellation()
         let words = kept.map { word in
             var word = word
@@ -126,7 +142,7 @@ public enum Pipeline {
         var transcript = Transcript(
             recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
         transcript.matches = matches
-        transcript.alternatives = heard?.alternatives
+        transcript.alternatives = alternatives
         transcript.laughs = await laughs
         return transcript
     }

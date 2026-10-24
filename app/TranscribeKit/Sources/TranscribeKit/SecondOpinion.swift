@@ -153,7 +153,7 @@ public enum SecondOpinion {
             let cut = end < ours.count ? (ours[end - 1].end + ours[end].start) / 2 : .infinity
             var k = j
             while k < theirs.count, (theirs[k].start + theirs[k].end) / 2 < cut { k += 1 }
-            out += differences(ours[start..<end].map(\.text), from: start, theirs[j..<k].map(\.text))
+            out += differences(ours[start..<end].map(\.text), from: start, Array(theirs[j..<k]))
             start = end
             j = k
         }
@@ -161,8 +161,8 @@ public enum SecondOpinion {
     }
 
     /// The differences of two stretches of words, ours starting at word `offset`.
-    private static func differences(_ ours: [String], from offset: Int, _ theirs: [String]) -> [Transcript.Alternative] {
-        let a = ours.map(key), b = theirs.map(key)
+    private static func differences(_ ours: [String], from offset: Int, _ theirs: [Word]) -> [Transcript.Alternative] {
+        let a = ours.map(key), b = theirs.map { key($0.text) }
         var removed = Set<Int>(), inserted = Set<Int>()
         for change in b.difference(from: a) {
             switch change {
@@ -182,7 +182,8 @@ public enum SecondOpinion {
                 j += 1
             } else if i > i0, a[i0..<i].joined() != b[j0..<j].joined() {
                 out.append(Transcript.Alternative(
-                    words: offset + i0..<offset + i, text: theirs[j0..<j].joined(separator: " ")))
+                    words: offset + i0..<offset + i, text: theirs[j0..<j].map(\.text).joined(separator: " "),
+                    confidence: theirs[j0..<j].map(\.confidence).min()))
             }
         }
         return out

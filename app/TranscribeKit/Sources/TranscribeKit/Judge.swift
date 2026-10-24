@@ -40,41 +40,21 @@ public enum Judge {
     static func matches(
         _ words: [Word], terms: [String], windows: [Window], model: JudgeModel, tokenizer: SentencePiece
     ) throws -> [Transcript.Match] {
-        var tokenizer = tokenizer
         let cands = candidates(words, terms: terms)
         try Task.checkCancellation()
-
-        // One scoring job per distinct (frames, prefix, text).
-        let totalFrames = windows.map { $0.globalFrameOffset + $0.frames }.max() ?? 0
-        var jobs: [Job] = [], jobIndex: [Job: Int] = [:]
-        var candidateJobs: [Int: [Int]] = [:]  // candidate -> [original, variants...]
-        for (k, c) in cands.enumerated() where !c.isRespelling {
-            let a = max(0, c.words.lowerBound - context), b = min(words.count, c.words.upperBound + context)
-            let f0 = max(0, Int((words[a].start - pad) / frameSeconds))
-            let f1 = min(totalFrames, Int(((words[b - 1].end + pad) / frameSeconds).rounded(.up)))
-            guard f0 < f1 else { throw JudgeError.wordsAfterRecording }
-            let sources = frameSources(windows, from: f0, to: f1).map { $0.window * 100_000 + $0.frame }
-            let left = words[a..<c.words.lowerBound].map(\.text), right = words[c.words.upperBound..<b].map(\.text)
-            let prefixText = words[max(0, a - prefixWords)..<a].map(\.text).joined(separator: " ")
-            let prefix = prefixText.isEmpty ? [] : tokenizer.encode(prefixText)
-            candidateJobs[k] = ([c.span] + c.variants).map { x in
-                let tokens = tokenizer.encode((left + [x] + right).joined(separator: " "))
-                let job = Job(sources: sources, prefix: prefix, tokens: tokens)
-                if let hit = jobIndex[job] { return hit }
-                jobIndex[job] = jobs.count
-                jobs.append(job)
-                return jobs.count - 1
-            }
-        }
-        try Task.checkCancellation()
-
-        let ll = try likelihoods(of: jobs, windows: windows, model: model)
+        let scoredCands = cands.indices.filter { !cands[$0].isRespelling }
+        let candidateScores = Dictionary(
+            uniqueKeysWithValues: zip(
+                scoredCands,
+                try scores(
+                    of: scoredCands.map { (cands[$0].words, [cands[$0].span] + cands[$0].variants) }, in: words,
+                    windows: windows, model: model, tokenizer: tokenizer)))
         let judged = cands.enumerated().map { k, c in
-            guard let js = candidateJobs[k] else {
+            // [original, variants...]
+            guard let scores = candidateScores[k] else {
                 return Transcript.Match(words: c.words, text: c.variants[0], term: c.term, margin: nil)
             }
             // The likeliest variant; the first of equals.
-            let scores = js.map { ll[$0] }
             let best = scores.indices.dropFirst().max {
                 scores[$0] < scores[$1] || (scores[$0] == scores[$1] && $0 > $1)
             }!
@@ -83,6 +63,51 @@ public enum Judge {
                 margin: ((scores[best] - scores[0]) * 1000).rounded() / 1000)
         }
         return select(judged, above: review).sorted { $0.words.lowerBound < $1.words.lowerBound }
+    }
+
+    /// How much likelier each alternative's text is than the words it would replace: log P(its text | audio) −
+    /// log P(the words | audio), judged on the encoder windows of their recording.
+    static func margins(
+        of alternatives: [Transcript.Alternative], in words: [Word], windows: [Window], model: JudgeModel,
+        tokenizer: SentencePiece
+    ) throws -> [Double] {
+        let items = alternatives.map { ($0.words, [words[$0.words].map(\.text).joined(separator: " "), $0.text]) }
+        return try scores(of: items, in: words, windows: windows, model: model, tokenizer: tokenizer).map {
+            (($0[1] - $0[0]) * 1000).rounded() / 1000
+        }
+    }
+
+    /// log P(text | audio) of each text of an item in place of its words, with `context` recognized words on each
+    /// side scored too. One scoring job per distinct (frames, prefix, text).
+    static func scores(
+        of items: [(words: Range<Int>, texts: [String])], in words: [Word], windows: [Window], model: JudgeModel,
+        tokenizer: SentencePiece
+    ) throws -> [[Double]] {
+        var tokenizer = tokenizer
+        let totalFrames = windows.map { $0.globalFrameOffset + $0.frames }.max() ?? 0
+        var jobs: [Job] = [], jobIndex: [Job: Int] = [:]
+        let itemJobs = try items.map { item in
+            let a = max(0, item.words.lowerBound - context), b = min(words.count, item.words.upperBound + context)
+            let f0 = max(0, Int((words[a].start - pad) / frameSeconds))
+            let f1 = min(totalFrames, Int(((words[b - 1].end + pad) / frameSeconds).rounded(.up)))
+            guard f0 < f1 else { throw JudgeError.wordsAfterRecording }
+            let sources = frameSources(windows, from: f0, to: f1).map { $0.window * 100_000 + $0.frame }
+            let left = words[a..<item.words.lowerBound].map(\.text), right = words[item.words.upperBound..<b].map(\.text)
+            let prefixText = words[max(0, a - prefixWords)..<a].map(\.text).joined(separator: " ")
+            let prefix = prefixText.isEmpty ? [] : tokenizer.encode(prefixText)
+            return item.texts.map { x in
+                // An empty text is the words left out.
+                let tokens = tokenizer.encode((left + [x] + right).filter { !$0.isEmpty }.joined(separator: " "))
+                let job = Job(sources: sources, prefix: prefix, tokens: tokens)
+                if let hit = jobIndex[job] { return hit }
+                jobIndex[job] = jobs.count
+                jobs.append(job)
+                return jobs.count - 1
+            }
+        }
+        try Task.checkCancellation()
+        let ll = try likelihoods(of: jobs, windows: windows, model: model)
+        return itemJobs.map { $0.map { ll[$0] } }
     }
 
     /// Non-overlapping matches above the threshold, larger margins first; respellings always. Among equal margins,

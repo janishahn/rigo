@@ -85,11 +85,21 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// What it heard instead, with its punctuation; empty where it heard nothing.
         public var text: String
         public var state: Match.State
+        /// The recognizer's confidence in the text from 0 to 1, the lowest of its words; nil where it heard nothing.
+        public var confidence: Float?
+        /// How much likelier the judge finds the text than the words (`Judge.margins`); nil when it did not judge.
+        /// The app does not use it yet: the benchmark's `app+arbitrate` system measures it.
+        public var margin: Double?
 
-        public init(words: Range<Int>, text: String, state: Match.State = .pending) {
+        public init(
+            words: Range<Int>, text: String, state: Match.State = .pending, confidence: Float? = nil,
+            margin: Double? = nil
+        ) {
             self.words = words
             self.text = text
             self.state = state
+            self.confidence = confidence
+            self.margin = margin
         }
     }
 

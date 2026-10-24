@@ -69,6 +69,8 @@ SYSTEMS = {
     # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s with
     # Apple's in place of stretches where Parakeet left German; bench-second-opinion scores the marks.
     "app+second": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE + ["de-terms", "de-terms-tts-phone"],
+    # The same with the judge's margin for each of Apple's alternatives, which the app does not use yet.
+    "app+arbitrate": CONV_SETS + PUBLIC_SAMPLE,
     # The confidence of laughter in each window, from the app's classifier and from Gillick et al.'s detector.
     "apple-laughter": LAUGH_SETS,
     "gillick": LAUGH_SETS,
@@ -94,8 +96,10 @@ def command(system, audio, lang, out, *extra):
         argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     elif system.startswith("app"):
         argv = [APP_BIN, audio, out] + (["--terms", *extra] if extra else [])
-        if system == "app+second":
+        if system in ("app+second", "app+arbitrate"):
             argv.append("--second-opinion")
+        if system == "app+arbitrate":
+            argv.append("--arbitrate")
     else:
         argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
     return [str(a) for a in argv]
@@ -267,7 +271,7 @@ def run(system, set_name):
             elif system.startswith("app+judge"):
                 # Its speakers are checked by `app`.
                 result = judged(result, terms)
-            elif system == "app+second":
+            elif system in ("app+second", "app+arbitrate"):
                 del result["turns"]
             result = result | {
                 "wall_s": wall,

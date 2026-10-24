@@ -20,7 +20,8 @@ uv run bench-run            # run all systems; add names to run only some, --set
 uv run bench-score          # print the tables and write results/summary.md
 uv run bench-thresholds     # the dictionary judge's results at other margin thresholds; --absent for the control,
                             # --system app+judge for the app's judge
-uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second)
+uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second),
+                            # and what applying Apple's proposals by the judge's margin would do (app+arbitrate)
 uv run bench-laughter       # laughter tags found and false laughs per hour, for the app and at other thresholds
 uv run bench-compare de-public-sample  # systems on the same files: content WER and errors by kind, errors only
                             # one makes, errors all make, stretches where a system leaves German;
@@ -71,6 +72,7 @@ audio.
 | `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet v3 and Nemotron 3 offline at the same time, each word with the speaker whose turn overlaps it most. It should match `parakeet-v3` and `nemotron3-offline` | FluidAudio (Core ML) |
 | `app+judge`, `app+judge-absent` | The app's pipeline with the dictionary of `parakeet-v3+judge` and `parakeet-v3+judge-absent`, `transcribe --terms`. Its judge is the same, with the joint's output layer in fp32 on the CPU for every decision; the words have its matches above margin 0 applied, and its matches are the candidates, which it keeps only above −5. It should match `parakeet-v3+judge` | FluidAudio (Core ML), then Swift (Accelerate) |
 | `app+second` | The app's pipeline as the app runs it, with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`. Its words are `app`'s with Apple's in place of the stretches where Parakeet left German; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework |
+| `app+arbitrate` | `app+second` with `transcribe --arbitrate`: the judge scores each of Apple's alternatives against the words it would replace (`margin`, log P(Apple's text) − log P(ours) on the transcription's encoder output), and each alternative has Apple's confidence. The app does not use either yet; `bench-second-opinion` measures whether they can choose when Apple is right | FluidAudio (Core ML), then Speech framework and Swift (Accelerate) |
 | `apple-laughter` | The confidence of Apple's sound classifier (SoundAnalysis, version 1) in its laughter classes, for one-second windows every half second, as the app's `Laughter` runs it. The app keeps windows from 0.4 | SoundAnalysis |
 | `gillick` | [Gillick et al.'s laughter detector](https://github.com/jrgillick/laughter-detection) (MIT), the ResNet trained on Switchboard phone calls with augmentation, every 4th window (93 ms) with its low-pass filter | Core ML (GPU), converted with coremltools |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |
