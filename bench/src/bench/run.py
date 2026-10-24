@@ -36,14 +36,21 @@ VAD_SETS = ["de-read-phone", "de-conv-phone", "de-events-phone"]
 VOCAB_SETS = ["de-terms", "de-terms-tts-phone", "de-interviews"]
 DIAR_SETS = ["de-conv", "de-conv-phone", "de-long-conv-phone", "de-interviews", "voxconverse", "ami-sdm", "ami-mhm"]
 CONV_SETS = ["de-conv-phone", "de-long-conv-phone", "de-interviews"]
+# Real interviews from openly licensed recordings and transcripts (bench.public_interviews): 36 hours, so only fast
+# systems run on them.
+PUBLIC_SETS = ["de-zenodo-vr", "de-wismut", "de-forschergeist"]
+# One excerpt of each of their recordings, 3.3 hours, so that slow systems can be compared with them (`bench-compare`).
+PUBLIC_SAMPLE = ["de-public-sample"]
+# Sets with laughter tags (scored by bench-laughter), and the largest of them through a simulated phone.
+LAUGH_SETS = ["de-interviews", "de-zenodo-vr", "de-wismut", "de-wismut-phone"]
 SYSTEMS = {
-    "parakeet-v3": ASR_SETS,
-    "apple": ASR_SETS,
-    "whisper-turbo": ASR_SETS,
+    "parakeet-v3": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
+    "apple": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
+    "whisper-turbo": ASR_SETS + PUBLIC_SAMPLE,
     "qwen3-asr-1.7b": ASR_SETS,
     "canary-1b-v2": ASR_SETS,
     "whisper-turbo-german": ASR_SETS,
-    "cohere-transcribe": ASR_SETS,
+    "cohere-transcribe": ASR_SETS + PUBLIC_SAMPLE,
     "parakeet-v3+vad": VAD_SETS,
     "parakeet-v3+judge": VOCAB_SETS,
     "parakeet-v3+judge-absent": VOCAB_SETS,
@@ -53,13 +60,16 @@ SYSTEMS = {
     "nemotron3-offline": DIAR_SETS,
     "community1": DIAR_SETS,
     # The app's pipeline end to end: its words should match parakeet-v3, its speakers nemotron3-offline.
-    "app": CONV_SETS,
+    "app": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     # The app's pipeline with each file's dictionary: its judge should match parakeet-v3+judge.
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
-    # The app's pipeline with Apple's recognizer as a second opinion: its words should match `app`; bench-second-opinion
-    # scores the marks.
-    "app+second": CONV_SETS,
+    # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s with
+    # Apple's in place of stretches where Parakeet left German; bench-second-opinion scores the marks.
+    "app+second": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE + ["de-terms", "de-terms-tts-phone"],
+    # The confidence of laughter in each window, from the app's classifier and from Gillick et al.'s detector.
+    "apple-laughter": LAUGH_SETS,
+    "gillick": LAUGH_SETS,
 }
 # Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
 AUTO, REVIEW = 0.0, -5.0
@@ -72,16 +82,17 @@ SWIFT_SYSTEMS = {
     "nemotron3-offline",
     "community1",
     "vad",
+    "apple-laughter",
 }
 
 
 def command(system, audio, lang, out, *extra):
-    if system.startswith("app"):
+    if system in SWIFT_SYSTEMS:
+        argv = [SWIFT_BIN, system, audio, lang, out, *extra]
+    elif system.startswith("app"):
         argv = [APP_BIN, audio, out] + (["--terms", *extra] if extra else [])
         if system == "app+second":
             argv.append("--second-opinion")
-    elif system in SWIFT_SYSTEMS:
-        argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     else:
         argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
     return [str(a) for a in argv]

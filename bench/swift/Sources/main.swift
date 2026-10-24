@@ -1,6 +1,7 @@
 import AVFoundation
 import FluidAudio
 import Foundation
+import SoundAnalysis
 import Speech
 
 struct Word: Encodable {
@@ -105,6 +106,38 @@ func vad(_ audio: URL) async throws -> [[Double]] {
     return segments.map { [$0.startTime, $0.endTime] }
 }
 
+/// [start, end, confidence] of each window of Apple's sound classifier as the app's `Laughter` runs it: one-second
+/// windows every half second, the confidence of the likeliest of its laughter classes. The app keeps windows from 0.4.
+func appleLaughter(_ audio: URL) throws -> [[Double]] {
+    let file = try AVAudioFile(forReading: audio)
+    let analyzer = SNAudioStreamAnalyzer(format: file.processingFormat)
+    let request = try SNClassifySoundRequest(classifierIdentifier: .version1)
+    request.windowDuration = CMTime(seconds: 1, preferredTimescale: 1000)
+    request.overlapFactor = 0.5
+    let observer = LaughterObserver()
+    try analyzer.add(request, withObserver: observer)
+    let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1 << 16)!
+    while true {
+        let position = file.framePosition
+        do { try file.read(into: buffer) } catch { break }
+        guard buffer.frameLength > 0 else { break }
+        analyzer.analyze(buffer, atAudioFramePosition: position)
+    }
+    analyzer.completeAnalysis()
+    return observer.windows
+}
+
+final class LaughterObserver: NSObject, SNResultsObserving {
+    static let classes: Set<String> = ["laughter", "giggling", "snicker", "belly_laugh", "chuckle_chortle"]
+    var windows: [[Double]] = []
+
+    func request(_ request: SNRequest, didProduce result: SNResult) {
+        guard let result = result as? SNClassificationResult else { return }
+        let confidence = result.classifications.filter { Self.classes.contains($0.identifier) }.map(\.confidence).max()
+        windows.append([result.timeRange.start.seconds, result.timeRange.end.seconds, confidence ?? 0])
+    }
+}
+
 let args = CommandLine.arguments
 let audio = URL(fileURLWithPath: args[2])
 let out = URL(fileURLWithPath: args[4])
@@ -121,5 +154,6 @@ case "nemotron3-fast128": try JSONEncoder().encode(["segments": try await nemotr
 case "nemotron3-offline": try JSONEncoder().encode(["segments": try await nemotron(audio, config: .offline)]).write(to: out)
 case "community1": try JSONEncoder().encode(["segments": try await community1(audio)]).write(to: out)
 case "vad": try JSONEncoder().encode(["speech": try await vad(audio)]).write(to: out)
+case "apple-laughter": try JSONEncoder().encode(["laughter": try appleLaughter(audio)]).write(to: out)
 default: fatalError("unknown system \(args[1])")
 }

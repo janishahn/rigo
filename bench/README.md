@@ -21,7 +21,18 @@ uv run bench-score          # print the tables and write results/summary.md
 uv run bench-thresholds     # the dictionary judge's results at other margin thresholds; --absent for the control,
                             # --system app+judge for the app's judge
 uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second)
+uv run bench-laughter       # laughter tags found and false laughs per hour, for the app and at other thresholds
+uv run bench-compare de-public-sample  # systems on the same files: errors only one makes, errors all make,
+                            # WER with colloquial spellings mapped, stretches where a system leaves German
 ```
+
+### Public interview references
+
+`de-zenodo-vr`, `de-wismut` and `de-forschergeist` are real German interviews whose recordings and transcripts are
+openly licensed (see Sets). Their transcripts have speakers and text but no word times. `bench-data` drafts each
+recording with Parakeet, cuts it in pauses between words that the transcript and the draft share, and aligns each
+piece with Qwen3-ForcedAligner (`src/bench/public_interviews.py`). Tags such as `(lacht)`, `[lacht]` or `/lacht/` are
+removed from the text and kept as `events` with a time.
 
 ### Interview references
 
@@ -35,7 +46,9 @@ times as a check.
 Each result records `swap_mb`, the memory swapped out during the run; time and memory numbers with swapping are unreliable.
 To run a changed system again, delete its folders in `results/`.
 A full run is 8 hours of audio for each ASR system, 2.7 hours for each `+vad` system and 9.6 hours
-for each diarization system. `bench-data` downloads about 7 GB.
+for each diarization system. `app`, `app+second`, `parakeet-v3` and `apple` also run on the 36 hours of public
+interviews, the other ASR systems on their 3.3-hour sample, and the laughter systems on 58 hours. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it deletes once it has their
+audio.
 
 ## Systems
 
@@ -55,7 +68,9 @@ for each diarization system. `bench-data` downloads about 7 GB.
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |
 | `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet v3 and Nemotron 3 offline at the same time, each word with the speaker whose turn overlaps it most. It should match `parakeet-v3` and `nemotron3-offline` | FluidAudio (Core ML) |
 | `app+judge`, `app+judge-absent` | The app's pipeline with the dictionary of `parakeet-v3+judge` and `parakeet-v3+judge-absent`, `transcribe --terms`. Its judge is the same, with the joint's output layer in fp32 on the CPU for every decision; the words have its matches above margin 0 applied, and its matches are the candidates, which it keeps only above −5. It should match `parakeet-v3+judge` | FluidAudio (Core ML), then Swift (Accelerate) |
-| `app+second` | The app's pipeline with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`. Its words should match `app`; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework |
+| `app+second` | The app's pipeline as the app runs it, with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`. Its words are `app`'s with Apple's in place of the stretches where Parakeet left German; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework |
+| `apple-laughter` | The confidence of Apple's sound classifier (SoundAnalysis, version 1) in its laughter classes, for one-second windows every half second, as the app's `Laughter` runs it. The app keeps windows from 0.4 | SoundAnalysis |
+| `gillick` | [Gillick et al.'s laughter detector](https://github.com/jrgillick/laughter-detection) (MIT), the ResNet trained on Switchboard phone calls with augmentation, every 4th window (93 ms) with its low-pass filter | Core ML (GPU), converted with coremltools |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |
 
 To add a system, add it to `SYSTEMS` in `src/bench/run.py` with the sets it runs on, and then either add a
@@ -82,6 +97,10 @@ Move the pin to a release when that fix is released, and update the patch.
 | `de-terms-tts-phone` | The sentences in `terms-sentences.json`, full of English business and tech terms, spoken twice by Qwen3-TTS with 6 cloned VoxPopuli voices, phone-simulated | English terms and product names in German speech (synthetic) |
 | `voxconverse` | 10 VoxConverse test recordings with 5–14 speakers, mostly English | Diarization with many speakers |
 | `de-interviews` | 4 excerpts of about 12 min from German podcast interviews with 2 speakers and real crosstalk; references corrected by hand; private, built from local files only | ASR, diarization and who said what in real German interviews |
+| `de-zenodo-vr` | 16 visitor interviews and 2 developer interviews (one a Zoom call with 3 speakers) about VR applications in memorial sites; 6 h. Christian Günther, [Zenodo 11081324](https://zenodo.org/records/11081324), CC BY 4.0. Whisper drafts corrected by hand, without fillers | ASR, diarization and laughter in real one-on-one interviews |
+| `de-wismut`, `de-wismut-phone` | The 10 oral-history interviews of [Wismut-Erbe](https://wismut.saw-leipzig.de) whose recording and transcript are CC BY-SA (Sächsische Akademie der Wissenschaften zu Leipzig); 26 h, 1.5–3.5 h each, about 700 laughter tags. The phone version is simulated as for `de-read-phone` | Long interviews, laughter; the phone version only for laughter |
+| `de-forschergeist` | Three episodes of the [Forschergeist](https://forschergeist.de) podcast (Metaebene, CC BY-SA 4.0), a host and a researcher, with the podcast's transcripts; 5 h | Long two-person conversations |
+| `de-public-sample` | One excerpt of whole turns from each recording of the three public sets: 9 min of each Wismut interview, 3.5 min of each Zenodo interview, 10 min of each Forschergeist episode; 3.3 h. Built from those sets; delete it after building one of them again | Slow ASR systems on real interviews |
 | `ami-sdm`, `ami-mhm` | 4 AMI test meetings, far-field microphone and headset mix, forced-alignment labels from [diar-forced-alignment](https://github.com/nttcslab-sp/diar-forced-alignment) | Diarization in real meetings; `ami-mhm` is comparable to published numbers |
 
 ## Metrics
@@ -100,6 +119,9 @@ Move the pin to a release when that fix is released, and update the patch.
   transcript, and how many extra occurrences the transcript has. Terms count as whole words after
   normalization. The dictionary is `dictionary.json` for `de-interviews` and the annotated terms for
   the `de-terms` sets.
+- Laughter (`bench-laughter`): a tag counts as found if a detected laugh is within 2 s of it, and a detected
+  laugh with no tag that close counts as false. A tag has one time, where it sits between the aligned words, not
+  the laugh's start and end. Detections are the windows from a threshold on, joined where they overlap.
 - Speed as a multiple of real time, and the peak memory footprint of the process.
   Apple's speech service runs in a separate process, so its memory is not counted.
 
@@ -108,6 +130,12 @@ Move the pin to a release when that fix is released, and update the patch.
 - Speed and memory come from a MacBook Air M3 with 16 GB. It has no fan, so files late in a long `bench-run`
   are slower from heat; compare systems by runs close in time.
 - The simulated conversations do not have real turn-taking, backchannels or laughter.
+- The public interview transcripts are simplified: they leave out fillers, which the WER ignores anyway, but also
+  repetitions and false starts, and they keep some dialect. Their WER is higher than the models' real error rate;
+  compare systems on them, not with other sets. Transcribers do not tag every laugh, so false laughs per hour are
+  an upper bound.
+- Parakeet was trained on openly licensed YouTube audio (YODAS); if one of the public recordings is on YouTube, its
+  WER there is too good.
 - Some VoxPopuli clips start or stop in the middle of a word, which increases the WER of all systems.
 - Synthetic speech is clearer than real speech. Use `de-terms-tts-phone` to compare systems, not for
   absolute accuracy.

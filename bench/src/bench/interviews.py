@@ -62,6 +62,31 @@ def chunk_bounds(lines, draft, audio, sr):
     return list(zip(cuts, cuts[1:] + [len(lines)])), list(pairwise(times + [len(audio) / sr]))
 
 
+def turns_and_tags(lines, words):
+    """The speaker turns and the tags of (speaker, text) lines, timed by the (start, end) of their tokens."""
+    segments, events, k = [], [], 0
+    for speaker, text in lines:
+        n = len(tokens(text))
+        timed = words[k : k + n]
+        if timed:
+            clean = re.sub(r"\s+", " ", TAG.sub(" ", text)).strip()
+            segments.append({"speaker": speaker, "start": timed[0][0], "end": timed[-1][1], "text": clean})
+        for m in TAG.finditer(text):
+            if m[1] is None:
+                continue
+            j = len(tokens(text[: m.start()]))
+            if j < n:
+                time = timed[j][0]
+            elif timed:
+                time = timed[-1][1]
+            else:
+                # A tag in a line without words sits between the neighbouring lines.
+                time = (words[max(k - 1, 0)][1] + words[min(k, len(words) - 1)][0]) / 2
+            events.append({"speaker": speaker, "time": round(time, 3), "label": m[1]})
+        k += n
+    return segments, events
+
+
 def build_set():
     """Aligns the corrected interview references to their audio and writes the de-interviews set."""
     aligner = ForcedAligner()
@@ -80,21 +105,7 @@ def build_set():
             aligned = aligner.align(audio[int(t0 * sr) : int(t1 * sr)], text, "German")
             assert len(aligned) == len(text.split()), (id, i0)
             words += [(w.start_time + t0, w.end_time + t0) for w in aligned]
-        segments, events, k = [], [], 0
-        for l in lines:
-            n = len(tokens(l["text"]))
-            timed = words[k : k + n]
-            if timed:
-                text = re.sub(r"\s+", " ", TAG.sub(" ", l["text"])).strip()
-                segments.append({"speaker": l["speaker"], "start": timed[0][0], "end": timed[-1][1], "text": text})
-            for m in TAG.finditer(l["text"]):
-                if m[1] is None:
-                    continue
-                j = len(tokens(l["text"][: m.start()]))
-                # A tag in a line without words sits between the neighbouring lines.
-                time = timed[j][0] if j < n else timed[-1][1] if timed else (words[k - 1][1] + words[k][0]) / 2
-                events.append({"speaker": l["speaker"], "time": round(time, 3), "label": m[1]})
-            k += n
+        segments, events = turns_and_tags([(l["speaker"], l["text"]) for l in lines], words)
         shutil.copyfile(DIR / "excerpts" / f"{id}.wav", SET / f"{id}.wav")
         segments = [s | {"start": round(s["start"], 3), "end": round(s["end"], 3)} for s in segments]
         rows.append(

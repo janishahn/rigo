@@ -160,7 +160,7 @@ def conversation_timeline(speakers, rng):
     return placements, segments, gaps, t + 0.5
 
 
-def write_item(set_name, file_id, audio, lang, segments, gaps):
+def write_item(set_name, file_id, audio, lang, segments, gaps, **fields):
     out = SETS / set_name
     out.mkdir(parents=True, exist_ok=True)
     sf.write(out / f"{file_id}.wav", np.clip(audio, -1, 1), SR, subtype="PCM_16")
@@ -173,7 +173,7 @@ def write_item(set_name, file_id, audio, lang, segments, gaps):
         "text": " ".join(s["text"] for s in segments if s["text"]),
         "segments": [{**s, "start": round(s["start"], 3), "end": round(s["end"], 3)} for s in segments],
         "gaps": gaps,
-    }
+    } | fields
     with open(out / "manifest.partial.jsonl", "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"{set_name}/{file_id}: {len(audio) / SR / 60:.1f} min")
@@ -414,6 +414,8 @@ def ami(rng):
 
 
 def main():
+    from bench.public_interviews import forschergeist, public_sample, wismut, zenodo_vr  # it imports this module
+
     for build in [
         fleurs_read,
         fleurs_events,
@@ -423,6 +425,10 @@ def main():
         tts_terms,
         voxconverse,
         ami,
+        zenodo_vr,
+        wismut,
+        forschergeist,
+        public_sample,
     ]:
         build(np.random.default_rng(1234))
         for partial in SETS.glob("*/manifest.partial.jsonl"):

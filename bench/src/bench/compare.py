@@ -1,0 +1,156 @@
+"""Compares ASR systems on the same files (`bench-compare SET [SYSTEM ...]`).
+
+For each system: the WER; the WER once spellings that transcription conventions disagree on are mapped to one form;
+the CER; the errors on reference words that no other system makes, which are its own weakness; and the stretches
+where it leaves German. Then the errors every system makes, which are hard audio or a reference that differs from
+what was said: whether all drop the word, all write the same other word, or differ. With `--show N`, N random errors
+that only the first system makes, in context."""
+
+import argparse
+import json
+import random
+from collections import Counter
+
+import jiwer
+
+from bench.run import RESULTS, SETS
+from bench.score import normalize
+
+# Spellings that transcripts disagree on, mapped to one form on both sides. Ambiguous short forms ("ne": eine or the
+# tag question; "des": dialect das or the genitive) are left alone.
+LENIENT = {
+    "hab": "habe", "ham": "haben", "hamse": "haben sie", "is": "ist", "nich": "nicht", "net": "nicht",
+    "nix": "nichts", "grad": "gerade", "grade": "gerade", "glaub": "glaube", "sach": "sage", "gabs": "gab es",
+    "gibts": "gibt es", "gehts": "geht es", "wars": "war es", "s": "es", "nen": "einen", "nochmal": "noch mal",
+    "erstmal": "erst mal", "sowas": "so was", "garnicht": "gar nicht", "wieviel": "wie viel",
+    "wieviele": "wie viele", "untertage": "unter tage", "übertage": "über tage", "nee": "nein", "nö": "nein",
+}  # fmt: skip
+# English and Dutch words that German does not have. Three of them in six words are a stretch where a system left
+# German; words the reference has, such as an English term the speaker used, do not count.
+FOREIGN = {
+    "the", "and", "of", "that", "its", "it's", "is", "we", "with", "have", "this", "they", "you", "what", "when",
+    "there", "which", "would", "because", "then", "than", "our", "their", "from", "been", "were", "are", "or", "but",
+    "just", "very", "about", "think", "know", "people", "had", "has", "my", "your", "his", "her", "she", "he", "him",
+    "them", "who", "how",
+    "een", "het", "niet", "wat", "dat", "wij", "zijn", "ook", "maar", "nog", "dus", "heb", "hebben", "toen", "waar",
+    "naar", "van", "voor", "uit", "zo", "ik", "je", "jij", "hij", "zij", "ze", "mijn", "geen", "bedrijf", "zou",
+    "kunnen", "moet",
+}  # fmt: skip
+
+
+def lenient(words):
+    return " ".join(LENIENT.get(w, w) for w in words).split()
+
+
+def outputs(ref, hyp):
+    """What the system wrote for each reference word (the word, another word, or None for nothing), and how many
+    words it inserted."""
+    out, inserted = list(ref), 0
+    for c in jiwer.process_words(" ".join(ref), " ".join(hyp)).alignments[0]:
+        if c.type == "delete":
+            out[c.ref_start_idx : c.ref_end_idx] = [None] * (c.ref_end_idx - c.ref_start_idx)
+        elif c.type == "substitute":
+            out[c.ref_start_idx : c.ref_end_idx] = hyp[c.hyp_start_idx : c.hyp_end_idx]
+        elif c.type == "insert":
+            inserted += c.hyp_end_idx - c.hyp_start_idx
+    return out, inserted
+
+
+def errors(ref, hyp):
+    out, inserted = outputs(ref, hyp)
+    return sum(o != r for o, r in zip(out, ref)) + inserted
+
+
+def stretches(hyp, said):
+    flags = [w in FOREIGN and w not in said for w in hyp]
+    count = i = 0
+    while i < len(flags):
+        if sum(flags[i : i + 6]) >= 3:
+            count += 1
+            i += 6
+        else:
+            i += 1
+    return count
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("set", help="a set, or SET:PREFIX for its files whose id starts with PREFIX")
+    parser.add_argument("systems", nargs="*", help="default: every system with words for each file")
+    parser.add_argument("--show", type=int, default=0, metavar="N", help="N errors only the first system makes")
+    args = parser.parse_args()
+    set_name, _, prefix = args.set.partition(":")
+    rows = [
+        r
+        for r in map(json.loads, (SETS / set_name / "manifest.jsonl").read_text().splitlines())
+        if r["id"].startswith(prefix)
+    ]
+    systems = args.systems or sorted(
+        d.name
+        for d in (RESULTS / set_name).iterdir()
+        if all((d / f"{r['id']}.json").exists() for r in rows)
+        and "words" in json.loads((d / f"{rows[0]['id']}.json").read_text())
+    )
+    acc = {s: Counter() for s in systems}
+    shared, same = Counter(), Counter()
+    shown = []
+    words = chars = 0
+    for row in rows:
+        ref = normalize(row["text"], "de").split()
+        hyps = {
+            s: normalize(
+                " ".join(
+                    w["text"] for w in json.loads((RESULTS / set_name / s / f"{row['id']}.json").read_text())["words"]
+                ),
+                "de",
+            ).split()
+            for s in systems
+        }
+        words += len(ref)
+        chars += len("".join(ref))
+        out = {s: outputs(ref, h)[0] for s, h in hyps.items()}
+        for s, h in hyps.items():
+            a = acc[s]
+            a["errors"] += errors(ref, h)
+            a["lenient"] += errors(lenient(ref), lenient(h))
+            a["lenient words"] += len(lenient(ref))
+            a["char errors"] += round(jiwer.cer("".join(ref), "".join(h)) * len("".join(ref)))
+            a["stretches"] += stretches(h, set(ref))
+            for i, r in enumerate(ref):
+                if out[s][i] != r and all(out[o][i] == r for o in systems if o != s):
+                    a["own"] += 1
+                    if s == systems[0]:
+                        shown.append(
+                            (row["id"], " ".join(ref[max(0, i - 6) : i]), r, out[s][i], " ".join(ref[i + 1 : i + 4]))
+                        )
+        for i, r in enumerate(ref):
+            written = [out[s][i] for s in systems]
+            if all(w != r for w in written):
+                if all(w is None for w in written):
+                    shared["all drop it"] += 1
+                elif len(set(written)) == 1:
+                    shared["all write the same other word"] += 1
+                    same[(r, written[0])] += 1
+                else:
+                    shared["they differ"] += 1
+    hours = sum(r["duration"] for r in rows) / 3600
+    print(f"{args.set}: {len(rows)} files, {hours:.1f} h, {words} reference words\n")
+    print("| system | WER % | WER % lenient | CER % | errors only it makes /100 words | leaves German /h |")
+    print("|---|---|---|---|---|---|")
+    for s, a in acc.items():
+        print(
+            f"| {s} | {100 * a['errors'] / words:.1f} | {100 * a['lenient'] / a['lenient words']:.1f} "
+            f"| {100 * a['char errors'] / chars:.1f} | {100 * a['own'] / words:.1f} | {a['stretches'] / hours:.1f} |"
+        )
+    print(
+        f"\nErrors every system makes: {100 * shared.total() / words:.1f} /100 words = "
+        + ", ".join(f"{k} {100 * v / words:.1f}" for k, v in shared.most_common())
+    )
+    print("Commonest same other word:", ", ".join(f"{r} → {w} {k}" for (r, w), k in same.most_common(20)))
+    random.seed(0)
+    for file_id, before, r, w, after in random.sample(shown, min(args.show, len(shown))):
+        print(f"\n{file_id}: {before} [{r} → {w or '–'}] {after}")
+
+
+if __name__ == "__main__":
+    main()

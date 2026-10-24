@@ -7,6 +7,7 @@ dependencies = [
     "coremltools>=9.0",
     "huggingface-hub>=0.34",
     "jiwer>=4.0",
+    "librosa>=1.0.0",
     "mlx-audio>=0.5.5",
     "mlx-qwen3-asr>=0.4.4",
     "mlx-whisper>=0.4.3",
@@ -15,7 +16,9 @@ dependencies = [
     "pyarrow>=18",
     "remotezip>=0.12",
     "scipy>=1.14",
+    "sentencepiece>=0.2.2",
     "soundfile>=0.13",
+    "torch>=2.14.0",
 ]
 
 [project.scripts]
@@ -25,6 +28,8 @@ bench-score = "bench.score:main"
 bench-interview-set = "bench.interviews:build_set"
 bench-thresholds = "bench.thresholds:main"
 bench-second-opinion = "bench.second:main"
+bench-laughter = "bench.laughter:main"
+bench-compare = "bench.compare:main"
 
 [build-system]
 requires = ["hatchling"]
