@@ -22,8 +22,9 @@ uv run bench-thresholds     # the dictionary judge's results at other margin thr
                             # --system app+judge for the app's judge
 uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second)
 uv run bench-laughter       # laughter tags found and false laughs per hour, for the app and at other thresholds
-uv run bench-compare de-public-sample  # systems on the same files: errors only one makes, errors all make,
-                            # WER with colloquial spellings mapped, stretches where a system leaves German
+uv run bench-compare de-public-sample  # systems on the same files: content WER and errors by kind, errors only
+                            # one makes, errors all make, stretches where a system leaves German;
+                            # --show N --kind KIND for examples of a kind
 ```
 
 ### Public interview references
@@ -108,6 +109,11 @@ Move the pin to a release when that fix is released, and update the patch.
 - WER after normalization: lowercase, no punctuation, ß→ss, fillers removed.
   "er" and "um" count as fillers only in English sets; in German they are words.
   Numbers are not normalized, so "20" and "zwanzig" do not match.
+- Errors by kind (`bench-compare`): each error is a particle put in, left out or swapped ("ja", "halt", "so"),
+  a contraction or dialect form ("hab", "gabs", "des", "wüsst"), a spelling or compound ("noch mal",
+  "Home Office"), a repetition or false start, a number in digits on one side and words on the other, or content.
+  The content WER counts only content errors; the other kinds are what transcription conventions decide. A sample
+  of 60 content errors on `de-wismut` had 2 dialect forms and 3 self-repairs among them.
 - Words in silence: words whose midpoint is inside an inserted silence, not counting 1 s at each edge.
 - Extra English words: common English function words in the transcript minus those in the reference, per
   1000 reference words. A rough sign of a model switching into English in German speech.
@@ -131,8 +137,9 @@ Move the pin to a release when that fix is released, and update the patch.
   are slower from heat; compare systems by runs close in time.
 - The simulated conversations do not have real turn-taking, backchannels or laughter.
 - The public interview transcripts are simplified: they leave out fillers, which the WER ignores anyway, but also
-  repetitions and false starts, and they keep some dialect. Their WER is higher than the models' real error rate;
-  compare systems on them, not with other sets. Transcribers do not tag every laugh, so false laughs per hour are
+  repetitions and false starts, and they keep some dialect. These conventions make 2.4–4.4 points of the app's WER
+  (content WER: `de-wismut` 17.0 %, `de-zenodo-vr` 11.4 %, `de-forschergeist` 4.9 %); compare systems on them,
+  not with other sets. Transcribers do not tag every laugh, so false laughs per hour are
   an upper bound.
 - Parakeet was trained on openly licensed YouTube audio (YODAS); if one of the public recordings is on YouTube, its
   WER there is too good.
