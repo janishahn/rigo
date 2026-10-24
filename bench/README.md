@@ -64,6 +64,7 @@ audio.
 | `whisper-turbo-german` | Whisper large-v3-turbo fine-tuned on German (primeline) | mlx-whisper |
 | `canary-1b-v2` | NVIDIA Canary 1B v2, source language forced; word times from Qwen3-ForcedAligner on 30 s pieces | mlx-audio |
 | `cohere-transcribe` | Cohere Transcribe 03-2026 (2B); word times as for Canary. Gated: accept the terms on Hugging Face | mlx-audio |
+| `cohere-coreml-20` | The same model as the app could run it: FluidAudio's port (int8 encoder, fp16 decoder) on pieces of at most 20 s cut in pauses, without its repetition penalty and n-gram ban; a piece that fills the decoder's 99 tokens is transcribed again in two. Core ML compiles the encoder for about 2 minutes in every process, so a set's files run in one. 16.5 % WER on `de-public-sample` against 14.6 % for `cohere-transcribe`; its mel front end equals mlx-audio's, so the loss is in the converted model | FluidAudio (Core ML) |
 | `nemotron3-fast128` | NVIDIA Nemotron 3 diarization (Sortformer), `fast128` preset | FluidAudio (Core ML, Neural Engine) |
 | `nemotron3-offline` | The same model, `offline` preset: 27 s chunks and fewer speaker-cache updates | FluidAudio (Core ML, GPU) |
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |

@@ -51,6 +51,8 @@ SYSTEMS = {
     "canary-1b-v2": ASR_SETS,
     "whisper-turbo-german": ASR_SETS,
     "cohere-transcribe": ASR_SETS + PUBLIC_SAMPLE,
+    # The same model through FluidAudio's Core ML port, as the app could run it, on pieces of at most 20 seconds.
+    "cohere-coreml-20": PUBLIC_SAMPLE,
     "parakeet-v3+vad": VAD_SETS,
     "parakeet-v3+judge": VOCAB_SETS,
     "parakeet-v3+judge-absent": VOCAB_SETS,
@@ -83,6 +85,7 @@ SWIFT_SYSTEMS = {
     "community1",
     "vad",
     "apple-laughter",
+    "cohere-coreml-20",
 }
 
 
@@ -184,6 +187,33 @@ def build_swift():
     subprocess.run(["swift", "build", "-c", "release", "--package-path", APP_KIT], check=True)
 
 
+def run_together(system, set_name, rows, out_dir):
+    """Runs a set's files in one process, for a system that takes minutes to start. Each file's time is measured in
+    the process, its memory is the process's peak."""
+    rows = [r for r in rows if not (out_dir / f"{r['id']}.json").exists()]
+    if not rows:
+        return
+    with tempfile.TemporaryDirectory() as d:
+        outs = [Path(d) / f"{r['id']}.json" for r in rows]
+        files = [a for r, out in zip(rows, outs) for a in (SETS / set_name / r["audio"], r["lang"], out)]
+        swap_before = swapped_out_mb()
+        try:
+            _, footprint_mb = timed([str(a) for a in [SWIFT_BIN, system, *files]])
+        except RuntimeError as e:
+            (out_dir / "run.log").write_text(str(e))
+            print(f"{set_name}/{system}: failed, see run.log")
+            footprint_mb = None
+        swap_mb = swapped_out_mb() - swap_before
+        for row, out in zip(rows, outs):
+            if not out.exists():
+                continue
+            result = json.loads(out.read_text())
+            result |= {"wall_s": result.pop("wall"), "footprint_mb": footprint_mb, "swap_mb": swap_mb}
+            result["duration"] = row["duration"]
+            (out_dir / f"{row['id']}.json").write_text(json.dumps(result, ensure_ascii=False))
+            print(f"{set_name}/{system}/{row['id']}: {row['duration'] / result['wall_s']:.0f}x real time")
+
+
 def run(system, set_name):
     manifest = SETS / set_name / "manifest.jsonl"
     # de-interviews is built from private recordings and is missing for everyone else.
@@ -193,6 +223,9 @@ def run(system, set_name):
     rows = [json.loads(line) for line in manifest.read_text().splitlines()]
     out_dir = RESULTS / set_name / system
     out_dir.mkdir(parents=True, exist_ok=True)
+    if system.startswith("cohere-coreml-"):
+        run_together(system, set_name, rows, out_dir)
+        return
     base = system.removesuffix("+vad")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
