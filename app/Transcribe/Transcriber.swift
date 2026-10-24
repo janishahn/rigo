@@ -158,7 +158,7 @@ final class Transcriber {
             // Cancelling can surface as FluidAudio's own errors.
             guard !Task.isCancelled else { return }
             switch running?.job.stage {
-            case .downloading, .downloadingDictionary: failures[interview.id] = .download(error.localizedDescription)
+            case .downloading, .downloadingJudge: failures[interview.id] = .download(error.localizedDescription)
             default: failures[interview.id] = .failed(error.localizedDescription)
             }
         }
@@ -250,7 +250,7 @@ extension Pipeline.Stage {
     /// How far a step that reports its progress has got.
     var fraction: Double? {
         switch self {
-        case .downloading(let fraction), .downloadingDictionary(let fraction), .transcribing(let fraction):
+        case .downloading(let fraction), .downloadingJudge(let fraction), .transcribing(let fraction):
             fraction
         case .findingSpeakers(let fraction), .checkingWords(let fraction):
             fraction
@@ -262,7 +262,7 @@ extension Pipeline.Stage {
     /// Whether two stages are the same step, whatever their progress.
     func isSameStep(as other: Self) -> Bool {
         switch (self, other) {
-        case (.preparing, .preparing), (.downloading, .downloading), (.downloadingDictionary, .downloadingDictionary),
+        case (.preparing, .preparing), (.downloading, .downloading), (.downloadingJudge, .downloadingJudge),
             (.transcribing, .transcribing), (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords):
             true
         default:

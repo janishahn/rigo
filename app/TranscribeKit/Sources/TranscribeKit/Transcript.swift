@@ -87,9 +87,17 @@ public struct Transcript: Codable, Sendable, Equatable {
         public var state: Match.State
         /// The recognizer's confidence in the text from 0 to 1, the lowest of its words; nil where it heard nothing.
         public var confidence: Float?
-        /// How much likelier the judge finds the text than the words (`Judge.margins`); nil when it did not judge.
-        /// The app does not use it yet: the benchmark's `app+arbitrate` system measures it.
+        /// How much likelier the judge finds the text than the words (`Judge.margins`); nil when it did not judge, in
+        /// transcripts from before or without its model.
         public var margin: Double?
+
+        /// Where the judge finds the text this much less likely than the words, the text is not offered: on the
+        /// benchmark's conversations and interviews Apple is right in 1–5 % of those, though the words are wrong in
+        /// most of them, so they stay marked.
+        public static let rejectedBelow = -10.0
+
+        /// Whether the text is offered in place of the words: Apple heard something, and the judge did not reject it.
+        public var isProposal: Bool { !text.isEmpty && (margin ?? 0) >= Self.rejectedBelow }
 
         public init(
             words: Range<Int>, text: String, state: Match.State = .pending, confidence: Float? = nil,

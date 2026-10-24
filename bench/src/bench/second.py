@@ -5,12 +5,13 @@ recognized words only in spelling after the benchmark's normalization (numbers, 
 second opinion clears because Apple heard the same.
 
 Marks as the app shows them: without a second opinion, each word below the cut-off; with it, each difference Apple
-heard that has a word below the cut-off, as one mark with Apple's words as the proposal, or, where Apple heard nothing,
-the uncertain words as plain marks. Uncertain words where Apple heard the same are not marked.
+heard that has a word below the cut-off, as one mark with Apple's words as the proposal (without one where the judge
+rejects Apple's words, margin below REJECTED_BELOW), or, where Apple heard nothing, the uncertain words as plain marks.
+Uncertain words where Apple heard the same are not marked.
 
-With `app+arbitrate` results, also what applying Apple's proposals would do where the judge's margin, or Apple's own
-confidence, is above a threshold: of the proposals that change the text, how many, how often Apple is right, and the
-alternatives fixed minus those broken (ours right, Apple not), for all differences and for the marked ones."""
+Then what applying Apple's proposals would do where the judge's margin, or Apple's own confidence, is above a
+threshold: of the proposals that change the text, how many, how often Apple is right, and the alternatives fixed minus
+those broken (ours right, Apple not), for all differences and for the marked ones."""
 
 import json
 
@@ -21,6 +22,8 @@ from bench.score import normalize
 
 CUTOFFS = [0.5, 0.6, 0.7, 0.8]
 MARGINS = [-5, -2, 0, 2, 5]
+# Transcript.Alternative.rejectedBelow: the app does not offer Apple's words below this margin.
+REJECTED_BELOW = -10
 CONFIDENCES = [0.5, 0.7, 0.9]
 
 
@@ -85,6 +88,8 @@ def score(rows):
                     continue
                 if a["text"]:
                     second.append(list(span))
+                    if a.get("margin", 0) < REJECTED_BELOW:
+                        continue
                     s["proposals"] += 1
                     said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
                     s["right"] += squash(a["text"]) == said.replace(" ", "")
@@ -183,6 +188,5 @@ def results(set_name, system):
 def main():
     for set_name in CONV_SETS + PUBLIC_SAMPLE:
         if (RESULTS / set_name / "app+second").exists():
-            print(f"## {set_name}\n\n{table(score(results(set_name, 'app+second')))}\n")
-        if (RESULTS / set_name / "app+arbitrate").exists():
-            print(f"Applying Apple's proposals:\n\n{arbitration(results(set_name, 'app+arbitrate'))}\n")
+            rows = results(set_name, "app+second")
+            print(f"## {set_name}\n\n{table(score(rows))}\n\nApplying Apple's proposals:\n\n{arbitration(rows)}\n")

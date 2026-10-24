@@ -366,7 +366,7 @@ struct TranscriptView: NSViewRepresentable {
                 marks[p] = tokens[p].indices.compactMap { j in
                     let word = tokens[p][j].word, index = tokens[p][j].recognized.lowerBound
                     return transcript.isUncertain(index)
-                        ? Mark(kind: .uncertain(word: index, confidence: word.confidence), tokens: j..<j + 1)
+                        ? Mark(kind: .uncertain(words: index..<index + 1, confidence: word.confidence), tokens: j..<j + 1)
                         : nil
                 }
             } else {
@@ -610,8 +610,8 @@ struct TranscriptView: NSViewRepresentable {
                 if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
                 return
             case .looksRight:
-                guard case .uncertain(let word, _) = mark.kind else { return }
-                document.update(id, "Looks Right", undoManager: undoManager) { _ = $0.confirmed.insert(word) }
+                guard case .uncertain(let words, _) = mark.kind else { return }
+                document.update(id, "Looks Right", undoManager: undoManager) { $0.confirmed.formUnion(words) }
             case .accept:
                 guard let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }
                 undoManager?.beginUndoGrouping()

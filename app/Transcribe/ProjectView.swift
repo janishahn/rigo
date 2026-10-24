@@ -315,8 +315,8 @@ struct InterviewRow: View {
             let duration = interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0
             switch job.stage {
             case .downloading(let fraction): return (String(localized: "Downloading models · \(Int(fraction * 100)) %"), false, fraction)
-            case .downloadingDictionary(let fraction):
-                return (String(localized: "Downloading the dictionary model · \(Int(fraction * 100)) %"), false, fraction)
+            case .downloadingJudge(let fraction):
+                return (String(localized: "Downloading the word-checking model · \(Int(fraction * 100)) %"), false, fraction)
             case _ where job.kind == .dictionaryCheck:
                 if case .transcribing(let fraction) = job.stage { return (String(localized: "Checking the dictionary"), false, fraction) }
                 return (String(localized: "Checking the dictionary"), false, nil)
@@ -443,7 +443,7 @@ struct ProgressDetail: View {
 
     /// The download size of both speech models, and of the dictionary's part of the speech model.
     static let modelMegabytes = 1030.0
-    static let dictionaryMegabytes = 72.0
+    static let judgeMegabytes = 72.0
 
     enum Step: CaseIterable { case download, load, transcribe, speakers, words, done }
     enum State { case todo, now, done, failed }
@@ -485,7 +485,7 @@ struct ProgressDetail: View {
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage) { _, stage in
             switch stage {
-            case .downloading, .downloadingDictionary: sawDownload = true
+            case .downloading, .downloadingJudge: sawDownload = true
             default: break
             }
         }
@@ -518,7 +518,7 @@ struct ProgressDetail: View {
             }
         }
         switch job?.stage {
-        case .downloading, .downloadingDictionary: return .download
+        case .downloading, .downloadingJudge: return .download
         case .preparing: return .load
         case .transcribing: return .transcribe
         case .findingSpeakers: return .speakers
@@ -578,9 +578,9 @@ struct ProgressDetail: View {
         case .downloading(let fraction)?:
             let gigabytes = (Self.modelMegabytes / 1000).formatted(.number.precision(.fractionLength(1)))
             return (String(localized: "\(Int(fraction * Self.modelMegabytes)) MB of \(gigabytes) GB downloaded"), left)
-        case .downloadingDictionary(let fraction)?:
+        case .downloadingJudge(let fraction)?:
             return (
-                String(localized: "\(Int(fraction * Self.dictionaryMegabytes)) of \(Int(Self.dictionaryMegabytes)) MB of the dictionary’s model downloaded"),
+                String(localized: "\(Int(fraction * Self.judgeMegabytes)) of \(Int(Self.judgeMegabytes)) MB of the word-checking model downloaded"),
                 left)
         case .preparing?:
             return (String(localized: "Loading the models…"), "")

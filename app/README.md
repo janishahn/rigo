@@ -2,7 +2,7 @@
 
 A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parakeet TDT 0.6B v3 and the speakers
 with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
-and GPU. Nothing is uploaded; the models download once, about 1 GB.
+and GPU. Nothing is uploaded; the models download once, about 1.1 GB.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
@@ -21,7 +21,8 @@ While a recording is transcribed, Apple's recognizer on the Mac listens to it to
 framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
 transcript opens). Uncertain words it heard the same lose their mark;
 where it heard something else, its words are offered in place of them ("Heard differently": Return keeps
-the words, Tab replaces them). On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
+the words, Tab replaces them), unless Parakeet, scoring both against the audio as it scores dictionary terms, finds
+Apple's words far less likely; then the words keep a plain mark. On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
 again as many errors (`bench-second-opinion` in `../bench`). In German recordings, Parakeet now and then goes on in
 English or Dutch where the audio is hard, mostly translating what was said; Apple's words take the place of those
 stretches before the dictionary terms are judged.

@@ -255,12 +255,12 @@
         }
       }
     },
-    "%lld of %lld MB of the dictionary’s model downloaded": {
+    "%lld of %lld MB of the word-checking model downloaded": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld MB des Wörterbuchmodells geladen"
+            "value": "%lld von %lld MB des Wortprüfmodells geladen"
           }
         }
       }
@@ -914,12 +914,12 @@
         }
       }
     },
-    "Downloading the dictionary model · %lld %%": {
+    "Downloading the word-checking model · %lld %%": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wörterbuchmodell wird geladen · %lld %%"
+            "value": "Wortprüfmodell wird geladen · %lld %%"
           }
         }
       }

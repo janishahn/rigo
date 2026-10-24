@@ -21,11 +21,12 @@ extension Transcript {
 /// differently, or a correction.
 struct Mark: Hashable {
     enum Kind: Hashable {
-        /// A recognized word with little confidence.
-        case uncertain(word: Int, confidence: Float)
+        /// Recognized words with little confidence: one word, or the words of a difference the second opinion heard
+        /// where the judge rejects what it heard, with the lowest confidence among them.
+        case uncertain(words: Range<Int>, confidence: Float)
         /// A pending dictionary match.
         case suggestion(match: Int)
-        /// Uncertain words the second opinion heard differently: a pending alternative with text.
+        /// Uncertain words the second opinion heard differently: a pending alternative that is a proposal.
         case heard(alternative: Int)
         /// Changed words, with the recognized text they replaced (empty when words were added), and the term whose
         /// accepted dictionary match made the change.
@@ -84,7 +85,8 @@ extension Transcript {
                 j += matches[m].words.count
                 continue
             }
-            // What the second opinion heard differently, over words that include an uncertain one.
+            // What the second opinion heard differently, over words that include an uncertain one: a proposal, or,
+            // where the judge rejects it, the words marked together.
             let word = token.recognized.lowerBound
             if let a = open?.first(where: { !alternatives![$0].text.isEmpty && alternatives![$0].words.lowerBound == word }),
                 let alternative = alternatives?[a], j + alternative.words.count <= tokens.count,
@@ -94,13 +96,17 @@ extension Transcript {
                 alternative.words.contains(where: uncertain),
                 !matches.contains(where: { $0.state == .pending && $0.words.overlaps(alternative.words) })
             {
-                marks.append(Mark(kind: .heard(alternative: a), tokens: j..<j + alternative.words.count))
+                let kind =
+                    alternative.isProposal
+                    ? Mark.Kind.heard(alternative: a)
+                    : .uncertain(words: alternative.words, confidence: words[alternative.words].map(\.confidence).min()!)
+                marks.append(Mark(kind: kind, tokens: j..<j + alternative.words.count))
                 j += alternative.words.count
                 continue
             }
             if uncertain(word) {
                 marks.append(Mark(
-                    kind: .uncertain(word: word, confidence: token.word.confidence),
+                    kind: .uncertain(words: word..<word + 1, confidence: token.word.confidence),
                     tokens: j..<j + 1))
             }
             j += 1

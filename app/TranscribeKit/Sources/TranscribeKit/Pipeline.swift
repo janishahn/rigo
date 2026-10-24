@@ -12,9 +12,9 @@ public enum Pipeline {
         case preparing
         /// The first time only: downloading the models, about 1 GB. The fraction covers both models.
         case downloading(Double)
-        /// The first time a dictionary is used: downloading the part of the speech model that judges its terms,
-        /// about 72 MB.
-        case downloadingDictionary(Double)
+        /// The first time a dictionary or the second opinion is used: downloading the part of the speech model that
+        /// judges dictionary terms and Apple's words (`Judge`), about 72 MB.
+        case downloadingJudge(Double)
         case transcribing(Double)
         /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
         /// through it, or nil while the model still loads. It started with the transcription, so it can be well on its
@@ -33,14 +33,12 @@ public enum Pipeline {
     static let speechDownloadShare = 0.45
 
     /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
-    /// `alternatives`, and in German Apple's words replace stretches where Parakeet left the language. With dictionary
-    /// terms, it then finds the recognized words that may be one of them and judges them against the audio (`Judge`),
-    /// in `matches`. The words stay as recognized. With `arbitrate` as well as `secondOpinion`, the judge scores what
-    /// Apple heard against the words (`Transcript.Alternative.margin`), which the app does not use yet. Cancelling the
+    /// `alternatives`, each judged against the words it would replace (`Judge`), and in German Apple's words replace
+    /// stretches where Parakeet left the language. With dictionary terms, it then finds the recognized words that may
+    /// be one of them and judges them against the audio, in `matches`. The words stay as recognized. Cancelling the
     /// calling task stops it within a model load or a chunk of audio.
     public static func transcribe(
-        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, arbitrate: Bool = false,
-        stage: @escaping @Sendable (Stage) -> Void
+        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
         // The first time, the models download one after the other, so the progress is one bar.
@@ -55,10 +53,16 @@ public enum Pipeline {
                     stage(.downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted))
                 }
             }
-        let judging = !terms.isEmpty || secondOpinion && arbitrate
-        if judging && !JudgeFiles.areDownloaded {
-            try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
+        // The judge is needed for dictionary terms; for the second opinion it only weighs Apple's words, which are
+        // offered unweighed when its model cannot be downloaded.
+        if !JudgeFiles.areDownloaded {
+            if !terms.isEmpty {
+                try await JudgeFiles.download { stage(.downloadingJudge($0)) }
+            } else if secondOpinion {
+                try? await JudgeFiles.download { stage(.downloadingJudge($0)) }
+            }
         }
+        let judging = !terms.isEmpty || secondOpinion && JudgeFiles.areDownloaded
         stage(.preparing)
         // Apple's recognizer needs the language. The first minute tells it, so it can listen from the start; its
         // progress is the stage's once the speakers are told apart.
@@ -114,7 +118,12 @@ public enum Pipeline {
         let heard = await opinion
         // The judge judges the words the transcript keeps.
         let kept = heard?.words ?? recognized
-        let judgeFiles = try await judge
+        let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
+        do {
+            judgeFiles = try await judge
+        } catch _ where terms.isEmpty {
+            judgeFiles = nil
+        }
         let times = kept.map { ($0.text, $0.start, $0.end) }
         let matches =
             try terms.isEmpty
@@ -123,10 +132,11 @@ public enum Pipeline {
                 try Judge.matches(times, terms: terms, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
             } ?? []
         var alternatives = heard?.alternatives
-        if arbitrate, let judgeFiles, let heard {
-            let margins = try Judge.margins(
+        if let judgeFiles, let heard,
+            let margins = try? Judge.margins(
                 of: heard.alternatives, in: times, windows: windows.sorted, model: judgeFiles.model,
                 tokenizer: judgeFiles.tokenizer)
+        {
             alternatives = zip(heard.alternatives, margins).map { alternative, margin in
                 var alternative = alternative
                 alternative.margin = margin
@@ -200,7 +210,7 @@ public enum Pipeline {
         stage(.preparing)
         let asrModels = try await speechModels(downloadShare: 1, stage: stage)
         if !JudgeFiles.areDownloaded {
-            try await JudgeFiles.download { stage(.downloadingDictionary($0)) }
+            try await JudgeFiles.download { stage(.downloadingJudge($0)) }
         }
         stage(.preparing)
         async let judge = JudgeFiles.load()
