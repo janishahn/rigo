@@ -11,11 +11,25 @@ let package = Package(
     ],
     dependencies: [
         // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up.
-        .package(path: "../../vendor/FluidAudio")
+        .package(path: "../../vendor/FluidAudio"),
+        // Building its Metal shaders needs Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.
+        .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.31.6"),
     ],
     targets: [
+        // Cohere Transcribe's model code from speech-swift; see its README.
         .target(
-            name: "TranscribeKit", dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
+            name: "CohereTranscribe",
+            dependencies: [
+                .product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift"),
+                .product(name: "MLXFast", package: "mlx-swift"), .product(name: "MLXFFT", package: "mlx-swift"),
+            ],
+            exclude: ["README.md", "LICENSE", "LICENSE-mlx-audio-swift"]),
+        .target(
+            name: "TranscribeKit",
+            dependencies: [
+                .product(name: "FluidAudio", package: "FluidAudio"), "CohereTranscribe",
+                .product(name: "MLX", package: "mlx-swift"),
+            ],
             // Speakers' default names, in the app's language.
             resources: [.process("Localizable.xcstrings")],
             // Accelerate's current BLAS interface; the judge's matrix products use it.

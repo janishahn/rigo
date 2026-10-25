@@ -4,8 +4,9 @@ import TranscribeKit
 /// Transcribes a recording with the app's pipeline and writes the transcript document, which the app opens. Its
 /// matches include the names it suggests; with `--terms`, a JSON array of dictionary terms, the judge's matches of
 /// those too. With `--second-opinion`, as in the app, Apple's words where Parakeet left German and what Apple heard
-/// differently, each with the judge's margin. The benchmark runs it as the systems `app`, `app+names`, `app+judge` and
-/// `app+second`.
+/// differently, each with the judge's margin. With `--cohere`, as in the app with Cohere on, Cohere Transcribe's words
+/// where Parakeet is least sure. The benchmark runs it as the systems `app`, `app+names`, `app+judge`, `app+second`
+/// and `app+cohere`.
 var args = Array(CommandLine.arguments.dropFirst())
 var terms: [String] = []
 if let flag = args.firstIndex(of: "--terms"), flag + 1 < args.count {
@@ -13,13 +14,16 @@ if let flag = args.firstIndex(of: "--terms"), flag + 1 < args.count {
     args.removeSubrange(flag...flag + 1)
 }
 let secondOpinion = args.contains("--second-opinion")
-args.removeAll { $0 == "--second-opinion" }
+let cohere = args.contains("--cohere")
+args.removeAll { $0 == "--second-opinion" || $0 == "--cohere" }
 guard args.count == 2, !args.contains("--terms") else {
-    print("usage: transcribe <audio> <out.transcript> [--terms <terms.json>] [--second-opinion]")
+    print("usage: transcribe <audio> <out.transcript> [--terms <terms.json>] [--second-opinion] [--cohere]")
     exit(2)
 }
 let audio = URL(fileURLWithPath: args[0])
-let transcript = try await Pipeline.transcribe(audio, terms: terms, secondOpinion: secondOpinion) { _ in }
+let transcript = try await Pipeline.transcribe(
+    audio, terms: terms, cohere: cohere, secondOpinion: secondOpinion
+) { _ in }
 let encoder = JSONEncoder()
 encoder.outputFormatting = .sortedKeys
 try encoder.encode(transcript).write(to: URL(fileURLWithPath: args[1]))

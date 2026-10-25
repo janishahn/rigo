@@ -317,6 +317,8 @@ struct InterviewRow: View {
             case .downloading(let fraction): return (String(localized: "Downloading models · \(Int(fraction * 100)) %"), false, fraction)
             case .downloadingJudge(let fraction):
                 return (String(localized: "Downloading the word-checking model · \(Int(fraction * 100)) %"), false, fraction)
+            case .downloadingCohere(let fraction):
+                return (String(localized: "Downloading Cohere Transcribe · \(Int(fraction * 100)) %"), false, fraction)
             case _ where job.kind == .dictionaryCheck:
                 if case .transcribing(let fraction) = job.stage { return (String(localized: "Checking the dictionary"), false, fraction) }
                 return (String(localized: "Checking the dictionary"), false, nil)
@@ -325,6 +327,10 @@ struct InterviewRow: View {
             case .preparing: return (String(localized: "Loading models"), false, nil)
             case .transcribing(let fraction):
                 return (String(localized: "Transcribing · \(ProgressDetail.progress(fraction * duration, of: duration))"), false, fraction)
+            case .retranscribing(let fraction):
+                return (
+                    fraction.map { String(localized: "Transcribing unclear passages again · \(Int($0 * 100)) %") }
+                        ?? String(localized: "Loading Cohere Transcribe"), false, fraction)
             case .findingSpeakers(let fraction):
                 return (
                     fraction.map { String(localized: "Telling speakers apart · \(Int($0 * 100)) %") }
@@ -441,11 +447,12 @@ struct ProgressDetail: View {
     @State private var levels: [Float]?
     @State private var height: CGFloat = 0
 
-    /// The download size of both speech models, and of the dictionary's part of the speech model.
+    /// The download size of both speech models, of the dictionary's part of the speech model, and of Cohere Transcribe.
     static let modelMegabytes = 1030.0
     static let judgeMegabytes = 72.0
+    static let cohereMegabytes = 2421.0
 
-    enum Step: CaseIterable { case download, load, transcribe, speakers, words, done }
+    enum Step: CaseIterable { case download, load, transcribe, retranscribe, speakers, words, done }
     enum State { case todo, now, done, failed }
 
     var body: some View {
@@ -485,7 +492,7 @@ struct ProgressDetail: View {
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage) { _, stage in
             switch stage {
-            case .downloading, .downloadingJudge: sawDownload = true
+            case .downloading, .downloadingJudge, .downloadingCohere: sawDownload = true
             default: break
             }
         }
@@ -504,8 +511,10 @@ struct ProgressDetail: View {
     private var failure: Transcriber.Failure? { transcriber.failures[interview.id] }
 
     private var steps: [Step] {
-        sawDownload || failure.map { if case .download = $0 { true } else { false } } == true
-            ? Step.allCases : Step.allCases.filter { $0 != .download }
+        let download = sawDownload || failure.map { if case .download = $0 { true } else { false } } == true
+        return Step.allCases.filter { step in
+            (step != .download || download) && (step != .retranscribe || (job?.cohere ?? Transcriber.cohere))
+        }
     }
 
     /// Which step is under way, or failed.
@@ -518,9 +527,10 @@ struct ProgressDetail: View {
             }
         }
         switch job?.stage {
-        case .downloading, .downloadingJudge: return .download
+        case .downloading, .downloadingJudge, .downloadingCohere: return .download
         case .preparing: return .load
         case .transcribing: return .transcribe
+        case .retranscribing: return .retranscribe
         case .findingSpeakers: return .speakers
         case .checkingWords: return .words
         case nil: return nil
@@ -543,6 +553,7 @@ struct ProgressDetail: View {
         }
         switch job?.stage {
         case .transcribing(let fraction): return .transcribing(fraction)
+        case .retranscribing: return .transcribing(1)
         case .findingSpeakers(let fraction): return .speakers(fraction ?? 0)
         case .checkingWords(let fraction): return .checking(fraction ?? 0)
         default: return .waiting
@@ -582,10 +593,22 @@ struct ProgressDetail: View {
             return (
                 String(localized: "\(Int(fraction * Self.judgeMegabytes)) of \(Int(Self.judgeMegabytes)) MB of the word-checking model downloaded"),
                 left)
+        case .downloadingCohere(let fraction)?:
+            return (
+                String(localized: "\(Int(fraction * Self.cohereMegabytes)) of \(Int(Self.cohereMegabytes)) MB of Cohere Transcribe downloaded"),
+                left)
         case .preparing?:
             return (String(localized: "Loading the models…"), "")
         case .transcribing(let fraction)?:
             return (String(localized: "\(Self.progress(fraction * duration, of: duration)) of the recording transcribed"), left)
+        case .retranscribing(nil)?:
+            return (String(localized: "Loading Cohere Transcribe…"), "")
+        case .retranscribing(let fraction?)?:
+            return (
+                fraction >= 1
+                    ? String(localized: "Unclear passages transcribed again; finishing…")
+                    : String(localized: "Transcribing unclear passages again · \(Int(fraction * 100)) %"),
+                fraction >= 1 ? "" : left)
         case .findingSpeakers(nil)?:
             return (String(localized: "Loading the speaker model…"), left)
         case .findingSpeakers(let fraction?)?:
@@ -649,6 +672,7 @@ struct ProgressDetail: View {
         case .download: String(localized: "Downloading speech models")
         case .load: String(localized: "Loading models")
         case .transcribe: String(localized: "Transcribing")
+        case .retranscribe: String(localized: "Transcribing unclear passages again")
         case .speakers: String(localized: "Telling speakers apart")
         case .words: String(localized: "Checking words")
         case .done: String(localized: "Done")

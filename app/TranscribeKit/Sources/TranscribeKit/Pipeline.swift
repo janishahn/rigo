@@ -1,6 +1,8 @@
 @preconcurrency import AVFoundation
+import CohereTranscribe
 import FluidAudio
 import Foundation
+import MLX
 import NaturalLanguage
 import Synchronization
 
@@ -16,7 +18,12 @@ public enum Pipeline {
         /// The first time only: downloading the part of the speech model that judges dictionary terms, names and
         /// Apple's words (`Judge`), about 72 MB.
         case downloadingJudge(Double)
+        /// The first time with Cohere on only: downloading Cohere Transcribe (`Cohere`), about 2.4 GB.
+        case downloadingCohere(Double)
         case transcribing(Double)
+        /// With Cohere on, the words are done: how much of the stretches Parakeet is least sure of Cohere has
+        /// transcribed again, or nil while it loads.
+        case retranscribing(Double?)
         /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
         /// through it, or nil while the model still loads. It started with the transcription, so it can be well on its
         /// way.
@@ -33,14 +40,16 @@ public enum Pipeline {
     /// The speech model's share of the download: about 460 MB of 1 GB.
     static let speechDownloadShare = 0.45
 
-    /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
-    /// `alternatives`, each judged against the words it would replace (`Judge`), and in German Apple's words replace
-    /// stretches where Parakeet left the language. With dictionary terms, it then finds the recognized words that may
-    /// be one of them and judges them against the audio, in `matches`; it does the same for names the transcript has
-    /// more than once (`recurringNames`). The words stay as recognized. Cancelling the calling task stops it within a
-    /// model load or a chunk of audio.
+    /// Transcribes the recording, reporting each stage. With `cohere`, Cohere Transcribe transcribes again the stretches
+    /// Parakeet is least sure of, and its words replace Parakeet's there (`Cohere`). With `secondOpinion`, it has
+    /// Apple's recognizer listen too, in `alternatives`, each judged against the words it would replace (`Judge`), and
+    /// in German Apple's words replace stretches where Parakeet left the language. With dictionary terms, it then finds
+    /// the words that may be one of them and judges them against the audio, in `matches`; it does the same for names
+    /// the transcript has more than once (`recurringNames`). The matches are not applied. Cancelling the calling task
+    /// stops it within a model load, a chunk of audio or a stretch.
     public static func transcribe(
-        _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
+        _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false,
+        stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
         // The first time, the models download one after the other, so the progress is one bar.
@@ -63,6 +72,9 @@ public enum Pipeline {
             } else {
                 try? await JudgeFiles.download { stage(.downloadingJudge($0)) }
             }
+        }
+        if cohere && !CohereFiles.areDownloaded {
+            try await CohereFiles.download { stage(.downloadingCohere($0)) }
         }
         let judging = !terms.isEmpty || JudgeFiles.areDownloaded
         stage(.preparing)
@@ -97,14 +109,24 @@ public enum Pipeline {
         let windows = Judge.Windows()
         let result = try await recognize(
             audio, models: asrModels, encoderOutput: judging ? windows : nil, stage: stage)
+        var recognized = words(result.tokenTimings ?? []).map {
+            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
+        }
+        let unsure = Cohere.unsure(recognized)
+        if cohere, !unsure.isEmpty, let language = Cohere.language(of: recognized) {
+            stage(.retranscribing(nil))
+            recognized = try Cohere.retranscribe(
+                recognized, stretches: unsure, samples: try samples(of: audio) { _ in }, language: language,
+                model: CohereTranscribeModel.fromDirectory(CohereFiles.directory)
+            ) { stage(.retranscribing($0)) }
+            // MLX would otherwise keep the model's freed buffers, up to 2 GB, for reuse.
+            Memory.clearCache()
+        }
         stage(.findingSpeakers(speakersProgress.withLock {
             $0.reporting = true
             return $0.fraction
         }))
 
-        let recognized = words(result.tokenTimings ?? []).map {
-            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
-        }
         async let opinion = secondOpinion
             ? listen(
                 audio, to: recognized, early: early.flatMap { locale in earlyWords.map { (locale, $0) } },

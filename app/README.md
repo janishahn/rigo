@@ -2,7 +2,8 @@
 
 A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parakeet TDT 0.6B v3 and the speakers
 with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
-and GPU. Nothing is uploaded; the models download once, about 1.1 GB.
+and GPU, and the passages it is least sure of again with Cohere Transcribe through MLX on the GPU. Nothing is
+uploaded; the models download once, about 1.1 GB, and 2.4 GB more for Cohere.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
@@ -16,6 +17,17 @@ which File > Save As… saves as a new project; the `.transcript` itself stays a
 The design is a typed page with pencil marks. Uncertain words have a wavy underline,
 corrections a pencil line, suggestions and words heard differently a dotted one; each speaker's turn has a
 stroke down the margin; the recording is a pencil waveform coloured by speaker.
+
+Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s
+whose words Parakeet is least sure of, and its words replace Parakeet's there ("Transcribing unclear passages again",
+after the words, before the speakers). Words both models have keep Parakeet's times; Cohere's other words share the
+time of the words they replace. On the benchmark's public interview sample (3.3 hours) that takes 40 % of the
+stretches and brings the WER from 17.6 to 15.4 %, from 21.6 to 19.2 % on oral history recorded far from the speakers;
+on the phone conversations from 14.9 to 13.2 % (`bench-run app+cohere`). Clean recordings have few such stretches and
+stay about the same (5.9 and 6.0 % on the interview set). On an M3, an hour of the sample then takes 5.3 instead of 2.3
+minutes, and transcribing takes about 3.6 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for
+Macs with more than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the
+transcript is Parakeet's alone.
 
 While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
 framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
@@ -75,17 +87,18 @@ several transcribed interviews, all of them can be exported into a folder at onc
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later
-- Xcode 26 or later
+- Xcode 26 or later, with its Metal Toolchain for MLX: `xcodebuild -downloadComponent MetalToolchain`
 
 ## Build and run
 
 ```bash
 ../vendor/fluidaudio.sh   # once: clone FluidAudio at the pinned commit and apply our patch
-open Transcribe.xcodeproj
+open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-in
 ```
 
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
-  recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`.
+  recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
+  `--second-opinion` and `--cohere` add those steps as the app runs them.
 - `Transcribe/` is the SwiftUI app. Its icon, `AppIcon.icon`, is an Icon Composer document; `make-icon.mjs` drew it.
 
 ## Tests
@@ -96,7 +109,7 @@ Both tests run the real pipeline end to end:
   it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
   and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
   pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
-  `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe test`; macOS asks once for permission to let the
-  test control the app, and the tests take over the keyboard for about two minutes.
+  `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
+  permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;
   its scores must match `parakeet-v3` and `nemotron3-offline`: `uv run bench-run app` in `../bench`.

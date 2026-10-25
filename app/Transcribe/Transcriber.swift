@@ -3,15 +3,18 @@ import SwiftUI
 import TranscribeKit
 
 /// Transcribes a project's queued recordings, the oldest first, one at a time, while its window is open, with Apple's
-/// recognizer as a second opinion on the words; then checks transcribed interviews for terms added to their
-/// dictionaries since, and listens for laughter in those transcribed before laughter was. Queued recordings stay in
-/// the project, so closing the window pauses the queue and opening it again resumes it.
+/// recognizer as a second opinion on the words and, when the setting is on, Cohere Transcribe on the passages Parakeet
+/// is least sure of; then checks transcribed interviews for terms added to their dictionaries since, and listens for
+/// laughter in those transcribed before laughter was. Queued recordings stay in the project, so closing the window
+/// pauses the queue and opening it again resumes it.
 @Observable @MainActor
 final class Transcriber {
     /// A transcription, or a check for new dictionary terms, under way.
     struct Job {
         enum Kind { case transcription, dictionaryCheck, laughter }
         var kind = Kind.transcription
+        /// Whether Cohere Transcribe transcribes the unclear passages again.
+        var cohere = false
         var stage = Pipeline.Stage.preparing
         /// When the step under way started to report its progress, and how far it had got then, for the time left.
         var stepSince: (date: Date, fraction: Double)?
@@ -26,6 +29,12 @@ final class Transcriber {
         case unreadable
         case failed(String)
     }
+
+    /// The setting for Cohere Transcribe (`Cohere` in TranscribeKit). It takes about 4 GB of memory while it runs, so it
+    /// is on by default only with more than 8 GB, and it downloads only when on.
+    static let cohereKey = "cohere"
+    static let cohereByDefault = ProcessInfo.processInfo.physicalMemory > 8 << 30
+    static var cohere: Bool { UserDefaults.standard.object(forKey: cohereKey) as? Bool ?? cohereByDefault }
 
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
@@ -127,7 +136,8 @@ final class Transcriber {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        running = (interview.id, Job())
+        let cohere = Self.cohere
+        running = (interview.id, Job(cohere: cohere))
         defer { running = nil }
         // The pipeline reports stages from its own threads; the stream keeps them in order.
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
@@ -140,7 +150,9 @@ final class Transcriber {
         }
         do {
             let terms = interview.dictionary
-            var transcript = try await Pipeline.transcribe(url, terms: terms, secondOpinion: true) { reported.yield($0) }
+            var transcript = try await Pipeline.transcribe(url, terms: terms, cohere: cohere, secondOpinion: true) {
+                reported.yield($0)
+            }
             transcript.recordingBookmark = stale ? (try? url.bookmarkData(options: .withSecurityScope)) : bookmark
             transcript.judgedTerms = terms
             if transcript.words.isEmpty {
@@ -158,7 +170,8 @@ final class Transcriber {
             // Cancelling can surface as FluidAudio's own errors.
             guard !Task.isCancelled else { return }
             switch running?.job.stage {
-            case .downloading, .downloadingJudge: failures[interview.id] = .download(error.localizedDescription)
+            case .downloading, .downloadingJudge, .downloadingCohere:
+                failures[interview.id] = .download(error.localizedDescription)
             default: failures[interview.id] = .failed(error.localizedDescription)
             }
         }
@@ -250,9 +263,10 @@ extension Pipeline.Stage {
     /// How far a step that reports its progress has got.
     var fraction: Double? {
         switch self {
-        case .downloading(let fraction), .downloadingJudge(let fraction), .transcribing(let fraction):
+        case .downloading(let fraction), .downloadingJudge(let fraction), .downloadingCohere(let fraction),
+            .transcribing(let fraction):
             fraction
-        case .findingSpeakers(let fraction), .checkingWords(let fraction):
+        case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction):
             fraction
         case .preparing:
             nil
@@ -263,7 +277,8 @@ extension Pipeline.Stage {
     func isSameStep(as other: Self) -> Bool {
         switch (self, other) {
         case (.preparing, .preparing), (.downloading, .downloading), (.downloadingJudge, .downloadingJudge),
-            (.transcribing, .transcribing), (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords):
+            (.downloadingCohere, .downloadingCohere), (.transcribing, .transcribing),
+            (.retranscribing, .retranscribing), (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords):
             true
         default:
             false

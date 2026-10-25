@@ -28,6 +28,27 @@ struct TranscribeApp: App {
             }
             CommandGroup(replacing: .help) {}
         }
+        Settings {
+            SettingsView()
+        }
+    }
+}
+
+struct SettingsView: View {
+    @AppStorage(Transcriber.cohereKey) private var cohere = Transcriber.cohereByDefault
+
+    var body: some View {
+        Form {
+            Toggle(isOn: $cohere) {
+                Text("Transcribe unclear passages again with Cohere Transcribe")
+                Text(
+                    "A larger speech model, for fewer wrong words where the audio is hard. It downloads once (2.4 GB) and takes about 4 GB of memory while it runs, so it starts off on Macs with 8 GB. Applies to recordings transcribed from then on."
+                )
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -10,6 +10,7 @@ Then what applying Apple's proposals would do where the judge's margin, or Apple
 threshold: of the proposals that change the text, how many, how often Apple is right, and the alternatives fixed minus
 those broken (ours right, Apple not), for all differences and for the marked ones."""
 
+import argparse
 import json
 import math
 
@@ -182,7 +183,10 @@ def results(set_name, system):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--system", default="app+second", choices=["app+second", "app+cohere"])
+    system = parser.parse_args().system
     for set_name in CONV_SETS + PUBLIC_SAMPLE:
-        if (RESULTS / set_name / "app+second").exists():
-            rows = results(set_name, "app+second")
+        if (RESULTS / set_name / system).exists():
+            rows = results(set_name, system)
             print(f"## {set_name}\n\n{table(score(rows))}\n\nApplying Apple's proposals:\n\n{arbitration(rows)}\n")
