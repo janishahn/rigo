@@ -363,12 +363,15 @@ public struct Transcript: Codable, Sendable, Equatable {
         return runs
     }
 
-    /// The language the laughter tags are written in, from the words.
-    public var tagLanguage: TagLanguage {
+    /// The language of the words.
+    public var language: NLLanguage? {
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(words.prefix(2000).map(\.text).joined(separator: " "))
-        return recognizer.dominantLanguage == .german ? .german : .english
+        return recognizer.dominantLanguage
     }
+
+    /// The language the laughter tags are written in, from the words.
+    public var tagLanguage: TagLanguage { language == .german ? .german : .english }
 
     /// A laugh's tag in a paragraph of `speaker`: "(laughter)" while nobody has said who laughed, "(laughs)" for the
     /// speaker, "(Anna laughs)" for someone else, "(both laugh)"; in German, "(Lachen)", "(lacht)", "(Anna lacht)",

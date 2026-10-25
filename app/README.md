@@ -49,6 +49,18 @@ never applied unasked. On the benchmark's 40 hours of conversations and intervie
 which make the text better and 6 worse (`bench-thresholds --system app+names`); 39 are in 26 hours of oral history
 full of place names.
 
+A word corrected once is corrected further on. When the user replaces a recognized word with one other word and
+moves on to another paragraph, the same recognized word later in the interview is replaced too, where nobody has
+changed it or said it is right; a note says how many, and the first ⌘Z takes those back and keeps the correction. It
+is for words the recognizer made up: at least 4 letters, which the system spell checker knows neither in the
+transcript's language nor in English, corrected to a name or another word it does not know. Words are compared with
+their case, apart from the first letter, and each keeps its punctuation. On the benchmark's oral history (26 hours)
+that replaces 11 words an hour, 85 % of them rightly and none that was right; the others get the name in another form
+("Zwickau" where "Zwickauer" was said). On the Forschergeist podcasts it replaces 10 an hour, 98 % rightly; on the
+interview test set 4 an hour, on the Zenodo interviews and the phone conversations fewer than 1. Earlier words, the
+project's other interviews and the words Parakeet finds likely to be the corrected one (judged as dictionary terms are)
+are left alone: replacing those too also changed right words, on the Zenodo interviews more often than wrong ones.
+
 Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
 (SoundAnalysis) listens for it in a few seconds while the recording is transcribed; transcripts from before listen
 when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)" or
@@ -111,6 +123,7 @@ Both tests run the real pipeline end to end:
   it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
   and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
   pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
+  On a transcript it writes itself, it corrects a made-up word once and sees it corrected further on.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

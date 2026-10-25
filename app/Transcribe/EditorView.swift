@@ -21,6 +21,10 @@ final class EditorModel {
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
     var reviewFilter = ReviewFilter.everything
     var reviewShown = false
+    /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
+    /// seconds.
+    private(set) var notice: String?
+    private var noticeTask: Task<Void, Never>?
 
     /// Skipping goes this far.
     static let skip: TimeInterval = 3
@@ -80,6 +84,16 @@ final class EditorModel {
         jumps += 1
     }
 
+    func show(notice: String) {
+        self.notice = notice
+        AccessibilityNotification.Announcement(notice).post()
+        noticeTask?.cancel()
+        noticeTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { self.notice = nil }
+        }
+    }
+
     static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
     /// One speed slower or faster.
@@ -118,17 +132,28 @@ struct EditorView: View {
                         }
                     }
                     .overlay(alignment: .bottom) {
-                        if !editor.following, editor.player?.isPlaying == true {
-                            Button {
-                                editor.transcriptView?.followPlayhead()
-                            } label: {
-                                Label("Follow Playback", systemImage: "arrow.down")
+                        VStack(spacing: 8) {
+                            if let notice = editor.notice {
+                                Label(notice, systemImage: "pencil.line")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .background(.regularMaterial, in: Capsule())
+                                    .transition(.opacity)
                             }
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                            .controlSize(.small)
-                            .padding(.bottom, 14)
+                            if !editor.following, editor.player?.isPlaying == true {
+                                Button {
+                                    editor.transcriptView?.followPlayhead()
+                                } label: {
+                                    Label("Follow Playback", systemImage: "arrow.down")
+                                }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .controlSize(.small)
+                            }
                         }
+                        .padding(.bottom, 14)
+                        .animation(.easeOut(duration: 0.2), value: editor.notice)
                     }
                 Divider()
                 PlayerBar(editor: editor, transcript: transcript)

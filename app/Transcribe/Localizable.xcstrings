@@ -484,6 +484,46 @@
         }
       }
     },
+    "Also corrected %lld later occurrences": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Eine weitere Stelle ebenfalls korrigiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Stellen ebenfalls korrigiert"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also corrected %lld later occurrence"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Also corrected %lld later occurrences"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Applies to all %lld turns and to exports.": {
       "localizations": {
         "de": {
@@ -690,6 +730,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopieren"
+          }
+        }
+      }
+    },
+    "Correct Later Occurrences": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Stellen korrigieren"
           }
         }
       }

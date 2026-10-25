@@ -118,6 +118,51 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(plays(app), "no playback after locating the recording")
     }
 
+    /// A made-up word corrected once is corrected further on when the caret leaves its paragraph, and the first Undo
+    /// takes back only that. The transcript is written here, without a recording.
+    @MainActor
+    func testCorrectFurtherOn() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Zufall.transcript")
+        let turns = [
+            (0, "Wie sind Sie zur Forschunk gekommen?"), (1, "Eher zufällig, die Forschunk hat mich nicht mehr losgelassen."),
+            (0, "Und heute?"),
+        ]
+        var words: [[String: Any]] = [], time = 0.0
+        for (speaker, text) in turns {
+            for word in text.split(separator: " ") {
+                words.append(["text": String(word), "start": time, "end": time + 0.4, "confidence": 0.99, "speaker": speaker])
+                time += 0.5
+            }
+            time += 1
+        }
+        let transcript: [String: Any] = [
+            "recording": "Zufall.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+        ]
+        try JSONSerialization.data(withJSONObject: transcript).write(to: file)
+
+        let app = launch()
+        open(file, in: app)
+        // The project and its interview are both named after the file; the interview is the second.
+        let row = app.outlines.staticTexts.matching(identifier: "Zufall").element(boundBy: 1)
+        XCTAssert(row.waitForExistence(timeout: 10), "no interview named Zufall")
+        row.click()
+        let text = app.textViews["Transcript"]
+        XCTAssert(text.waitForExistence(timeout: 10), "the transcript did not open")
+        // "Forschunk" is the fifth word.
+        text.click()
+        app.typeKey(.upArrow, modifierFlags: .command)
+        for _ in 0..<5 { app.typeKey(.rightArrow, modifierFlags: .option) }
+        app.typeKey(.leftArrow, modifierFlags: [.option, .shift])
+        app.typeText("Forschung")
+        app.typeKey(.downArrow, modifierFlags: .command)
+        XCTAssert(wait { self.value(of: text).contains("die Forschung hat") }, value(of: text))
+        XCTAssert(app.staticTexts["Also corrected 1 later occurrence"].waitForExistence(timeout: 5), "no notice")
+        screenshot("corrected further on", of: app)
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { self.value(of: text).contains("die Forschunk hat") }, "undo did not take back the later word")
+        XCTAssert(value(of: text).contains("zur Forschung gekommen"), value(of: text))
+    }
+
     @MainActor
     func testCancelThenTranscribe() throws {
         // The short recording takes a few seconds, too short to cancel reliably; 30 times it is 10 minutes.
