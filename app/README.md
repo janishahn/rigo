@@ -14,7 +14,7 @@ a `.transcript` from an earlier version opens as a project with one interview,
 which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
 
 The design follows the HTML reference: a typed page with pencil marks. Uncertain words have a wavy underline,
-corrections a pencil line, dictionary suggestions and words heard differently a dotted one; each speaker's turn has a
+corrections a pencil line, suggestions and words heard differently a dotted one; each speaker's turn has a
 stroke down the margin; the recording is a pencil waveform coloured by speaker.
 
 While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
@@ -27,6 +27,12 @@ again as many errors (`bench-second-opinion` in `../bench`). In German recording
 English or Dutch where the audio is hard, mostly translating what was said; Apple's words take the place of those
 stretches before the dictionary terms are judged.
 
+Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms: where
+Parakeet finds one of them likelier than other words, it is suggested there ("Name used elsewhere in this interview"),
+never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 51 names, 23 of
+which make the text better and 6 worse (`bench-thresholds --system app+names`); 39 are in 26 hours of oral history
+full of place names.
+
 Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
 (SoundAnalysis) listens for it in a few seconds while the recording is transcribed; transcripts from before listen
 when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)" or
@@ -38,7 +44,7 @@ the reference transcripts note, and 3 they do not.
 
 - Correct the text in place; the breaks between paragraphs stay as they are.
 - ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover.
-  Return says an uncertain word is right or accepts a dictionary suggestion; Delete dismisses a suggestion. The
+  Return says an uncertain word is right or accepts a suggestion; Delete dismisses a suggestion. The
   inspector (Review) lists them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U
   keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
   correction.

@@ -188,7 +188,7 @@ final class ProjectDocument: ReferenceFileDocument {
         var transcript = transcript
         // Terms removed during the transcription are left out.
         let dictionary = dictionary(of: id)
-        transcript.matches.removeAll { !dictionary.contains($0.term) }
+        transcript.matches.removeAll { $0.source == .dictionary && !dictionary.contains($0.term) }
         transcript.judgedTerms.removeAll { !dictionary.contains($0) }
         if project.appliesClearMatches { transcript.acceptClearMatches() }
         if transcript.speakerColors.isEmpty { transcript.speakerColors = Palette.colors(for: transcript.speakerCount) }
@@ -304,7 +304,9 @@ final class ProjectDocument: ReferenceFileDocument {
             guard let i = project.interviews.firstIndex(where: { $0.id == id }) else { return }
             project.interviews[i].dictionary = terms
             guard !removed.isEmpty, project.transcripts[id] != nil else { return }
-            project.transcripts[id]!.matches.removeAll { $0.state == .pending && removed.contains($0.term) }
+            project.transcripts[id]!.matches.removeAll {
+                $0.source == .dictionary && $0.state == .pending && removed.contains($0.term)
+            }
             project.transcripts[id]!.judgedTerms.removeAll { removed.contains($0) }
             project.revisions[id, default: 0] += 1
         }
@@ -340,10 +342,13 @@ final class ProjectDocument: ReferenceFileDocument {
 }
 
 extension Transcript {
-    /// Accepts pending matches the judge is sure of: respellings and margins above `Judge.auto`, where the recognized
-    /// words are still as recognized.
+    /// Accepts pending dictionary matches the judge is sure of: respellings and margins above `Judge.auto`, where the
+    /// recognized words are still as recognized. Names are only suggested.
     mutating func acceptClearMatches() {
-        for i in matches.indices where matches[i].state == .pending && (matches[i].margin ?? .infinity) > Judge.auto {
+        for i in matches.indices
+        where matches[i].source == .dictionary && matches[i].state == .pending
+            && (matches[i].margin ?? .infinity) > Judge.auto
+        {
             if accept(match: i) { matches[i].state = .accepted }
         }
     }

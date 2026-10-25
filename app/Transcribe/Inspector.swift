@@ -136,13 +136,14 @@ struct ReviewPanel: View {
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
         Text("All marks (\(items.count))").tag(ReviewFilter.everything)
-        ForEach([ReviewFilter.uncertain, .heard, .suggestions, .corrections], id: \.self) { filter in
+        ForEach([ReviewFilter.uncertain, .heard, .suggestions, .names, .corrections], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
                 switch filter {
                 case .uncertain: Text("Uncertain words (\(n))").tag(filter)
                 case .heard: Text("Heard differently (\(n))").tag(filter)
                 case .suggestions: Text("Dictionary suggestions (\(n))").tag(filter)
+                case .names: Text("Name suggestions (\(n))").tag(filter)
                 default: Text("Corrections (\(n))").tag(filter)
                 }
             }
@@ -325,7 +326,9 @@ struct DictionaryPanel: View {
     static func found(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> String? {
         let shown = items.filter { ReviewFilter.term(term).shows($0.mark, in: transcript) }
         let toReview = shown.filter(\.mark.needsCheck).count
-        let dismissed = transcript.matches.filter { $0.term == term && $0.state == .dismissed }.count
+        let dismissed = transcript.matches.filter {
+            $0.source == .dictionary && $0.term == term && $0.state == .dismissed
+        }.count
         let parts = [
             toReview > 0 ? String(localized: "\(toReview) to review") : nil,
             shown.count > toReview ? String(localized: "\(shown.count - toReview) corrected") : nil,

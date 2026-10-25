@@ -3,7 +3,7 @@ import SwiftUI
 import TranscribeKit
 
 /// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
-/// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and dictionary suggestions
+/// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and suggestions
 /// are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
 /// carry their laugh. Line breaks cannot be edited. The text is rendered once; after that the text view
 /// owns it, with its own undo, and each changed paragraph is stored in the document as a correction.
@@ -1295,7 +1295,10 @@ final class ReadableTextView: NSTextView {
             case .uncertain(_, let confidence):
                 tip = String(localized: "Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))")
             case .suggestion(let m):
-                tip = String(localized: "Dictionary: \(coordinator.transcript.matches[m].text) · click to review")
+                let match = coordinator.transcript.matches[m]
+                tip = match.source == .name
+                    ? String(localized: "Name: \(match.text) · click to review")
+                    : String(localized: "Dictionary: \(match.text) · click to review")
             case .heard(let a):
                 tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)” · click to review")
             case .correction(let original, let term):
@@ -1510,8 +1513,16 @@ struct CheckPopover: View {
                 }
             case .suggestion(let m):
                 let match = transcript.matches[m]
-                ((match.margin ?? .infinity) > Judge.auto ? Text("Dictionary · clear match") : Text("Dictionary · likely"))
-                    .font(.caption).foregroundStyle(.secondary)
+                Group {
+                    if match.source == .name {
+                        Text("Name used elsewhere in this interview")
+                    } else if (match.margin ?? .infinity) > Judge.auto {
+                        Text("Dictionary · clear match")
+                    } else {
+                        Text("Dictionary · likely")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
                 Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(match.text).bold())")
                     .font(.body)
                 HStack {

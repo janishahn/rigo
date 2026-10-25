@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import FluidAudio
 import Foundation
+import NaturalLanguage
 import Synchronization
 
 /// Transcribes a recording on the device: NVIDIA Parakeet TDT v3 for the words and Nemotron 3 for the speakers,
@@ -12,8 +13,8 @@ public enum Pipeline {
         case preparing
         /// The first time only: downloading the models, about 1 GB. The fraction covers both models.
         case downloading(Double)
-        /// The first time a dictionary or the second opinion is used: downloading the part of the speech model that
-        /// judges dictionary terms and Apple's words (`Judge`), about 72 MB.
+        /// The first time only: downloading the part of the speech model that judges dictionary terms, names and
+        /// Apple's words (`Judge`), about 72 MB.
         case downloadingJudge(Double)
         case transcribing(Double)
         /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
@@ -35,8 +36,9 @@ public enum Pipeline {
     /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
     /// `alternatives`, each judged against the words it would replace (`Judge`), and in German Apple's words replace
     /// stretches where Parakeet left the language. With dictionary terms, it then finds the recognized words that may
-    /// be one of them and judges them against the audio, in `matches`. The words stay as recognized. Cancelling the
-    /// calling task stops it within a model load or a chunk of audio.
+    /// be one of them and judges them against the audio, in `matches`; it does the same for names the transcript has
+    /// more than once (`recurringNames`). The words stay as recognized. Cancelling the calling task stops it within a
+    /// model load or a chunk of audio.
     public static func transcribe(
         _ audio: URL, terms: [String] = [], secondOpinion: Bool = false, stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
@@ -53,16 +55,16 @@ public enum Pipeline {
                     stage(.downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted))
                 }
             }
-        // The judge is needed for dictionary terms; for the second opinion it only weighs Apple's words, which are
-        // offered unweighed when its model cannot be downloaded.
+        // The judge is needed for dictionary terms. Names it only suggests, and Apple's words it only weighs, so
+        // without its model there are no name suggestions and Apple's words are offered unweighed.
         if !JudgeFiles.areDownloaded {
             if !terms.isEmpty {
                 try await JudgeFiles.download { stage(.downloadingJudge($0)) }
-            } else if secondOpinion {
+            } else {
                 try? await JudgeFiles.download { stage(.downloadingJudge($0)) }
             }
         }
-        let judging = !terms.isEmpty || secondOpinion && JudgeFiles.areDownloaded
+        let judging = !terms.isEmpty || JudgeFiles.areDownloaded
         stage(.preparing)
         // Apple's recognizer needs the language. The first minute tells it, so it can listen from the start; its
         // progress is the stage's once the speakers are told apart.
@@ -131,6 +133,15 @@ public enum Pipeline {
             : judgeFiles.map {
                 try Judge.matches(times, terms: terms, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
             } ?? []
+        // A name recognized elsewhere is suggested where the judge finds it likelier than the words, outside the
+        // dictionary's matches. Respellings are left out: "er, ich" has the letters of "Erich".
+        let names = recurringNames(in: kept).filter { !terms.contains($0) }
+        let heardNames = judgeFiles.flatMap {
+            try? Judge.matches(times, terms: names, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
+        } ?? []
+        let nameMatches = heardNames.filter { match in
+            (match.margin ?? -.infinity) > Judge.auto && !matches.contains { $0.words.overlaps(match.words) }
+        }.map { Transcript.Match(words: $0.words, text: $0.text, term: $0.term, margin: $0.margin, source: .name) }
         var alternatives = heard?.alternatives
         if let judgeFiles, let heard,
             let margins = try? Judge.margins(
@@ -151,7 +162,7 @@ public enum Pipeline {
         }
         var transcript = Transcript(
             recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
-        transcript.matches = matches
+        transcript.matches = matches + nameMatches
         transcript.alternatives = alternatives
         transcript.laughs = await laughs
         return transcript
@@ -350,6 +361,32 @@ public enum Pipeline {
             }
         }
         return words.filter { !$0.text.isEmpty }
+    }
+
+    /// The words of names the transcript has at least twice, tagged as a name in at least half of their occurrences.
+    /// Judged as terms, they find where a name was misheard that was recognized elsewhere. On the benchmark's 40
+    /// hours of conversations and interviews, of the 51 matches above `Judge.auto`, 23 make the text better and 6
+    /// worse, too many to apply them unasked; 39 are in its 26 hours of oral history, full of place names.
+    static func recurringNames(in words: [Transcript.Word]) -> [String] {
+        let core = { (word: Substring) in
+            String(word.trimmingCharacters(in: .punctuationCharacters.subtracting(["-"])))
+        }
+        var occurrences: [String: Int] = [:]
+        for word in words { occurrences[core(Substring(word.text)), default: 0] += 1 }
+        let text = words.map(\.text).joined(separator: " ")
+        let tagger = NLTagger(tagSchemes: [.nameType])
+        tagger.string = text
+        var tagged: [String: Int] = [:]
+        tagger.enumerateTags(
+            in: text.startIndex..<text.endIndex, unit: .word, scheme: .nameType,
+            options: [.omitPunctuation, .omitWhitespace, .joinNames]
+        ) { tag, range in
+            if let tag, [.personalName, .placeName, .organizationName].contains(tag) {
+                for word in text[range].split(separator: " ") { tagged[core(word), default: 0] += 1 }
+            }
+            return true
+        }
+        return tagged.filter { word, n in n >= 2 && 2 * n >= occurrences[word, default: 0] }.keys.sorted()
     }
 
     /// The speaker of the turn that overlaps start...end most; for a word outside every turn, the nearest turn's.

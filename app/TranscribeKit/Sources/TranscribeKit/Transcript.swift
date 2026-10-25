@@ -20,7 +20,7 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var confirmed: Set<Int>
     /// Each speaker's colour, an index into the app's palette, by speaker number; nil for the default.
     public var speakerColors: [Int?]
-    /// Dictionary terms the judge heard in place of recognized words.
+    /// Dictionary terms and the interview's own names the judge heard in place of recognized words.
     public var matches: [Match]
     /// The dictionary terms this recording was checked for, so terms added later are checked once.
     public var judgedTerms: [String]
@@ -56,7 +56,7 @@ public struct Transcript: Codable, Sendable, Equatable {
         }
     }
 
-    /// A dictionary term the judge heard in place of recognized words.
+    /// A term the judge heard in place of recognized words.
     public struct Match: Codable, Sendable, Equatable {
         /// The recognized words the term replaces.
         public var words: Range<Int>
@@ -67,15 +67,35 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// likelihoods; nil for a respelling (the same letters with other spaces or hyphens), which is always right.
         public var margin: Double?
         public var state: State
+        public var source: Source
 
         public enum State: String, Codable, Sendable { case pending, accepted, dismissed }
 
-        public init(words: Range<Int>, text: String, term: String, margin: Double?, state: State = .pending) {
+        /// Where the term comes from: the interview's dictionary, or a name recognized elsewhere in the transcript
+        /// (`Pipeline.recurringNames`), which is only ever suggested.
+        public enum Source: String, Codable, Sendable { case dictionary, name }
+
+        public init(
+            words: Range<Int>, text: String, term: String, margin: Double?, state: State = .pending,
+            source: Source = .dictionary
+        ) {
             self.words = words
             self.text = text
             self.term = term
             self.margin = margin
             self.state = state
+            self.source = source
+        }
+
+        // Matches written before names were judged are the dictionary's.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            words = try c.decode(Range<Int>.self, forKey: .words)
+            text = try c.decode(String.self, forKey: .text)
+            term = try c.decode(String.self, forKey: .term)
+            margin = try c.decodeIfPresent(Double.self, forKey: .margin)
+            state = try c.decode(State.self, forKey: .state)
+            source = try c.decodeIfPresent(Source.self, forKey: .source) ?? .dictionary
         }
     }
 

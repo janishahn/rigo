@@ -1,14 +1,15 @@
 """Margin thresholds of the dictionary judge (`parakeet-v3+judge` in `bench-run`, or the app's, `app+judge`), from
 the candidates stored in its results: for each threshold, the WER, the dictionary terms found, extra term
 occurrences, and how many replacements change the text, each on its own making it better or worse. With --absent,
-the control, where every change is a false replacement."""
+the control, where every change is a false replacement. With `--system app+names`, the names the app suggests, as if
+they were applied."""
 
 import argparse
 import json
 
 import numpy as np
 
-from bench.run import RESULTS, SETS, VOCAB_SETS, vocabulary
+from bench.run import RESULTS, SETS, SYSTEMS, vocabulary
 from bench.score import errors, normalize, occurrences
 
 
@@ -71,18 +72,19 @@ def sweep(set_name, system):
                 r, h = occurrences(term, ref), occurrences(term, hyp)
                 total, found, extra = total + r, found + min(r, h), extra + max(0, h - r)
         name = "none" if threshold is None else f"> {threshold}"
-        print(
-            f"| {name} | {100 * err / n:.2f} | {100 * found / total:.1f} | {extra} | {changed} | {better} | {worse} |"
-        )
+        found_pct = f"{100 * found / total:.1f}" if total else "–"
+        print(f"| {name} | {100 * err / n:.2f} | {found_pct} | {extra} | {changed} | {better} | {worse} |")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sets", nargs="+", default=VOCAB_SETS)
+    parser.add_argument("--sets", nargs="+", help="default: the system's sets")
     parser.add_argument("--absent", action="store_true", help="the control: terms that are not in the file")
-    parser.add_argument("--system", default="parakeet-v3+judge", choices=["parakeet-v3+judge", "app+judge"])
+    parser.add_argument(
+        "--system", default="parakeet-v3+judge", choices=["parakeet-v3+judge", "app+judge", "app+names"]
+    )
     args = parser.parse_args()
     system = args.system + ("-absent" if args.absent else "")
-    for set_name in args.sets:
+    for set_name in args.sets or SYSTEMS[args.system]:
         if (RESULTS / set_name / system).exists():
             sweep(set_name, system)

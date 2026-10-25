@@ -17,14 +17,14 @@ extension Transcript {
     }
 }
 
-/// Something in a paragraph worth a look: an uncertain word, a dictionary suggestion, words the second opinion heard
-/// differently, or a correction.
+/// Something in a paragraph worth a look: an uncertain word, a suggestion from the dictionary or of a name from the
+/// interview, words the second opinion heard differently, or a correction.
 struct Mark: Hashable {
     enum Kind: Hashable {
         /// Recognized words with little confidence: one word, or the words of a difference the second opinion heard
         /// where the judge rejects what it heard, with the lowest confidence among them.
         case uncertain(words: Range<Int>, confidence: Float)
-        /// A pending dictionary match.
+        /// A pending match: of a dictionary term, or of a name from the interview.
         case suggestion(match: Int)
         /// Uncertain words the second opinion heard differently: a pending alternative that is a proposal.
         case heard(alternative: Int)
@@ -68,7 +68,7 @@ extension Transcript {
                 while end < tokens.count, tokens[end].changed, tokens[end].recognized == token.recognized { end += 1 }
                 let text = tokens[j..<end].map(\.word.text).joined(separator: " ")
                 let term = matches.first {
-                    $0.state == .accepted && $0.words == token.recognized && $0.text == text
+                    $0.source == .dictionary && $0.state == .accepted && $0.words == token.recognized && $0.text == text
                 }?.term
                 let original = words[token.recognized].map(\.text).joined(separator: " ")
                 marks.append(Mark(kind: .correction(original: original, term: term), tokens: j..<end))
@@ -137,16 +137,17 @@ extension Transcript {
 
 /// Which marks Review lists, and ⌘U steps through while Review is on screen.
 enum ReviewFilter: Hashable {
-    case everything, uncertain, heard, suggestions, corrections
+    case everything, uncertain, heard, suggestions, names, corrections
     /// A dictionary term's suggestions and the corrections it made.
     case term(String)
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
         switch (self, mark.kind) {
-        case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.suggestions, .suggestion),
-            (.corrections, .correction):
-            true
-        case (.term(let term), .suggestion(let m)): transcript.matches[m].term == term
+        case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.corrections, .correction): true
+        case (.suggestions, .suggestion(let m)): transcript.matches[m].source == .dictionary
+        case (.names, .suggestion(let m)): transcript.matches[m].source == .name
+        case (.term(let term), .suggestion(let m)):
+            transcript.matches[m].source == .dictionary && transcript.matches[m].term == term
         case (.term(let term), .correction(_, let from)): from == term
         default: false
         }

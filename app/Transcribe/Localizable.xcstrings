@@ -1316,6 +1316,36 @@
     "Name": {
       "shouldTranslate": false
     },
+    "Name suggestions (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namensvorschläge (%lld)"
+          }
+        }
+      }
+    },
+    "Name used elsewhere in this interview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, der an anderer Stelle im Interview vorkommt"
+          }
+        }
+      }
+    },
+    "Name: %@ · click to review": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name: %@ · zum Prüfen klicken"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "de": {

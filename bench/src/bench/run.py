@@ -63,6 +63,9 @@ SYSTEMS = {
     "community1": DIAR_SETS,
     # The app's pipeline end to end: its words should match parakeet-v3, its speakers nemotron3-offline.
     "app": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
+    # The app's pipeline with the names it suggests (`Pipeline.recurringNames`) as candidates for bench-thresholds: it
+    # never applies them, so its words are `app`'s.
+    "app+names": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     # The app's pipeline with each file's dictionary: its judge should match parakeet-v3+judge.
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
@@ -123,28 +126,36 @@ def absent_vocabulary(set_name, row):
     return sorted(t for t in pool if not occurrences(normalize(t, "de"), ref))
 
 
+def candidates(transcript, source):
+    """The app's matches of terms from `source`, "dictionary" or "name", as candidates for bench.thresholds, in the
+    order of their words."""
+    words = transcript["words"]
+    return [
+        {"i": i, "j": j, "span": " ".join(w["text"] for w in words[i:j]), "term": m["term"], "best": m["text"]}
+        | {"kind": "judge" if "margin" in m else "respell", "margin": m.get("margin")}
+        for m in sorted(transcript["matches"], key=lambda m: m["words"][0])
+        if m["source"] == source
+        for i, j in [m["words"]]
+    ]
+
+
 def judged(transcript, terms):
-    """The app's transcript as a judge result: the words with the matches above AUTO applied, each new word with the
-    time of the words it replaces and their speaker, and the matches as `candidates` for bench.thresholds. The app
-    keeps only the candidates above REVIEW, which are enough for any threshold above it: a threshold selects a
+    """The app's transcript as a judge result: the words with the dictionary matches above AUTO applied, each new word
+    with the time of the words it replaces and their speaker, and the matches as `candidates` for bench.thresholds.
+    The app keeps only the candidates above REVIEW, which are enough for any threshold above it: a threshold selects a
     prefix of the candidates in the order of their margins."""
-    words, candidates, out, k = transcript["words"], [], [], 0
-    for m in sorted(transcript["matches"], key=lambda m: m["words"][0]):
-        i, j = m["words"]
-        kind = "judge" if "margin" in m else "respell"
-        candidates.append(
-            {"i": i, "j": j, "span": " ".join(w["text"] for w in words[i:j]), "term": m["term"], "best": m["text"]}
-            | {"kind": kind, "margin": m.get("margin")}
-        )
-        if kind == "respell" or m["margin"] > AUTO:
-            new = m["text"].split()
+    words, out, k = transcript["words"], [], 0
+    found = candidates(transcript, "dictionary")
+    for c in found:
+        if c["kind"] == "respell" or c["margin"] > AUTO:
+            i, j, new = c["i"], c["j"], c["best"].split()
             start, step = words[i]["start"], (words[j - 1]["end"] - words[i]["start"]) / len(new)
             out += words[k:i] + [
                 {"text": w, "start": start + n * step, "end": start + (n + 1) * step, "speaker": words[i]["speaker"]}
                 for n, w in enumerate(new)
             ]
             k = j
-    return {"words": out + words[k:], "candidates": candidates, "candidates_above": REVIEW, "terms": terms}
+    return {"words": out + words[k:], "candidates": found, "candidates_above": REVIEW, "terms": terms}
 
 
 def timed(argv):
@@ -268,6 +279,11 @@ def run(system, set_name):
             elif system.startswith("app+judge"):
                 # Its speakers are checked by `app`.
                 result = judged(result, terms)
+            elif system == "app+names":
+                # The app keeps the names above AUTO.
+                names = candidates(result, "name")
+                terms = sorted({c["term"] for c in names})
+                result = {"words": result["words"], "candidates": names, "candidates_above": AUTO, "terms": terms}
             elif system == "app+second":
                 del result["turns"]
             result = result | {
