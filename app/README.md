@@ -13,7 +13,7 @@ are stored on top of them. Recordings added to a project are transcribed one aft
 a `.transcript` from an earlier version opens as a project with one interview,
 which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
 
-The design follows the HTML reference: a typed page with pencil marks. Uncertain words have a wavy underline,
+The design is a typed page with pencil marks. Uncertain words have a wavy underline,
 corrections a pencil line, suggestions and words heard differently a dotted one; each speaker's turn has a
 stroke down the margin; the recording is a pencil waveform coloured by speaker.
 
