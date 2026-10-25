@@ -35,9 +35,11 @@ transcript opens). Words it heard the same are not marked. Where it heard someth
 marked when a score finds them worth a check: it weighs Parakeet's confidence in them, how likely Parakeet finds
 Apple's words (scoring both against the audio as it scores dictionary terms), how many words differ, and whether the
 system spell checker rejects one of them. Apple's words are offered in place of marked words ("Heard differently":
-Return keeps the words, Tab replaces them), unless Parakeet finds them far less likely; then the words keep a plain
-mark. On the interview test set that makes 100 marks per 45 minutes, 61 % of them on wrong words: a third of all wrong
-words, as many as confidence alone finds with three times the marks (`bench-second-opinion` in `../bench`). In
+Return keeps the words, Tab replaces them), unless Parakeet finds them far less likely or Cohere wrote the words (there
+Apple's words are right about one time in ten); then the words keep a plain mark. The score's cut-off favours marks
+worth a check over finding every wrong word: on the public interview sample about 65 marks per 45 minutes, nine in ten
+of them on wrong words (a fifth of all wrong words), with Cohere on or off; on the interview test set 26 marks per 45
+minutes, 68 % of them on wrong words (`bench-second-opinion` in `../bench`). In
 German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating what
 was said; Apple's words take the place of those stretches before the dictionary terms are judged.
 

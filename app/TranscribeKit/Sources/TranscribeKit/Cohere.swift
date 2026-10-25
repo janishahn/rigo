@@ -78,7 +78,7 @@ enum Cohere {
 
     /// Cohere's words for a stretch of ours from `from` to `to`, with times. A word that both have, compared without
     /// case and punctuation, keeps our time and confidence; the others share the time of the words they replace, or
-    /// the gap they fill, by their letters, and have Cohere's confidence.
+    /// the gap they fill, by their letters, and have Cohere's confidence; they are `retranscribed`.
     static func merge(
         _ ours: ArraySlice<Transcript.Word>, _ theirs: [(text: String, probability: Float)], from: Double, to: Double
     ) -> [Transcript.Word] {
@@ -114,7 +114,8 @@ enum Cohere {
             var time = start
             for (word, length) in zip(theirs[j0..<j], letters) {
                 out.append(Transcript.Word(
-                    text: word.text, start: time, end: time + length * step, confidence: word.probability, speaker: 0))
+                    text: word.text, start: time, end: time + length * step, confidence: word.probability, speaker: 0,
+                    retranscribed: true))
                 time += length * step
             }
         }

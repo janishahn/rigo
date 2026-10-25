@@ -2,9 +2,10 @@
 `bench-run`). Without one, each word below a confidence cut-off; for each cut-off, the marks per 45 minutes, the share
 of them on a wrong word, and the share of all wrong words they cover. With one, as the app shows them: each difference
 Apple heard that needs a check (`needs_check`, Review.swift's `needsCheck`), as one mark, with Apple's words as the
-proposal where it heard some and the judge does not reject them (margin below REJECTED_BELOW); also how often Apple's
-proposal is the reference's text, the proposals that differ from the recognized words only in spelling after the
-benchmark's normalization (numbers, compounds), and the wrong words where Apple heard the same, which are never marked.
+proposal where it heard some, the judge does not reject them (margin below REJECTED_BELOW) and Cohere did not write
+the words; also how often Apple's proposal is the reference's text, the proposals that differ from the recognized words
+only in spelling after the benchmark's normalization (numbers, compounds), and the wrong words where Apple heard the
+same, which are never marked.
 
 Then what applying Apple's proposals would do where the judge's margin, or Apple's own confidence, is above a
 threshold: of the proposals that change the text, how many, how often Apple is right, and the alternatives fixed minus
@@ -41,7 +42,7 @@ def needs_check(alternative, conf):
         + 1.048 * math.log(alternative["words"][1] - alternative["words"][0])
         + (1.226 if alternative.get("misspelled") else 0)
     )
-    return score >= 1.091
+    return score >= 2.2
 
 
 def reference_of(words, ref):
@@ -90,7 +91,11 @@ def score(rows):
                 continue
             span = list(range(*a["words"]))
             marked["app"].append(span)
-            if a["text"] and a.get("margin", 0) >= REJECTED_BELOW:
+            if (
+                a["text"]
+                and a.get("margin", 0) >= REJECTED_BELOW
+                and not any(words[i].get("retranscribed") for i in span)
+            ):
                 s["proposals"] += 1
                 said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
                 s["right"] += squash(a["text"]) == said.replace(" ", "")

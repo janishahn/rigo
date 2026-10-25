@@ -37,6 +37,8 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// The lowest confidence of the word's tokens, from 0 to 1; 1 for a word the user typed.
         public var confidence: Float
         public var speaker: Int
+        /// Whether Cohere Transcribe wrote the word where Parakeet heard other words or none (`Cohere.merge`).
+        public var retranscribed = false
     }
 
     public struct Turn: Codable, Sendable, Equatable {
@@ -384,5 +386,30 @@ public struct Transcript: Codable, Sendable, Equatable {
             let list = names.dropLast().joined(separator: ", ") + (german ? " und " : " and ") + names.last!
             return german ? "(\(list) lachen)" : "(\(list) laugh)"
         }
+    }
+}
+
+extension Transcript.Word {
+    private enum CodingKeys: String, CodingKey { case text, start, end, confidence, speaker, retranscribed }
+
+    // Words written before Cohere are Parakeet's, and only Cohere's words carry the key.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        text = try c.decode(String.self, forKey: .text)
+        start = try c.decode(TimeInterval.self, forKey: .start)
+        end = try c.decode(TimeInterval.self, forKey: .end)
+        confidence = try c.decode(Float.self, forKey: .confidence)
+        speaker = try c.decode(Int.self, forKey: .speaker)
+        retranscribed = try c.decodeIfPresent(Bool.self, forKey: .retranscribed) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(text, forKey: .text)
+        try c.encode(start, forKey: .start)
+        try c.encode(end, forKey: .end)
+        try c.encode(confidence, forKey: .confidence)
+        try c.encode(speaker, forKey: .speaker)
+        if retranscribed { try c.encode(true, forKey: .retranscribed) }
     }
 }

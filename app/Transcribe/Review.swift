@@ -18,9 +18,9 @@ extension Transcript {
     /// Whether the words of a difference the second opinion heard are worth a check, by a score fit on the benchmark's
     /// public interview sample: they are likelier wrong the lower their lowest confidence, the likelier the judge finds
     /// what was heard instead, the more words differ, and when the spell checker rejects one of them; less so where
-    /// nothing was heard. On the interview and phone sets it marks at least as many wrong words as marking the
-    /// differences with a word below 0.6 confidence, with a fifth to two fifths fewer marks on right words. Without the
-    /// judge's margin, that cut-off.
+    /// nothing was heard. Its cut-off favours marks worth checking over covering more wrong words: with Cohere on or
+    /// off, about nine in ten marks are on wrong words on the public sample and the phone sets, about 65 marks per 45
+    /// minutes on the public sample. Without the judge's margin, whether a word is below 0.6 confidence.
     func needsCheck(_ alternative: Alternative) -> Bool {
         let confidence = Double(words[alternative.words].map(\.confidence).min()!)
         guard let margin = alternative.margin else { return confidence < 0.6 }
@@ -29,7 +29,7 @@ extension Transcript {
             1.296 - 0.532 * log(p / (1 - p)) + 0.068 * min(max(margin, -15), 5)
             - (alternative.text.isEmpty ? 0.476 : 0) + 1.048 * log(Double(alternative.words.count))
             + (alternative.misspelled ? 1.226 : 0)
-        return score >= 1.091
+        return score >= 2.2
     }
 }
 
@@ -38,11 +38,13 @@ extension Transcript {
 struct Mark: Hashable {
     enum Kind: Hashable {
         /// Recognized words that may be wrong: one word, or the words of a difference the second opinion heard where
-        /// it heard nothing or the judge rejects what it heard, with the lowest confidence among them.
+        /// it heard nothing, the judge rejects what it heard, or Cohere wrote the words, with the lowest confidence
+        /// among them.
         case uncertain(words: Range<Int>, confidence: Float)
         /// A pending match: of a dictionary term, or of a name from the interview.
         case suggestion(match: Int)
-        /// Uncertain words the second opinion heard differently: a pending alternative that is a proposal.
+        /// Uncertain words the second opinion heard differently: a pending alternative that is a proposal, on words
+        /// Parakeet wrote.
         case heard(alternative: Int)
         /// Changed words, with the recognized text they replaced (empty when words were added), and the term whose
         /// accepted dictionary match made the change.
@@ -107,7 +109,8 @@ extension Transcript {
                 continue
             }
             // What the second opinion heard differently, where that needs a check: a proposal, or, where it heard
-            // nothing or the judge rejects what it heard, the words marked together.
+            // nothing, the judge rejects what it heard, or Cohere wrote the words (there Apple's words are seldom
+            // right), the words marked together.
             let word = token.recognized.lowerBound
             if let a = open?.first(where: { alternatives![$0].words.lowerBound == word }),
                 let alternative = alternatives?[a], j + alternative.words.count <= tokens.count,
@@ -118,7 +121,7 @@ extension Transcript {
                 !matches.contains(where: { $0.state == .pending && $0.words.overlaps(alternative.words) })
             {
                 let kind =
-                    alternative.isProposal
+                    alternative.isProposal && !words[alternative.words].contains(where: \.retranscribed)
                     ? Mark.Kind.heard(alternative: a)
                     : .uncertain(words: alternative.words, confidence: words[alternative.words].map(\.confidence).min()!)
                 marks.append(Mark(kind: kind, tokens: j..<j + alternative.words.count))
