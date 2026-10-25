@@ -1,19 +1,17 @@
 """The app's marks on uncertain words, with and without Apple's recognizer as a second opinion (`app+second` in
-`bench-run`). For each confidence cut-off: the marks per 45 minutes, the share of them on a wrong word, the share of
-all wrong words they cover, how often Apple's proposal is the reference's text, the proposals that differ from the
-recognized words only in spelling after the benchmark's normalization (numbers, compounds), and the wrong words the
-second opinion clears because Apple heard the same.
-
-Marks as the app shows them: without a second opinion, each word below the cut-off; with it, each difference Apple
-heard that has a word below the cut-off, as one mark with Apple's words as the proposal (without one where the judge
-rejects Apple's words, margin below REJECTED_BELOW), or, where Apple heard nothing, the uncertain words as plain marks.
-Uncertain words where Apple heard the same are not marked.
+`bench-run`). Without one, each word below a confidence cut-off; for each cut-off, the marks per 45 minutes, the share
+of them on a wrong word, and the share of all wrong words they cover. With one, as the app shows them: each difference
+Apple heard that needs a check (`needs_check`, Review.swift's `needsCheck`), as one mark, with Apple's words as the
+proposal where it heard some and the judge does not reject them (margin below REJECTED_BELOW); also how often Apple's
+proposal is the reference's text, the proposals that differ from the recognized words only in spelling after the
+benchmark's normalization (numbers, compounds), and the wrong words where Apple heard the same, which are never marked.
 
 Then what applying Apple's proposals would do where the judge's margin, or Apple's own confidence, is above a
 threshold: of the proposals that change the text, how many, how often Apple is right, and the alternatives fixed minus
 those broken (ours right, Apple not), for all differences and for the marked ones."""
 
 import json
+import math
 
 import jiwer
 
@@ -25,6 +23,24 @@ MARGINS = [-5, -2, 0, 2, 5]
 # Transcript.Alternative.rejectedBelow: the app does not offer Apple's words below this margin.
 REJECTED_BELOW = -10
 CONFIDENCES = [0.5, 0.7, 0.9]
+
+
+def needs_check(alternative, conf):
+    """Review.swift's `needsCheck`: a score for the words of a difference, fit on de-public-sample, above which they
+    are marked; without the judge's margin, a cut-off at 0.6."""
+    lowest = min(conf[i] for i in range(*alternative["words"]))
+    if alternative.get("margin") is None:
+        return lowest < 0.6
+    p = min(max(lowest, 0.001), 0.999)
+    score = (
+        1.296
+        - 0.532 * math.log(p / (1 - p))
+        + 0.068 * min(max(alternative["margin"], -15), 5)
+        - (0.476 if not alternative["text"] else 0)
+        + 1.048 * math.log(alternative["words"][1] - alternative["words"][0])
+        + (1.226 if alternative.get("misspelled") else 0)
+    )
+    return score >= 1.091
 
 
 def reference_of(words, ref):
@@ -52,24 +68,11 @@ def squash(text):
 
 
 def score(rows):
-    """Totals over files: minutes, wrong words, and per cut-off the counts for plain and second-opinion marks."""
-    total = {"minutes": 0.0, "wrong": 0}
-    for t in CUTOFFS:
-        total[t] = dict.fromkeys(
-            [
-                "plain",
-                "plain_hit",
-                "plain_found",
-                "second",
-                "second_hit",
-                "second_found",
-                "proposals",
-                "right",
-                "spelling",
-                "cleared",
-            ],
-            0,
-        )
+    """Totals over files: minutes, wrong words, wrong words where Apple heard the same, and the counts of the marks
+    without a second opinion per cut-off and with one."""
+    total = {"minutes": 0.0, "wrong": 0, "agreed": 0}
+    for key in CUTOFFS + ["app"]:
+        total[key] = dict.fromkeys(["marks", "hit", "found", "proposals", "right", "spelling"], 0)
     for transcript, ref in rows:
         words, alts = transcript["words"], transcript["alternatives"] or []
         wrong, refs = reference_of(words, ref)
@@ -77,76 +80,69 @@ def score(rows):
         covered = {i for a in alts for i in range(*a["words"])}
         total["minutes"] += transcript["duration"] / 60
         total["wrong"] += sum(wrong)
-        for t in CUTOFFS:
-            s = total[t]
-            plain = [[i] for i in range(len(words)) if conf[i] < t]
-            second = []
-            for a in alts:
-                span = range(*a["words"])
-                unsure = [i for i in span if conf[i] < t]
-                if not unsure:
-                    continue
-                if a["text"]:
-                    second.append(list(span))
-                    if a.get("margin", 0) < REJECTED_BELOW:
-                        continue
-                    s["proposals"] += 1
-                    said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
-                    s["right"] += squash(a["text"]) == said.replace(" ", "")
-                    s["spelling"] += squash(a["text"]) == squash(" ".join(words[i]["text"] for i in span))
-                else:
-                    second += [[i] for i in unsure]
-            for name, marks in [("plain", plain), ("second", second)]:
-                s[name] += len(marks)
-                s[name + "_hit"] += sum(any(wrong[i] for i in m) for m in marks)
-                s[name + "_found"] += len({i for m in marks for i in m if wrong[i]})
-            s["cleared"] += sum(1 for i in range(len(words)) if conf[i] < t and wrong[i] and i not in covered)
+        total["agreed"] += sum(1 for i in range(len(words)) if wrong[i] and i not in covered)
+        marked = {t: [[i] for i in range(len(words)) if conf[i] < t] for t in CUTOFFS}
+        marked["app"] = []
+        s = total["app"]
+        for a in alts:
+            if not needs_check(a, conf):
+                continue
+            span = list(range(*a["words"]))
+            marked["app"].append(span)
+            if a["text"] and a.get("margin", 0) >= REJECTED_BELOW:
+                s["proposals"] += 1
+                said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
+                s["right"] += squash(a["text"]) == said.replace(" ", "")
+                s["spelling"] += squash(a["text"]) == squash(" ".join(words[i]["text"] for i in span))
+        for key, marks in marked.items():
+            total[key]["marks"] += len(marks)
+            total[key]["hit"] += sum(any(wrong[i] for i in m) for m in marks)
+            total[key]["found"] += len({i for m in marks for i in m if wrong[i]})
     return total
 
 
 def table(total):
     per = 45 / total["minutes"]
     lines = [
-        f"{total['minutes']:.0f} minutes, {total['wrong']} wrong words",
-        "",
         (
-            "| cut-off | marks | per 45 min | on a wrong word | wrong words covered | proposals | Apple right "
-            "| spelling only | wrong words cleared per 45 min |"
+            f"{total['minutes']:.0f} minutes, {total['wrong']} wrong words; with Apple, {total['agreed'] * per:.0f} "
+            "wrong words per 45 min are where it heard the same, never marked"
         ),
-        "|---|---|---|---|---|---|---|---|---|",
+        "",
+        "| marks | per 45 min | on a wrong word | wrong words covered | proposals per 45 min | Apple right | spelling only |",
+        "|---|---|---|---|---|---|---|",
     ]
-    for t in CUTOFFS:
-        s = total[t]
-        for name in ["plain", "second"]:
-            n = s[name]
-            extra = (
-                f"{s['proposals'] * per:.0f} | {100 * s['right'] / max(s['proposals'], 1):.0f} % "
-                f"| {100 * s['spelling'] / max(s['proposals'], 1):.0f} % | {s['cleared'] * per:.1f}"
-                if name == "second"
-                else "| | |"
-            )
-            lines.append(
-                f"| {t} | {'with Apple' if name == 'second' else 'alone'} | {n * per:.0f} "
-                f"| {100 * s[name + '_hit'] / max(n, 1):.0f} % | {100 * s[name + '_found'] / max(total['wrong'], 1):.0f} % "
-                f"| {extra} |"
-            )
+    for key in CUTOFFS + ["app"]:
+        s = total[key]
+        name = f"alone, below {key}" if key != "app" else "with Apple, as the app"
+        extra = (
+            f"{s['proposals'] * per:.0f} | {100 * s['right'] / max(s['proposals'], 1):.0f} % "
+            f"| {100 * s['spelling'] / max(s['proposals'], 1):.0f} %"
+            if key == "app"
+            else "| |"
+        )
+        lines.append(
+            f"| {name} | {s['marks'] * per:.0f} | {100 * s['hit'] / max(s['marks'], 1):.0f} % "
+            f"| {100 * s['found'] / max(total['wrong'], 1):.0f} % | {extra} |"
+        )
     return "\n".join(lines)
 
 
-def proposals(rows, cutoff=0.6):
-    """Apple's proposals that change the text: margin, confidence, whether a word is below the cut-off, whether Apple
-    is right, and whether our words are."""
+def proposals(rows):
+    """Apple's proposals that change the text: margin, confidence, whether the app marks them, whether Apple is right,
+    and whether our words are."""
     out = []
     for transcript, ref in rows:
         words = transcript["words"]
         wrong, refs = reference_of(words, ref)
+        conf = [w["confidence"] for w in words]
         for a in transcript["alternatives"]:
             span = range(*a["words"])
             if not a["text"] or squash(a["text"]) == squash(" ".join(words[i]["text"] for i in span)):
                 continue
             said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
             right = squash(a["text"]) == said.replace(" ", "")
-            marked = any(words[i]["confidence"] < cutoff for i in span)
+            marked = needs_check(a, conf)
             out.append((a["margin"], a["confidence"], marked, right, not any(wrong[i] for i in span)))
     return out
 

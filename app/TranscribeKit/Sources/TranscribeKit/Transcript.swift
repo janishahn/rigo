@@ -110,6 +110,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// How much likelier the judge finds the text than the words (`Judge.margins`); nil when it did not judge, in
         /// transcripts from before or without its model.
         public var margin: Double?
+        /// Whether the spell checker of the transcript's language rejects one of the words
+        /// (`SecondOpinion.checkingSpelling`).
+        public var misspelled: Bool
 
         /// Where the judge finds the text this much less likely than the words, the text is not offered: on the
         /// benchmark's conversations and interviews Apple is right in 1–5 % of those, though the words are wrong in
@@ -121,13 +124,25 @@ public struct Transcript: Codable, Sendable, Equatable {
 
         public init(
             words: Range<Int>, text: String, state: Match.State = .pending, confidence: Float? = nil,
-            margin: Double? = nil
+            margin: Double? = nil, misspelled: Bool = false
         ) {
             self.words = words
             self.text = text
             self.state = state
             self.confidence = confidence
             self.margin = margin
+            self.misspelled = misspelled
+        }
+
+        // Alternatives written before spelling was checked count as spelled right.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            words = try c.decode(Range<Int>.self, forKey: .words)
+            text = try c.decode(String.self, forKey: .text)
+            state = try c.decode(Match.State.self, forKey: .state)
+            confidence = try c.decodeIfPresent(Float.self, forKey: .confidence)
+            margin = try c.decodeIfPresent(Double.self, forKey: .margin)
+            misspelled = try c.decodeIfPresent(Bool.self, forKey: .misspelled) ?? false
         }
     }
 

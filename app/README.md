@@ -19,13 +19,15 @@ stroke down the margin; the recording is a pencil waveform coloured by speaker.
 
 While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
 framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
-transcript opens). Uncertain words it heard the same lose their mark;
-where it heard something else, its words are offered in place of them ("Heard differently": Return keeps
-the words, Tab replaces them), unless Parakeet, scoring both against the audio as it scores dictionary terms, finds
-Apple's words far less likely; then the words keep a plain mark. On the interview test set that marks fewer words than confidence alone, more of them wrong, and finds half
-again as many errors (`bench-second-opinion` in `../bench`). In German recordings, Parakeet now and then goes on in
-English or Dutch where the audio is hard, mostly translating what was said; Apple's words take the place of those
-stretches before the dictionary terms are judged.
+transcript opens). Words it heard the same are not marked. Where it heard something else, or nothing, the words are
+marked when a score finds them worth a check: it weighs Parakeet's confidence in them, how likely Parakeet finds
+Apple's words (scoring both against the audio as it scores dictionary terms), how many words differ, and whether the
+system spell checker rejects one of them. Apple's words are offered in place of marked words ("Heard differently":
+Return keeps the words, Tab replaces them), unless Parakeet finds them far less likely; then the words keep a plain
+mark. On the interview test set that makes 100 marks per 45 minutes, 61 % of them on wrong words: a third of all wrong
+words, as many as confidence alone finds with three times the marks (`bench-second-opinion` in `../bench`). In
+German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating what
+was said; Apple's words take the place of those stretches before the dictionary terms are judged.
 
 Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms: where
 Parakeet finds one of them likelier than other words, it is suggested there ("Name used elsewhere in this interview"),

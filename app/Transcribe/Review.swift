@@ -2,18 +2,34 @@ import Foundation
 import TranscribeKit
 
 extension Transcript {
-    /// Words recognized with less confidence than this may be wrong. Alone, on the interview test set (48 minutes,
-    /// corrected by hand), 0.5 marks about 120 words per 45 minutes, 40 % of which are wrong: a fifth of all wrong
-    /// words (at 0.6: 320, three quarters of them right). With the second opinion only the words Apple heard
-    /// differently are marked, and 0.6 marks about as many, half of them wrong.
-    var uncertainBelow: Float { alternatives == nil ? 0.5 : 0.6 }
+    /// Without a second opinion, words recognized with less confidence than this may be wrong. On the interview test
+    /// set (48 minutes, corrected by hand), 0.5 marks about 120 words per 45 minutes, 40 % of which are wrong: a fifth
+    /// of all wrong words (at 0.6: 320, three quarters of them right).
+    static let uncertainBelow: Float = 0.5
 
-    /// Whether a recognized word may be wrong: below the cut-off and not confirmed, and, with a second opinion, where
-    /// it heard differently or nothing and that is still open.
+    /// Whether a recognized word may be wrong: not confirmed, and below the cut-off, or, with a second opinion, in an
+    /// open difference it heard that needs a check.
     func isUncertain(_ word: Int) -> Bool {
-        guard words[word].confidence < uncertainBelow, !confirmed.contains(word) else { return false }
-        guard let alternatives else { return true }
-        return alternatives.contains { $0.words.contains(word) && $0.state == .pending }
+        guard !confirmed.contains(word) else { return false }
+        guard let alternatives else { return words[word].confidence < Self.uncertainBelow }
+        return alternatives.contains { $0.words.contains(word) && $0.state == .pending && needsCheck($0) }
+    }
+
+    /// Whether the words of a difference the second opinion heard are worth a check, by a score fit on the benchmark's
+    /// public interview sample: they are likelier wrong the lower their lowest confidence, the likelier the judge finds
+    /// what was heard instead, the more words differ, and when the spell checker rejects one of them; less so where
+    /// nothing was heard. On the interview and phone sets it marks at least as many wrong words as marking the
+    /// differences with a word below 0.6 confidence, with a fifth to two fifths fewer marks on right words. Without the
+    /// judge's margin, that cut-off.
+    func needsCheck(_ alternative: Alternative) -> Bool {
+        let confidence = Double(words[alternative.words].map(\.confidence).min()!)
+        guard let margin = alternative.margin else { return confidence < 0.6 }
+        let p = min(max(confidence, 0.001), 0.999)
+        let score =
+            1.296 - 0.532 * log(p / (1 - p)) + 0.068 * min(max(margin, -15), 5)
+            - (alternative.text.isEmpty ? 0.476 : 0) + 1.048 * log(Double(alternative.words.count))
+            + (alternative.misspelled ? 1.226 : 0)
+        return score >= 1.091
     }
 }
 
@@ -21,8 +37,8 @@ extension Transcript {
 /// interview, words the second opinion heard differently, or a correction.
 struct Mark: Hashable {
     enum Kind: Hashable {
-        /// Recognized words with little confidence: one word, or the words of a difference the second opinion heard
-        /// where the judge rejects what it heard, with the lowest confidence among them.
+        /// Recognized words that may be wrong: one word, or the words of a difference the second opinion heard where
+        /// it heard nothing or the judge rejects what it heard, with the lowest confidence among them.
         case uncertain(words: Range<Int>, confidence: Float)
         /// A pending match: of a dictionary term, or of a name from the interview.
         case suggestion(match: Int)
@@ -54,11 +70,16 @@ extension Transcript {
     /// The marks of a paragraph, in reading order.
     func marks(in paragraph: Paragraph, tokens: [Transcript.Token]) -> [Mark] {
         var marks: [Mark] = []
-        // The second opinion's open differences in the paragraph, and whether a word is uncertain with them.
-        let open = alternatives.map { all in all.indices.filter { all[$0].state == .pending && all[$0].words.overlaps(paragraph.words) } }
+        // The second opinion's open differences in the paragraph that need a check, and whether a word is uncertain.
+        let open = alternatives.map { all in
+            all.indices.filter {
+                all[$0].state == .pending && all[$0].words.overlaps(paragraph.words) && needsCheck(all[$0])
+            }
+        }
         let uncertain = { (word: Int) in
-            self.words[word].confidence < self.uncertainBelow && !self.confirmed.contains(word)
-                && open.map { $0.contains { self.alternatives![$0].words.contains(word) } } ?? true
+            !self.confirmed.contains(word)
+                && open.map { $0.contains { self.alternatives![$0].words.contains(word) } }
+                    ?? (self.words[word].confidence < Self.uncertainBelow)
         }
         var j = 0
         while j < tokens.count {
@@ -85,15 +106,15 @@ extension Transcript {
                 j += matches[m].words.count
                 continue
             }
-            // What the second opinion heard differently, over words that include an uncertain one: a proposal, or,
-            // where the judge rejects it, the words marked together.
+            // What the second opinion heard differently, where that needs a check: a proposal, or, where it heard
+            // nothing or the judge rejects what it heard, the words marked together.
             let word = token.recognized.lowerBound
-            if let a = open?.first(where: { !alternatives![$0].text.isEmpty && alternatives![$0].words.lowerBound == word }),
+            if let a = open?.first(where: { alternatives![$0].words.lowerBound == word }),
                 let alternative = alternatives?[a], j + alternative.words.count <= tokens.count,
                 tokens[j..<j + alternative.words.count].enumerated().allSatisfy({
                     !$1.changed && $1.recognized.lowerBound == word + $0
                 }),
-                alternative.words.contains(where: uncertain),
+                !alternative.words.contains(where: confirmed.contains),
                 !matches.contains(where: { $0.state == .pending && $0.words.overlaps(alternative.words) })
             {
                 let kind =

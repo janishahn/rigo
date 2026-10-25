@@ -189,7 +189,8 @@ public enum Pipeline {
             heard = value
         }
         let kept = locale.language.languageCode == .german ? SecondOpinion.replacingForeign(words, with: heard) : words
-        return (kept, SecondOpinion.alternatives(kept, heard))
+        let alternatives = SecondOpinion.alternatives(kept, heard)
+        return (kept, await SecondOpinion.checkingSpelling(alternatives, of: kept, locale: locale))
     }
 
     /// The language of the recording's first minute, as Apple's recognizer knows it, from Parakeet's words for it.

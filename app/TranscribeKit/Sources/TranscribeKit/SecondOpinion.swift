@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import Foundation
 import NaturalLanguage
 import Speech
@@ -187,6 +188,26 @@ public enum SecondOpinion {
             }
         }
         return out
+    }
+
+    /// The differences, each with whether the system spell checker rejects one of our words in it; as they are where
+    /// it has no dictionary for the language. A word it rejects is often one the recognizer made up ("rosisch"), but
+    /// dialect forms ("nich", "ooch") count too.
+    @MainActor static func checkingSpelling(
+        _ alternatives: [Transcript.Alternative], of words: [Transcript.Word], locale: Locale
+    ) -> [Transcript.Alternative] {
+        let checker = NSSpellChecker.shared
+        guard let language = locale.language.languageCode?.identifier, checker.availableLanguages.contains(language)
+        else { return alternatives }
+        return alternatives.map { alternative in
+            var alternative = alternative
+            let text = words[alternative.words].map(\.text).joined(separator: " ")
+            alternative.misspelled =
+                checker.checkSpelling(
+                    of: text, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
+                ).location != NSNotFound
+            return alternative
+        }
     }
 
     /// A word's letters and digits in lower case.
