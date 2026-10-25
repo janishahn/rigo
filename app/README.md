@@ -127,4 +127,4 @@ Both tests run the real pipeline end to end:
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;
-  its scores must match `parakeet-v3` and `nemotron3-offline`: `uv run bench-run app` in `../bench`.
+  its WER must match `parakeet-v3` and its DER `nemotron3-offline`: `uv run bench-run app` in `../bench`.

@@ -413,9 +413,11 @@ public enum Pipeline {
     }
 
     /// The speaker of the turn that overlaps start...end most; for a word outside every turn, the nearest turn's.
-    /// Speaker 0 when there are no turns.
+    /// Speaker 0 when there are no turns. Parakeet's times are about 0.1 s ahead of the speaker model's, so the word
+    /// is moved by that much: on the benchmark's interviews and oral history, a fifth fewer words get the wrong
+    /// speaker, most of them at the start or end of a turn.
     static func speaker(from start: Double, to end: Double, turns: [Transcript.Turn]) -> Int {
-        let overlap = { (turn: Transcript.Turn) in min(turn.end, end) - max(turn.start, start) }
+        let overlap = { (turn: Transcript.Turn) in min(turn.end, end + 0.1) - max(turn.start, start + 0.1) }
         return turns.max { overlap($0) < overlap($1) }?.speaker ?? 0
     }
 }
