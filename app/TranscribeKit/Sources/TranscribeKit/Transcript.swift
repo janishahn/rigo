@@ -29,6 +29,9 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var alternatives: [Alternative]?
     /// Laughter heard in the recording (`Laughter`) and laughter the user added; nil until it has been listened for.
     public var laughs: [Laugh]?
+    /// The words the user gave to another speaker, in the order they did; the recognized words keep the speakers
+    /// the speaker model found.
+    public var speakerChanges: [SpeakerChange]
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -45,6 +48,17 @@ public struct Transcript: Codable, Sendable, Equatable {
         public var speaker: Int
         public var start: TimeInterval
         public var end: TimeInterval
+    }
+
+    /// Recognized words the user said `speaker` said.
+    public struct SpeakerChange: Codable, Sendable, Equatable {
+        public var words: Range<Int>
+        public var speaker: Int
+
+        public init(words: Range<Int>, speaker: Int) {
+            self.words = words
+            self.speaker = speaker
+        }
     }
 
     /// The corrected text of the paragraph made of the recognized words `words`.
@@ -199,10 +213,11 @@ public struct Transcript: Codable, Sendable, Equatable {
         speakerColors = []
         matches = []
         judgedTerms = []
+        speakerChanges = []
     }
 
-    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion and laughter existed have
-    // none.
+    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion, laughter and speaker
+    // changes existed have none.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -218,9 +233,19 @@ public struct Transcript: Codable, Sendable, Equatable {
         judgedTerms = try c.decodeIfPresent([String].self, forKey: .judgedTerms) ?? []
         alternatives = try c.decodeIfPresent([Alternative].self, forKey: .alternatives)
         laughs = try c.decodeIfPresent([Laugh].self, forKey: .laughs)
+        speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
     }
 
-    public var speakerCount: Int { (words.map(\.speaker).max() ?? -1) + 1 }
+    /// Each recognized word's speaker, with the user's changes.
+    public var speakers: [Int] {
+        var speakers = words.map(\.speaker)
+        for change in speakerChanges {
+            for i in change.words { speakers[i] = change.speaker }
+        }
+        return speakers
+    }
+
+    public var speakerCount: Int { (speakers.max() ?? -1) + 1 }
 
     public func speakerName(_ speaker: Int) -> String {
         (speaker < speakerNames.count ? speakerNames[speaker] : nil) ?? Self.defaultName(of: speaker)
@@ -235,13 +260,14 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// 2 s or more, so long answers do not become one block.
     public var paragraphs: [Paragraph] {
         var paragraphs: [Paragraph] = []
+        let speakers = speakers
         for (i, word) in words.enumerated() {
-            if let last = paragraphs.last, last.speaker == word.speaker,
+            if let last = paragraphs.last, last.speaker == speakers[i],
                 !(word.start - words[i - 1].end >= 2 && words[i - 1].text.last.map(".?!".contains) == true)
             {
                 paragraphs[paragraphs.count - 1].words = last.words.lowerBound..<i + 1
             } else {
-                paragraphs.append(Paragraph(speaker: word.speaker, words: i..<i + 1))
+                paragraphs.append(Paragraph(speaker: speakers[i], words: i..<i + 1))
             }
         }
         return paragraphs

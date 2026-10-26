@@ -9,8 +9,8 @@ A window is a project: a document (`.transcribe`, a package) that the user saves
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
 (`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
 only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
-recognized words unchanged: corrections, speaker names and colours, confirmed words, dictionary matches and laughter
-are stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
+recognized words unchanged: corrections, speaker names and colours, words given to another speaker, confirmed words,
+dictionary matches and laughter are stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
 a `.transcript` from an earlier version opens as a project with one interview,
 which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
 
@@ -77,6 +77,10 @@ the reference transcripts note, and 3 they do not.
   keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
   correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
+- To give words to another speaker, or to a new one, select them and pick the speaker under Speaker of Selection in
+  their context menu; with only the caret, Speaker of Paragraph gives the whole paragraph. The paragraphs split and
+  join to match and keep their corrections. The speaker model gives 0.3 to 0.8 % of the words of the benchmark's
+  interviews to the wrong speaker, most of them short replies such as "ja" in the other speaker's paragraph.
 - A laughter tag moves and deletes as one piece. Its context menu plays it, says who laughed, or removes it; a word's
   context menu adds one after the word.
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L
@@ -123,7 +127,8 @@ Both tests run the real pipeline end to end:
   it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
   and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
   pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
-  On a transcript it writes itself, it corrects a made-up word once and sees it corrected further on.
+  On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, and gives a word
+  and a paragraph to another speaker.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

@@ -547,9 +547,7 @@ struct ProgressDetail: View {
 
     private func phase(_ transcript: Transcript?) -> RecordingProgress.Phase {
         if let transcript, transcriber.finished.contains(interview.id) {
-            return .done(transcript.turns.map {
-                SpeakerSpan(start: $0.start, end: $0.end, color: Color(nsColor: Palette.speakers[transcript.colorIndex(of: $0.speaker)]))
-            })
+            return .done(transcript.speakerSpans)
         }
         switch job?.stage {
         case .transcribing(let fraction): return .transcribing(fraction)

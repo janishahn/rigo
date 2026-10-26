@@ -164,6 +164,63 @@ final class TranscribeUITests: XCTestCase {
     }
 
     @MainActor
+    func testChangeSpeaker() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Wende.transcript")
+        // The second speaker's "Genau." went to the first, and "des" is corrected to "das".
+        let turns = [(0, "Genau. Wie war des damals?"), (1, "Schwierig, wir hatten wenig Geld."), (0, "Und heute?")]
+        var words: [[String: Any]] = [], time = 0.0
+        for (speaker, text) in turns {
+            for word in text.split(separator: " ") {
+                words.append(["text": String(word), "start": time, "end": time + 0.4, "confidence": 0.99, "speaker": speaker])
+                time += 0.5
+            }
+            time += 1
+        }
+        let transcript: [String: Any] = [
+            "recording": "Wende.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+            "edits": [["words": [0, 5], "text": "Genau. Wie war das damals?"]],
+        ]
+        try JSONSerialization.data(withJSONObject: transcript).write(to: file)
+
+        let app = launch()
+        open(file, in: app)
+        let row = app.outlines.staticTexts.matching(identifier: "Wende").element(boundBy: 1)
+        XCTAssert(row.waitForExistence(timeout: 10), "no interview named Wende")
+        row.click()
+        let text = app.textViews["Transcript"]
+        XCTAssert(text.waitForExistence(timeout: 10), "the transcript did not open")
+        let original = "Genau. Wie war das damals?\nSchwierig, wir hatten wenig Geld.\nUnd heute?"
+        XCTAssertEqual(value(of: text), original)
+        // The first word: past the centered column's margin, on the first line.
+        let gutter = 95.0, inset = max(20, (text.frame.width - 680 - gutter) / 2)
+        let firstWord = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: inset + gutter + 15, dy: 55))
+
+        // Selected words go to another speaker: their paragraph splits, and its correction stays.
+        text.click()
+        app.typeKey(.upArrow, modifierFlags: .command)
+        app.typeKey(.rightArrow, modifierFlags: [.option, .shift])
+        firstWord.rightClick()
+        app.menuItems["Speaker of Selection"].click()
+        app.menuItems["Speaker 2"].click()
+        XCTAssert(wait { self.value(of: text) == "Genau.\nWie war das damals?\nSchwierig, wir hatten wenig Geld.\nUnd heute?" }, value(of: text))
+        screenshot("words to another speaker", of: app)
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { self.value(of: text) == original }, value(of: text))
+
+        // With only the caret, the paragraph goes, and joins the next one, which is that speaker's.
+        app.typeKey(.upArrow, modifierFlags: .command)
+        firstWord.rightClick()
+        app.menuItems["Speaker of Paragraph"].click()
+        app.menuItems["Speaker 2"].click()
+        let joined = "Genau. Wie war das damals? Schwierig, wir hatten wenig Geld.\nUnd heute?"
+        XCTAssert(wait { self.value(of: text) == joined }, value(of: text))
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { self.value(of: text) == original }, value(of: text))
+        app.typeKey("z", modifierFlags: [.command, .shift])
+        XCTAssert(wait { self.value(of: text) == joined }, value(of: text))
+    }
+
+    @MainActor
     func testCancelThenTranscribe() throws {
         // The short recording takes a few seconds, too short to cancel reliably; 30 times it is 10 minutes.
         let long = FileManager.default.temporaryDirectory.appending(path: "interview-30x.wav")

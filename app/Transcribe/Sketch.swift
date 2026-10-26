@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import TranscribeKit
 
 /// The app's colours. Controls use the system's; these are for what the design draws: the page, the speakers and
 /// the uncertain words.
@@ -123,6 +124,19 @@ struct SpeakerSpan: Equatable {
     var start: TimeInterval
     var end: TimeInterval
     var color: Color
+}
+
+extension Transcript {
+    /// Who speaks when, in the speakers' colours: the speaker model's turns, and over them the words the user gave to
+    /// another speaker. The first span at a time gives its colour, so the latest change goes first.
+    var speakerSpans: [SpeakerSpan] {
+        let span = { (start: TimeInterval, end: TimeInterval, speaker: Int) in
+            SpeakerSpan(start: start, end: end, color: Color(nsColor: Palette.speakers[self.colorIndex(of: speaker)]))
+        }
+        return speakerChanges.reversed().map {
+            span(words[$0.words.lowerBound].start, words[$0.words.upperBound - 1].end, $0.speaker)
+        } + turns.map { span($0.start, $0.end, $0.speaker) }
+    }
 }
 
 /// A recording on its way to a transcript: its waveform in pencil, inked as far as it is transcribed; underlined by

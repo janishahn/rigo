@@ -313,7 +313,7 @@ struct PlayerBar: View {
             .foregroundStyle(.secondary)
             .accessibilityIdentifier("playback time")
         WaveformScrubber(
-            levels: editor.playback.levels, spans: spans, duration: transcript.duration,
+            levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
             progress: transcript.duration > 0 ? player.time / transcript.duration : 0
         ) { editor.seek(to: $0 * transcript.duration) }
         Menu {
@@ -331,12 +331,6 @@ struct PlayerBar: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Speed (⇧⌘J slower, ⇧⌘L faster)")
-    }
-
-    private var spans: [SpeakerSpan] {
-        transcript.turns.map {
-            SpeakerSpan(start: $0.start, end: $0.end, color: Color(nsColor: Palette.speakers[transcript.colorIndex(of: $0.speaker)]))
-        }
     }
 
     static func label(_ rate: Float) -> String {

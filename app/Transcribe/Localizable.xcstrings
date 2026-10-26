@@ -664,6 +664,16 @@
         }
       }
     },
+    "Change Speaker": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person ändern"
+          }
+        }
+      }
+    },
     "Checking the dictionary": {
       "localizations": {
         "de": {
@@ -1396,6 +1406,16 @@
         }
       }
     },
+    "New Speaker": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Person"
+          }
+        }
+      }
+    },
     "Next": {
       "localizations": {
         "de": {
@@ -2058,6 +2078,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Personen"
+          }
+        }
+      }
+    },
+    "Speaker of Paragraph": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person des Absatzes"
+          }
+        }
+      }
+    },
+    "Speaker of Selection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person der Auswahl"
           }
         }
       }

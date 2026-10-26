@@ -235,7 +235,8 @@ final class ProjectDocument: ReferenceFileDocument {
         adding added: [Transcript.Laugh]
     ) {
         changeTranscript(id) { transcript in
-            transcript.edits.removeAll { $0.words == paragraph.words }
+            // Corrections of paragraphs the words were in before a change of speakers go too.
+            transcript.edits.removeAll { $0.words.overlaps(paragraph.words) }
             if text != transcript.words[paragraph.words].map(\.text).joined(separator: " ") {
                 transcript.edits.append(Transcript.Edit(words: paragraph.words, text: text))
             }
