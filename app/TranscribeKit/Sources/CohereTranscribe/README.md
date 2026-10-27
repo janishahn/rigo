@@ -6,5 +6,6 @@ The model code of [soniqo/speech-swift](https://github.com/soniqo/speech-swift)'
 
 `Encoder.swift`, `Decoder.swift` and `WeightLoading.swift` are unchanged. `AudioFrontend.swift` and
 `Configuration.swift` lose what needed speech-swift's other modules or was not used. `Model.swift` transcribes one
-clip at a time and returns the words with their probabilities, and loads from a directory only. `Tokenizer.swift`
+clip at a time and returns the words with their probabilities, queues each decoding step on the GPU before reading
+the token before it, and loads from a directory only. `Tokenizer.swift`
 reads `tokenizer.model` itself and decodes into words.

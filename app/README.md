@@ -25,7 +25,7 @@ after the words, before the speakers). Words both models have keep Parakeet's ti
 time of the words they replace. On the benchmark's public interview sample (3.3 hours) that takes 40 % of the
 stretches and brings the WER from 17.6 to 15.4 %, from 21.6 to 19.2 % on oral history recorded far from the speakers;
 on the phone conversations from 14.9 to 13.2 % (`bench-run app+cohere`). Clean recordings have few such stretches and
-stay about the same (5.9 and 6.0 % on the interview set). On an M3, an hour of the sample then takes 5.3 instead of 2.3
+stay about the same (5.9 and 6.0 % on the interview set). On an M3, an hour of the sample then takes 4.7 instead of 2.2
 minutes, and transcribing takes about 3.6 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for
 Macs with more than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the
 transcript is Parakeet's alone.

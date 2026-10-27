@@ -6,7 +6,7 @@ import NaturalLanguage
 /// recording Parakeet is least sure of, and its words replace Parakeet's there. It is wrong less often where the audio
 /// is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from 17.6 to 15.4 %, from 21.6 to
 /// 19.2 on oral history recorded far from the speakers; clean recordings have few such stretches and stay as they
-/// were. On an M3 it adds about 3 minutes per hour of that sample and 3.6 GB of memory while it runs.
+/// were. On an M3 it adds about 2.5 minutes per hour of that sample and 3.6 GB of memory while it runs.
 enum Cohere {
     /// Stretches whose words have a mean confidence below this are transcribed again: 40 % of those of the public
     /// interview sample.

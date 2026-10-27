@@ -72,22 +72,30 @@ public final class CohereTranscribeModel: Module {
         var probabilities: [Float] = []
         generated.reserveCapacity(maximum)
 
+        // The next token and its probability stay on the GPU: each step is queued before the one before is read, so
+        // the GPU does not wait for the CPU between tokens.
+        func next(_ logits: MLXArray) -> (token: MLXArray, probability: MLXArray) {
+            let logProbabilities = logits - logSumExp(logits, axis: -1)
+            return (logProbabilities.argMax(axis: -1), exp(logProbabilities.max(axis: -1)))
+        }
+        var current = next(context.logits)
+        asyncEval(current.token, current.probability)
         for position in context.promptLength..<(context.promptLength + maximum) {
-            let token = context.logits.argMax(axis: -1).item(Int.self)
-            if token == tokenizer.eosTokenID { break }
-            generated.append(token)
-            probabilities.append(exp(context.logits[token] - logSumExp(context.logits, axis: -1)).item(Float.self))
-
-            let next = decoder(
-                inputIds: MLXArray([Int32(token)]).reshaped(1, 1),
+            let step = decoder(
+                inputIds: current.token.asType(.int32).reshaped(1, 1),
                 positions: MLXArray([Int32(position)]).reshaped(1, 1),
                 encoderHiddenStates: context.encoderStates,
                 selfAttentionMask: nil,
                 crossAttentionMask: nil,
                 cache: context.cache)
-            context.cache = next.1
-            context.logits = languageModelHead(next.0[0, -1])
-            eval(context.logits)
+            let following = next(languageModelHead(step.0[0, -1]))
+            asyncEval(following.token, following.probability)
+            let token = current.token.item(Int.self)
+            if token == tokenizer.eosTokenID { break }
+            generated.append(token)
+            probabilities.append(current.probability.item(Float.self))
+            context.cache = step.1
+            current = following
         }
         Memory.clearCache()
         return tokenizer.words(generated).map { ($0.text, probabilities[$0.tokens].min()!) }

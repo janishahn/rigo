@@ -52,6 +52,22 @@ public enum Pipeline {
         stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
+        // The speaker model's progress is the stage's once the words are done.
+        let speakersProgress = Mutex((fraction: Double?.none, reporting: false))
+        let reportSpeakers = { @Sendable (fraction: Double) in
+            let reporting = speakersProgress.withLock {
+                $0.fraction = fraction
+                return $0.reporting
+            }
+            if reporting { stage(.findingSpeakers(fraction)) }
+        }
+        // The speaker model and Cohere hear the recording at 16 kHz. It is read once, from the start, while the
+        // models load and Parakeet transcribes; reading is most of the speaker stage's progress.
+        let reading = Task { try samples(of: audio) { reportSpeakers(readShare * $0) } }
+        defer { reading.cancel() }
+        let recording = { @Sendable in
+            try await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
+        }
         // The first time, the models download one after the other, so the progress is one bar.
         let asrModels = try await speechModels(downloadShare: speechDownloadShare, stage: stage)
         // Loading the speaker model takes seconds, so it loads while the speech model transcribes, unless it has to
@@ -93,15 +109,7 @@ public enum Pipeline {
             Task { try await SecondOpinion.words(of: audio, locale: locale, progress: reportWords) }
         }
         defer { earlyWords?.cancel() }
-        // The speaker model's progress is the stage's once the words are done.
-        let speakersProgress = Mutex((fraction: Double?.none, reporting: false))
-        async let speakers = speakerTurns(audio, models: speakerModels) { fraction in
-            let reporting = speakersProgress.withLock {
-                $0.fraction = fraction
-                return $0.reporting
-            }
-            if reporting { stage(.findingSpeakers(fraction)) }
-        }
+        async let speakers = speakerTurns(recording, models: speakerModels, progress: reportSpeakers)
         async let judge = judging ? JudgeFiles.load() : nil
         // Laughter takes seconds, and the transcription goes on without it.
         async let laughs = try? Laughter.laughs(in: audio)
@@ -116,7 +124,7 @@ public enum Pipeline {
         if cohere, !unsure.isEmpty, let language = Cohere.language(of: recognized) {
             stage(.retranscribing(nil))
             recognized = try Cohere.retranscribe(
-                recognized, stretches: unsure, samples: try samples(of: audio) { _ in }, language: language,
+                recognized, stretches: unsure, samples: try await recording(), language: language,
                 model: CohereTranscribeModel.fromDirectory(CohereFiles.directory)
             ) { stage(.retranscribing($0)) }
             // MLX would otherwise keep the model's freed buffers, up to 2 GB, for reuse.
@@ -313,8 +321,13 @@ public enum Pipeline {
             && FileManager.default.fileExists(atPath: model.path)
     }
 
+    /// The share of the speaker stage's progress that is reading the recording: reading takes about three times as
+    /// long as the speaker model's pass over it.
+    static let readShare = 0.75
+
     static func speakerTurns(
-        _ audio: URL, models: sending Nemotron3Models?, progress: @escaping @Sendable (Double) -> Void
+        _ recording: @Sendable () async throws -> [Float], models: sending Nemotron3Models?,
+        progress: @escaping @Sendable (Double) -> Void
     ) async throws -> [Transcript.Turn] {
         let loaded: Nemotron3Models
         if let models {
@@ -322,11 +335,8 @@ public enum Pipeline {
         } else {
             loaded = try await Nemotron3Models.loadFromHuggingFace(config: .offline)
         }
-        // Reading the recording takes about three times as long as the speaker model's pass over it.
-        let readShare = 0.75
-        let samples = try samples(of: audio) { progress(readShare * $0) }
         let (probabilities, frames) = try Nemotron3Diarizer(config: .offline, models: loaded)
-            .processComplete(samples) { progress(readShare + (1 - readShare) * $0) }
+            .processComplete(try await recording()) { progress(readShare + (1 - readShare) * $0) }
         // The segments are in order of their start, so numbering on first sight numbers speakers by first turn.
         var number: [Int: Int] = [:]
         return Nemotron3Diarizer.segments(probabilities: probabilities, frameCount: frames).map { segment in
