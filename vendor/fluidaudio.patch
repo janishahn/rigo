@@ -250,3 +250,16 @@ index d3c8ce3b..d0c0070f 100644
              return true
          }) {}
  
+diff --git a/Sources/FluidAudio/Shared/AudioSourceFactory.swift b/Sources/FluidAudio/Shared/AudioSourceFactory.swift
+--- a/Sources/FluidAudio/Shared/AudioSourceFactory.swift
++++ b/Sources/FluidAudio/Shared/AudioSourceFactory.swift
+@@ -38,6 +38,9 @@
+                 throw AudioSourceError.processingFailed(
+                     "Unsupported audio format \(inputFormat); failed to create converter")
+             }
++            // Average the channels, as AudioConverter does: by default a converter to mono keeps only the first
++            // channel, and a recording with each speaker on a channel would lose one of them.
++            converter.downmix = true
+ 
+             logger.debug(
+                 "Streaming conversion \(inputFormat.sampleRate)Hz×\(inputFormat.channelCount)ch → \(targetFormat.sampleRate)Hz×\(targetFormat.channelCount)ch"

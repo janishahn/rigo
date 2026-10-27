@@ -341,11 +341,13 @@ public enum Pipeline {
     /// The recording at 16 kHz, as FluidAudio's `AudioConverter` reads it and with its converter settings, but a piece
     /// at a time, reporting the fraction read. At this quality, converting 47 minutes takes about 25 s on an M3, and
     /// the speaker model tells speakers apart better than at faster settings: on the interviews, a DER of 9.5 %
-    /// instead of 9.9 %. Cancelling the calling task stops it within a piece.
+    /// instead of 9.9 %. The channels are averaged, so that a recording with each speaker on a channel has both.
+    /// Cancelling the calling task stops it within a piece.
     static func samples(of audio: URL, progress: (Double) -> Void) throws -> [Float] {
         let file = try AVAudioFile(forReading: audio)
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
         let converter = AVAudioConverter(from: file.processingFormat, to: format)!
+        converter.downmix = true
         converter.sampleRateConverterAlgorithm = AVSampleRateConverterAlgorithm_Mastering
         converter.sampleRateConverterQuality = AVAudioQuality.max.rawValue
         let input = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 1 << 16)!

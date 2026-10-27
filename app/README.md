@@ -3,7 +3,8 @@
 A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parakeet TDT 0.6B v3 and the speakers
 with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
 and GPU, and the passages it is least sure of again with Cohere Transcribe through MLX on the GPU. Nothing is
-uploaded; the models download once, about 1.1 GB, and 2.4 GB more for Cohere.
+uploaded; the models download once, about 1.1 GB, and 2.4 GB more for Cohere. The channels of a stereo recording
+are mixed, so that an interview recorded with a microphone per person, each on a channel, keeps both voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
