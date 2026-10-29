@@ -199,6 +199,15 @@ public enum SecondOpinion {
         let checker = NSSpellChecker.shared
         guard let language = locale.language.languageCode?.identifier, checker.availableLanguages.contains(language)
         else { return alternatives }
+        // The spell checker's service loads most of a language's words, names and colloquial forms among them, in the
+        // background when it first checks that language, and rejects them until then; a check it does not answer
+        // within 0.4 s counts as accepted. macOS stops the service when memory runs short, as while Cohere runs, so
+        // it often starts afresh here. Completions are answered from those words, loaded first, so it is asked for
+        // them until it answers.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while (checker.completions(
+            forPartialWordRange: NSRange(location: 0, length: 0), in: "", language: language, inSpellDocumentWithTag: 0
+        ) ?? []).isEmpty, ContinuousClock.now < deadline {}
         return alternatives.map { alternative in
             var alternative = alternative
             let text = words[alternative.words].map(\.text).joined(separator: " ")
