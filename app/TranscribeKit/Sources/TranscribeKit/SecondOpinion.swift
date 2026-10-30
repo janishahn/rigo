@@ -199,15 +199,7 @@ public enum SecondOpinion {
         let checker = NSSpellChecker.shared
         guard let language = locale.language.languageCode?.identifier, checker.availableLanguages.contains(language)
         else { return alternatives }
-        // The spell checker's service loads most of a language's words, names and colloquial forms among them, in the
-        // background when it first checks that language, and rejects them until then; a check it does not answer
-        // within 0.4 s counts as accepted. macOS stops the service when memory runs short, as while Cohere runs, so
-        // it often starts afresh here. Completions are answered from those words, loaded first, so it is asked for
-        // them until it answers.
-        let deadline = ContinuousClock.now + .seconds(10)
-        while (checker.completions(
-            forPartialWordRange: NSRange(location: 0, length: 0), in: "", language: language, inSpellDocumentWithTag: 0
-        ) ?? []).isEmpty, ContinuousClock.now < deadline {}
+        checker.loadWords(of: language)
         return alternatives.map { alternative in
             var alternative = alternative
             let text = words[alternative.words].map(\.text).joined(separator: " ")
@@ -222,5 +214,19 @@ public enum SecondOpinion {
     /// A word's letters and digits in lower case.
     private static func key(_ text: String) -> String {
         String(String.UnicodeScalarView(text.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
+    }
+}
+
+extension NSSpellChecker {
+    /// Waits, at most 10 s, until the spell checker's service has loaded all its words of the language. It loads most
+    /// of them, names and colloquial forms among them, in the background when it first checks a language, and
+    /// rejects them until then; a check it does not answer within 0.4 s counts as accepted. macOS stops the service
+    /// when memory runs short, as while Cohere runs, so it often starts afresh. Completions are answered from those
+    /// words, loaded first, so it is asked for them until it answers.
+    public func loadWords(of language: String) {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while (completions(
+            forPartialWordRange: NSRange(location: 0, length: 0), in: "", language: language, inSpellDocumentWithTag: 0
+        ) ?? []).isEmpty, ContinuousClock.now < deadline {}
     }
 }

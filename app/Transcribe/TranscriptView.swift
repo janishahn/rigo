@@ -613,8 +613,10 @@ struct TranscriptView: NSViewRepresentable {
         private func correctFurther(from visit: (paragraph: Int, corrections: [Int: String])) {
             guard !showsOriginal, let language = spellLanguage, let textView else { return }
             let p = visit.paragraph
+            var loaded: Set<String> = []
             let rejected = { (word: String, language: String) in
-                NSSpellChecker.shared.checkSpelling(
+                if loaded.insert(language).inserted { NSSpellChecker.shared.loadWords(of: language) }
+                return NSSpellChecker.shared.checkSpelling(
                     of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
                 ).location != NSNotFound
             }
