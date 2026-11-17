@@ -17,7 +17,7 @@ Address things like this:
 - A paragraph: `p` and the number of its first word, such as `p40`.
 - Words: `w` and their numbers, such as `w24` or `w24-26`. `transcribe transcript show --words` gives each word's.
 - A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` is words added after word 47, `c+48` words added at the start of the paragraph that begins with word 48.
-- Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`, and `l9.0-2` for a second laugh at the same moment. `transcript show` lists it under its paragraph.
+- Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`. Laughs that start at the same moment are `l9.0-1`, `l9.0-2` and so on, and `l9.0` then names none of them. `transcript show` lists laughter under its paragraph.
 - A speaker: their number, from 1, or their name.
 
 Word numbers count the words as the speech recognizer wrote them, from 0. They stay the same while the user corrects the text around them, so addresses stay valid.

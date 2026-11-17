@@ -7,7 +7,7 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 3
+    static let protocolVersion = 4
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Transcribe/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
@@ -295,10 +295,10 @@ final class OpenProjects {
             else { return .success(changed(id, in: window, name: "", dryRun: dryRun, before: before, after: before, later: [])) }
             var later: [Change.Correction] = []
             if fixLater, let old = before.transcript, let new = after.transcript, let language = new.spellLanguage {
-                for (p, paragraph) in new.paragraphs.enumerated() where old.paragraphs.contains(paragraph) {
+                for paragraph in new.paragraphs where old.paragraphs.contains(paragraph) {
                     let earlier = old.wordCorrections(in: paragraph)
                     guard new.wordCorrections(in: paragraph) != earlier else { continue }
-                    later += new.laterCorrections(since: earlier, inParagraph: p, language: language)
+                    later += new.laterCorrections(since: earlier, in: paragraph.words, language: language)
                 }
             }
             let corrected = after
@@ -585,17 +585,25 @@ enum AgentCommand {
             if case .otherCopy = state { try FileManager.default.removeItem(atPath: link) }
             try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: executable)
         } else {
-            try asAdministrator("mkdir -p \(quoted(folder)) && ln -sfn \(quoted(executable)) \(quoted(link))")
+            let seen = unchanged(try? FileManager.default.destinationOfSymbolicLink(atPath: link))
+            try asAdministrator("mkdir -p \(quoted(folder)) && if \(seen); then ln -sfn \(quoted(executable)) \(quoted(link)); fi")
         }
     }
 
     static func remove() throws {
-        guard state == .installed else { return }
+        guard state == .installed, let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else { return }
         if FileManager.default.isWritableFile(atPath: folder) {
             try FileManager.default.removeItem(atPath: link)
         } else {
-            try asAdministrator("rm -f \(quoted(link))")
+            try asAdministrator("if \(unchanged(destination)); then rm -f \(quoted(link)); fi")
         }
+    }
+
+    /// A shell test that the command's name is as the app saw it before macOS asked for the password, which the user
+    /// may take their time over: a link to `destination`, or nothing when nil.
+    private static func unchanged(_ destination: String?) -> String {
+        destination.map { "[ \"$(readlink \(quoted(link)))\" = \(quoted($0)) ]" }
+            ?? "[ ! -e \(quoted(link)) ] && [ ! -L \(quoted(link)) ]"
     }
 
     /// At launch: after the app moved, a link left pointing at its old place points at it again, when that needs no

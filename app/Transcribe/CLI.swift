@@ -322,18 +322,23 @@ enum CLI {
         }
     }
 
-    /// A file or folder read by plain file calls: `FileWrapper(url:)` asks Launch Services, which agents' sandboxes block.
+    /// A project's files that `Project(file:isTranscript:)` reads, and no others: its index and the transcripts the index
+    /// names. By plain file calls: `FileWrapper(url:)` asks Launch Services, which agents' sandboxes block.
     private static func read(_ url: URL) throws -> FileWrapper {
-        var isFolder: ObjCBool = false
-        FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
         let file: FileWrapper
-        if isFolder.boolValue {
-            let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
-            file = FileWrapper(directoryWithFileWrappers: try Dictionary(uniqueKeysWithValues: names.map {
-                ($0, try read(url.appending(path: $0)))
-            }))
-        } else {
+        if url.pathExtension == "transcript" {
             file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
+        } else {
+            let index = try Data(contentsOf: url.appending(path: "Project.json"))
+            var transcripts: [String: FileWrapper] = [:]
+            for interview in try JSONDecoder().decode(Project.Index.self, from: index).interviews where interview.queued == nil {
+                let name = "\(interview.id.uuidString).transcript"
+                transcripts[name] = FileWrapper(regularFileWithContents: try Data(contentsOf: url.appending(path: "Transcripts/\(name)")))
+            }
+            file = FileWrapper(directoryWithFileWrappers: [
+                "Project.json": FileWrapper(regularFileWithContents: index),
+                "Transcripts": FileWrapper(directoryWithFileWrappers: transcripts),
+            ])
         }
         file.filename = url.lastPathComponent
         return file
@@ -599,6 +604,11 @@ enum CLI {
         let tokens = paragraphs.map(transcript.tokens(of:))
         let laughs = transcript.laughs(in: paragraphs) { tokens[$0] }
         let laughAddresses = transcript.laughAddresses()
+        // Each laugh's place in `laughs` takes its address, also where two are the same.
+        var unaddressed = Array(transcript.laughs?.indices ?? 0..<0)
+        let laughAddress = { (laugh: Transcript.Laugh) in
+            laughAddresses[unaddressed.remove(at: unaddressed.firstIndex { transcript.laughs![$0] == laugh }!)]
+        }
         let language = transcript.tagLanguage
         let out = paragraphs.enumerated().map { p, paragraph in
             let tag = { transcript.tag(of: $0, speaker: paragraph.speaker, language: language, name: transcript.speakerName) }
@@ -610,7 +620,7 @@ enum CLI {
                 end: tokens[p].last?.word.end ?? transcript.words[paragraph.words.upperBound - 1].end,
                 laughs: laughs[p].map { laugh, _ in
                     Laugh(
-                        address: laughAddresses[transcript.laughs!.firstIndex(of: laugh)!], tag: tag(laugh), start: laugh.start, end: laugh.end,
+                        address: laughAddress(laugh), tag: tag(laugh), start: laugh.start, end: laugh.end,
                         speakers: laugh.speakers.map(transcript.speakerName))
                 },
                 words: showsWords
@@ -836,20 +846,19 @@ enum CLI {
             case .unreachable(let reason): throw Failure(code: 4, message: reason)
             case .failed(let reason): throw Failure(code: 1, message: reason)
             }
-            guard let project else {
-                // Only the project's window transcribes.
-                let waiting = try load(url.path).project.interviews.filter {
-                    $0.queued != nil && ids?.contains($0.id.uuidString) ?? true
+            var interviews = project?.interviews ?? []
+            if project == nil {
+                // The window closed, or the app quit: the file says how far each interview got.
+                let file = try load(url.path).project
+                interviews = file.interviews.map { interview in
+                    Agent.InterviewStatus(
+                        id: interview.id.uuidString, title: interview.title,
+                        state: interview.queued != nil ? "waiting" : "transcribed",
+                        sidebar: interview.queued != nil
+                            ? String(localized: "Waiting") : file.transcripts[interview.id].map(InterviewRow.summary(of:)) ?? "")
                 }
-                guard waiting.isEmpty else {
-                    throw Failure(
-                        code: 1,
-                        message: "The project is not open in the app, so nothing transcribes "
-                            + waiting.map { "“\($0.title)”" }.joined(separator: ", ") + ". `transcribe project open` resumes.")
-                }
-                return []
             }
-            let watched = project.interviews.filter { ids?.contains($0.id) ?? true }
+            let watched = interviews.filter { ids?.contains($0.id) ?? true }
             if let ids, watched.count < ids.count {
                 throw Failure(
                     code: 1,
@@ -857,6 +866,13 @@ enum CLI {
             }
             let going = watched.filter { $0.state == "waiting" || $0.state == "working" }
             if going.isEmpty { return watched }
+            guard project != nil else {
+                // Only the project's window transcribes.
+                throw Failure(
+                    code: 1,
+                    message: "The project is not open in the app, so nothing transcribes "
+                        + going.map { "“\($0.title)”" }.joined(separator: ", ") + ". `transcribe project open` resumes.")
+            }
             for interview in going {
                 let step = interview.sidebar.components(separatedBy: " · ").first ?? interview.sidebar
                 if let last = said[interview.id], last.step == step, Date.now.timeIntervalSince(last.at) < 30 { continue }
@@ -997,8 +1013,13 @@ enum CLI {
 
     /// A laugh by its address (l83.4).
     private static func laugh(_ address: String, in transcript: Transcript) throws -> Transcript.Laugh {
-        guard let i = transcript.laughAddresses().firstIndex(of: address) else {
-            throw Failure.notFound("There is no laughter \(address); `transcribe transcript show` lists it with its address.")
+        let addresses = transcript.laughAddresses()
+        guard let i = addresses.firstIndex(of: address) else {
+            let several = addresses.filter { $0.hasPrefix(address + "-") }
+            throw Failure.notFound(
+                several.isEmpty
+                    ? "There is no laughter \(address); `transcribe transcript show` lists it with its address."
+                    : "\(several.count) laughs start at \(address) now: \(several.joined(separator: ", ")). Give one of these.")
         }
         return transcript.laughs![i]
     }
@@ -1059,10 +1080,12 @@ enum CLI {
 
     private static func assignSpeaker(_ invocation: Invocation) throws {
         let (loaded, interview, transcript) = try target(invocation)
-        let (words, _) = try words(at: invocation.arguments[2], in: transcript)
+        let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
         // A new speaker is the app's to number, when it makes the change.
         let speaker = try speaker(invocation.arguments[3], in: transcript, new: true)
-        try make(.assign(words, to: speaker < transcript.speakerCount ? speaker : nil), of: interview, in: loaded, invocation)
+        try make(
+            .assign(words, to: speaker < transcript.speakerCount ? speaker : nil, paragraph: paragraph), of: interview, in: loaded,
+            invocation)
     }
 
     private static func addLaugh(_ invocation: Invocation) throws {

@@ -124,9 +124,10 @@ struct TranscriptView: NSViewRepresentable {
         /// The popover for the mark being checked, and that mark.
         private var checkPopover: NSPopover?
         private(set) var checking: (paragraph: Int, mark: Mark)?
-        /// The paragraph the caret is in, with its corrections of single words as they were when the caret came in or
-        /// undo, redo or an agent last changed the transcript: those made since are the user's.
-        private var visit: (paragraph: Int, corrections: [Int: String])?
+        /// The paragraph the caret is in, by its recognized words, with its corrections of single words as they were
+        /// when the caret came in or undo, redo or an agent last changed the transcript: those made since are the
+        /// user's. Its words stay the same when a change of speakers splits the paragraph.
+        private var visit: (words: Range<Int>, corrections: [Int: String])?
         /// Where the text changed last: the caret there goes on typing, as do the moves of a key that composes a
         /// character.
         private var typed: NSRange?
@@ -228,12 +229,11 @@ struct TranscriptView: NSViewRepresentable {
             }
             // What undo, redo, an agent or the transcriber changed is not the user's correction to carry further on;
             // the user's own since they entered the paragraph still are.
-            if last?.origin != .window, let visit, visit.paragraph < paragraphs.count {
-                let paragraph = paragraphs[visit.paragraph]
-                let was = old.wordCorrections(in: paragraph), now = transcript.wordCorrections(in: paragraph)
+            if last?.origin != .window, let visit {
+                let was = old.wordCorrections(of: visit.words), now = transcript.wordCorrections(of: visit.words)
                 var corrections = visit.corrections
                 for word in Set(was.keys).union(now.keys) where was[word] != now[word] { corrections[word] = now[word] }
-                self.visit = (visit.paragraph, corrections)
+                self.visit = (visit.words, corrections)
             }
         }
 
@@ -656,7 +656,7 @@ struct TranscriptView: NSViewRepresentable {
                 document.edits.closeTyping(id)
             }
             let p = paragraphIndex(at: location)
-            if visit?.paragraph != p {
+            if visit?.words != paragraphs[p].words {
                 DispatchQueue.main.async { [weak self] in self?.enter(paragraph: p) }
             }
             // Typing takes the style of its paragraph, including its spacing.
@@ -695,16 +695,15 @@ struct TranscriptView: NSViewRepresentable {
         /// further on (`Transcript.laterCorrections`), as a change of its own that undo takes back first.
         private func enter(paragraph p: Int) {
             storeEdits()
-            guard let textView, visit?.paragraph != p, paragraphIndex(at: textView.selectedRange().location) == p
+            guard let textView, paragraphIndex(at: textView.selectedRange().location) == p, visit?.words != paragraphs[p].words
             else { return }
-            if let visit, visit.paragraph < paragraphs.count, !showsOriginal, let spellLanguage {
-                let corrections = transcript.laterCorrections(
-                    since: visit.corrections, inParagraph: visit.paragraph, language: spellLanguage)
+            if let visit, !showsOriginal, let spellLanguage {
+                let corrections = transcript.laterCorrections(since: visit.corrections, in: visit.words, language: spellLanguage)
                 if !corrections.isEmpty, make(.laterCorrections(corrections), showing: .keep) {
                     editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
                 }
             }
-            visit = (p, transcript.wordCorrections(in: paragraphs[p]))
+            visit = (paragraphs[p].words, transcript.wordCorrections(in: paragraphs[p]))
         }
 
         // MARK: Actions on marks
@@ -889,7 +888,7 @@ struct TranscriptView: NSViewRepresentable {
         func assign(_ words: Range<Int>, to speaker: Int) {
             guard !showsOriginal, transcript.speakers[words].contains(where: { $0 != speaker }) else { return }
             closeCheck()
-            make(.assign(words, to: speaker < transcript.speakerCount ? speaker : nil), showing: .keep)
+            make(.assign(words, to: speaker < transcript.speakerCount ? speaker : nil, paragraph: false), showing: .keep)
         }
 
         /// Adds, changes or removes a laugh, as one step that can be undone.

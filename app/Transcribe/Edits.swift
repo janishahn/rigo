@@ -27,8 +27,9 @@ enum Change: Codable, Sendable {
     case revertAll
     /// A speaker's name, empty for the default, or colour; nil leaves it as it is.
     case speaker(Int, name: String?, color: Int?)
-    /// Recognized words given to a speaker, or to a new one (nil).
-    case assign(Range<Int>, to: Int?)
+    /// Recognized words given to a speaker, or to a new one (nil); with `paragraph`, a paragraph's words, which must
+    /// still be one paragraph.
+    case assign(Range<Int>, to: Int?, paragraph: Bool)
     /// A laugh added, changed or removed.
     case laugh(old: Transcript.Laugh?, new: Transcript.Laugh?)
     /// Terms added to the dictionary and taken out of it.
@@ -179,20 +180,20 @@ extension InterviewState {
     }
 
     /// `now` with the words that `back` has in place of `base`'s, except where `now` changed the same words: there
-    /// the later change stays.
+    /// the later change stays. The white space between words stays as each text has it.
     private static func merge(_ base: String, now: String, back: String) -> String {
-        let a = base.split(whereSeparator: \.isWhitespace), b = back.split(whereSeparator: \.isWhitespace)
-        var c = now.split(whereSeparator: \.isWhitespace)
-        let later = hunks(a, c)
+        let a = spacedWords(base).map(\.word), b = spacedWords(back)
+        var c = spacedWords(now)
+        let later = hunks(a, c.map(\.word))
         let clash = { (x: Range<Int>, y: Range<Int>) in
             x.isEmpty || y.isEmpty ? x.lowerBound <= y.upperBound && y.lowerBound <= x.upperBound : x.overlaps(y)
         }
         // From the end, so the places of the words before stay as they are.
-        for undo in hunks(a, b).reversed() where !later.contains(where: { clash($0.x, undo.x) }) {
+        for undo in hunks(a, b.map(\.word)).reversed() where !later.contains(where: { clash($0.x, undo.x) }) {
             let shift = later.filter { $0.x.upperBound <= undo.x.lowerBound }.reduce(0) { $0 + $1.y.count - $1.x.count }
             c.replaceSubrange(undo.x.lowerBound + shift..<undo.x.upperBound + shift, with: b[undo.y])
         }
-        return c.joined(separator: " ")
+        return joined(c)
     }
 
     /// Where `y` differs from `x`: the words of `x` and those of `y` in their place, between the words they share.
@@ -233,6 +234,24 @@ extension InterviewState {
     }
 }
 
+/// A text's words, split at white space as `Transcript.tokens(of:)` splits it, each with the white space before it.
+private func spacedWords(_ text: String) -> [(space: Substring, word: Substring)] {
+    var out: [(space: Substring, word: Substring)] = [], i = text.startIndex
+    while i < text.endIndex {
+        let start = i
+        while i < text.endIndex, text[i].isWhitespace { i = text.index(after: i) }
+        let word = i
+        while i < text.endIndex, !text[i].isWhitespace { i = text.index(after: i) }
+        if word < i { out.append((text[start..<word], text[word..<i])) }
+    }
+    return out
+}
+
+/// Words with the white space before each: none before the first, and a space between words that have none.
+private func joined(_ words: [(space: Substring, word: Substring)]) -> String {
+    words.enumerated().map { n, w in (n == 0 ? "" : w.space.isEmpty ? " " : String(w.space)) + w.word }.joined()
+}
+
 extension Transcript {
     mutating func apply(_ change: Change) throws {
         switch change {
@@ -265,7 +284,8 @@ extension Transcript {
                 }
                 speakerColors[speaker] = color
             }
-        case .assign(let range, let speaker):
+        case .assign(let range, let speaker, let paragraph):
+            if paragraph, !paragraphs.contains(where: { $0.words == range }) { throw Self.notAsItWas(range) }
             try assign(range, to: speaker ?? speakerCount)
         case .laugh(let old, let new):
             if let new, new.speakers.contains(where: { !(0..<speakerCount).contains($0) }) {
@@ -291,12 +311,7 @@ extension Transcript {
     /// Stores a paragraph's text, as a correction unless it is the recognized text, and the laughs whose tags went or
     /// came with it.
     private mutating func setText(_ new: Change.ParagraphText) throws {
-        guard let paragraph = paragraphs.first(where: { $0.words == new.words }) else {
-            throw Refusal(message: """
-                The paragraph p\(new.words.lowerBound) is not as it was: words were given to another speaker. Read the \
-                transcript again.
-                """)
-        }
+        guard let paragraph = paragraphs.first(where: { $0.words == new.words }) else { throw Self.notAsItWas(new.words) }
         // One line, as pasting makes it: a line break starts a paragraph in the window.
         let text = new.text.contains(where: \.isNewline) ? new.text.split(whereSeparator: \.isNewline).joined(separator: " ") : new.text
         // Corrections of paragraphs the words were in before a change of speakers go too.
@@ -310,6 +325,13 @@ extension Transcript {
             if let i = laughs.firstIndex(of: laugh) { laughs.remove(at: i) }
         }
         self.laughs = (laughs + new.added).sorted { $0.start < $1.start }
+    }
+
+    private static func notAsItWas(_ paragraph: Range<Int>) -> Refusal {
+        Refusal(message: """
+            The paragraph p\(paragraph.lowerBound) is not as it was: words were given to another speaker. Read the \
+            transcript again.
+            """)
     }
 
     /// Writes anew the words of a paragraph at `tokens` (`tokens(of:)`: the recognized words, or the corrected text
@@ -421,13 +443,15 @@ extension Transcript {
         guard speaker >= 0, speaker <= speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
         guard speakers[range].contains(where: { $0 != speaker }) else { return }
         let old = paragraphs
-        // Each word as it reads, in order, with the recognized word it starts at; added words go with the word before,
-        // or at the start of a paragraph with its first.
-        var reading: [(text: String, word: Int?)] = []
+        // Each word as it reads, in order, with the white space before it and the recognized word it starts at; added
+        // words go with the word before, or at the start of a paragraph with its first.
+        var reading: [(space: Substring, word: Substring, recognized: Int?)] = []
         for paragraph in old {
             var first: Int? = paragraph.words.lowerBound
-            for token in tokens(of: paragraph) {
-                reading.append((token.word.text, token.recognized.isEmpty ? first : token.recognized.lowerBound))
+            // A corrected paragraph's tokens are its words split at white space.
+            let spaces = edits.contains { $0.words == paragraph.words } ? spacedWords(text(of: paragraph)).map(\.space) : nil
+            for (n, token) in tokens(of: paragraph).enumerated() {
+                reading.append((spaces?[n] ?? " ", Substring(token.word.text), token.recognized.isEmpty ? first : token.recognized.lowerBound))
                 if !token.recognized.isEmpty { first = nil }
             }
         }
@@ -439,14 +463,14 @@ extension Transcript {
         }
         speakerChanges.append(SpeakerChange(words: range, speaker: speaker))
         let new = paragraphs, kept = Set(old.map(\.words))
-        var texts = Array(repeating: [String](), count: new.count)
+        var texts = Array(repeating: [(space: Substring, word: Substring)](), count: new.count)
         var q = 0
-        for (text, word) in reading {
-            if let word { q = new.firstIndex { $0.words.contains(word) } ?? q }
-            texts[q].append(text)
+        for (space, word, recognized) in reading {
+            if let recognized { q = new.firstIndex { $0.words.contains(recognized) } ?? q }
+            texts[q].append((space, word))
         }
         for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) {
-            try setText(Change.ParagraphText(words: paragraph.words, text: texts[q].joined(separator: " ")))
+            try setText(Change.ParagraphText(words: paragraph.words, text: joined(texts[q])))
         }
     }
 
@@ -511,14 +535,17 @@ extension Transcript {
         }
     }
 
-    /// The laughs' addresses, in their order: `l` and the second each starts at, to a tenth, then `-2`, `-3` for
-    /// further laughs at the same.
+    /// The laughs' addresses, in their order: `l` and the second each starts at, to a tenth. Laughs that start at the
+    /// same get `-1`, `-2` and so on; the address without a number then names none of them, so one read before a
+    /// second laugh came there cannot change the wrong one.
     func laughAddresses() -> [String] {
-        var count: [String: Int] = [:]
-        return (laughs ?? []).map { laugh in
-            let address = "l" + String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), laugh.start)
-            count[address, default: 0] += 1
-            return count[address] == 1 ? address : "\(address)-\(count[address]!)"
+        let starts = (laughs ?? []).map { "l" + String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), $0.start) }
+        var count: [String: Int] = [:], seen: [String: Int] = [:]
+        for start in starts { count[start, default: 0] += 1 }
+        return starts.map { start in
+            guard count[start]! > 1 else { return start }
+            seen[start, default: 0] += 1
+            return "\(start)-\(seen[start]!)"
         }
     }
 }
@@ -545,6 +572,15 @@ extension Transcript {
         return out
     }
 
+    /// The word corrections (`wordCorrections(in:)`) of recognized words, in whichever paragraphs they are now.
+    func wordCorrections(of words: Range<Int>) -> [Int: String] {
+        var out: [Int: String] = [:]
+        for paragraph in paragraphs where paragraph.words.overlaps(words) {
+            for (i, text) in wordCorrections(in: paragraph) where words.contains(i) { out[i] = text }
+        }
+        return out
+    }
+
     /// The corrections made in a paragraph since `earlier` of its word corrections, applied to the same recognized word
     /// further on, where nobody has changed it or said it is right. A correction counts when it replaces a word of at
     /// least 4 letters that the spell checker knows neither in the transcript's language nor in English, whatever the
@@ -552,11 +588,13 @@ extension Transcript {
     /// up, which it makes up again where the same is said. Words are compared with their case, apart from the first
     /// letter, and without their punctuation, which each keeps. On the benchmark's oral history (26 hours) that
     /// replaces 11 words an hour, 85 % of them rightly and none that was right; the others get the name in another
-    /// form ("Zwickau" where "Zwickauer" was said).
+    /// form ("Zwickau" where "Zwickauer" was said). The paragraph is its recognized words `visited`, which may be in two
+    /// paragraphs now that their speakers changed.
     @MainActor
-    func laterCorrections(since earlier: [Int: String], inParagraph p: Int, language: String) -> [Change.Correction] {
+    func laterCorrections(since earlier: [Int: String], in visited: Range<Int>, language: String) -> [Change.Correction] {
         let paragraphs = paragraphs
-        guard p < paragraphs.count else { return [] }
+        let here = paragraphs.indices.filter { paragraphs[$0].words.overlaps(visited) }
+        guard let p = here.first else { return [] }
         var loaded: Set<String> = []
         let rejected = { (word: String, language: String) in
             if loaded.insert(language).inserted { NSSpellChecker.shared.loadWords(of: language) }
@@ -564,19 +602,22 @@ extension Transcript {
                 of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
             ).location != NSNotFound
         }
-        let tokens = tokens(of: paragraphs[p])
         // The words each recognized form was corrected to, with the first recognized word corrected.
         var learned: [String: [(word: String, after: Int)]] = [:]
-        for (i, text) in wordCorrections(in: paragraphs[p]).sorted(by: { $0.key < $1.key }) where earlier[i] != text {
-            let old = Self.parts(of: words[i].text).core, word = Self.parts(of: text).core
-            let j = tokens.firstIndex { $0.changed && $0.recognized == i..<i + 1 }!
-            let sentenceStart = j == 0 || tokens[j - 1].word.text.last.map(".?!:".contains) == true
-            guard old.count >= 4, let first = word.first, Self.key(old) != Self.key(word),
-                !word.contains(where: \.isNumber), rejected(word, language) || first.isUppercase && !sentenceStart,
-                [old, old.prefix(1).uppercased() + old.dropFirst(), old.prefix(1).lowercased() + old.dropFirst()]
-                    .allSatisfy({ rejected($0, language) && rejected($0, "en") })
-            else { continue }
-            learned[Self.key(old), default: []].append((word, i))
+        for q in here {
+            let tokens = tokens(of: paragraphs[q])
+            for (i, text) in wordCorrections(in: paragraphs[q]).sorted(by: { $0.key < $1.key })
+            where visited.contains(i) && earlier[i] != text {
+                let old = Self.parts(of: words[i].text).core, word = Self.parts(of: text).core
+                let j = tokens.firstIndex { $0.changed && $0.recognized == i..<i + 1 }!
+                let sentenceStart = j == 0 || tokens[j - 1].word.text.last.map(".?!:".contains) == true
+                guard old.count >= 4, let first = word.first, Self.key(old) != Self.key(word),
+                    !word.contains(where: \.isNumber), rejected(word, language) || first.isUppercase && !sentenceStart,
+                    [old, old.prefix(1).uppercased() + old.dropFirst(), old.prefix(1).lowercased() + old.dropFirst()]
+                        .allSatisfy({ rejected($0, language) && rejected($0, "en") })
+                else { continue }
+                learned[Self.key(old), default: []].append((word, i))
+            }
         }
         // A form corrected to two different words is left alone.
         let rules = learned.compactMapValues { Set($0.map(\.word)).count == 1 ? $0[0] : nil }

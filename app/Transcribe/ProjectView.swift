@@ -368,12 +368,14 @@ struct InterviewRow: View {
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
+        return (Self.summary(of: transcript), false, nil)
+    }
+
+    /// The line under a transcribed interview's name: its length, speakers, and words to check.
+    nonisolated static func summary(of transcript: Transcript) -> String {
         let checks = transcript.review.filter(\.mark.needsCheck).count
-        let speakers = transcript.speakerCount
-        return (
-            String(localized: "\(ProgressDetail.length(transcript.duration)) · \(speakers) speakers")
-                + (checks > 0 ? " · " + String(localized: "\(checks) to check") : ""), false, nil
-        )
+        return String(localized: "\(ProgressDetail.length(transcript.duration)) · \(transcript.speakerCount) speakers")
+            + (checks > 0 ? " · " + String(localized: "\(checks) to check") : "")
     }
 }
 

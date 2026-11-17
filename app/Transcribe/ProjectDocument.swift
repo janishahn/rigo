@@ -139,11 +139,9 @@ final class ProjectDocument: ReferenceFileDocument {
 
     /// SwiftUI reads and saves documents on other threads than the main one.
     private let storage: Mutex<Project>
-    /// The target of the undo entries that only mark the document as edited, so clearing them clears nothing else.
-    private let editMarker = EditMarker()
-    private final class EditMarker: Sendable {}
-    /// The revision of each transcript file last written, to reuse unchanged files when saving.
-    private let written = Mutex<[UUID: Int]>([:])
+    /// The revision of each transcript file last made for saving, and when it was made, to reuse unchanged files. An
+    /// existing file older than that is from before a save that failed, so it is not taken for the newer.
+    private let written = Mutex<[UUID: (revision: Int, made: Date)]>([:])
 
     var project: Project { storage.withLock { $0 } }
     /// The history of each interview's changes, for undo.
@@ -185,22 +183,25 @@ final class ProjectDocument: ReferenceFileDocument {
         // Saved as a project for the first time, the existing file is that transcript; asking it for children throws.
         let package = configuration.existingFile.flatMap { $0.isDirectory ? $0 : nil }
         let existing = package?.fileWrappers?["Transcripts"]?.fileWrappers ?? [:]
-        let written = written.withLock { $0 }
+        let written = written.withLock { $0 }, made = Date.now
         var files: [String: FileWrapper] = [:]
-        var now: [UUID: Int] = [:]
+        var now: [UUID: (revision: Int, made: Date)] = [:]
         for (id, transcript) in snapshot.transcripts {
             let name = "\(id.uuidString).transcript"
             let revision = snapshot.revisions[id] ?? 0
-            if let old = existing[name], written[id] == revision {
+            if let old = existing[name], let last = written[id], last.revision == revision,
+                let date = old.fileAttributes[FileAttributeKey.modificationDate.rawValue] as? Date, date >= last.made
+            {
                 // Left as it is: it has its name, and naming it again reads the folders that hold it, which an earlier
                 // save may be letting go of on another thread.
                 files[name] = old
+                now[id] = last
             } else {
                 let file = FileWrapper(regularFileWithContents: try encoder.encode(transcript))
                 file.preferredFilename = name
                 files[name] = file
+                now[id] = (revision, made)
             }
-            now[id] = revision
         }
         self.written.withLock { $0 = now }
         return try Project.package(of: snapshot, transcripts: files)
@@ -224,13 +225,12 @@ final class ProjectDocument: ReferenceFileDocument {
         }
     }
 
-    /// Marks the document as edited by a change that is not undone on its own. Registering with the undo manager
-    /// marks it; the entry is cleared on the next turn of the run loop.
+    /// Marks the document as edited, so it is saved, through the document AppKit keeps for it, whose undo manager the
+    /// window has. Not by registering an undo entry, as SwiftUI documents usually are: undo goes by `edits`, and an
+    /// entry taken out again before its undo group closed left the document unmarked.
     @MainActor
     private func markEdited(_ undoManager: UndoManager?) {
-        let marker = editMarker
-        undoManager?.registerUndo(withTarget: marker) { _ in }
-        DispatchQueue.main.async { undoManager?.removeAllActions(withTarget: marker) }
+        NSDocumentController.shared.documents.first { $0.undoManager === undoManager }?.updateChangeCount(.changeDone)
     }
 
     /// Adds a recording to transcribe, as the newest interview.
