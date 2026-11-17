@@ -325,7 +325,7 @@ enum CLI {
     }
 
     private static func guide(_ invocation: Invocation) throws {
-        guard let url = Bundle.main.url(forResource: "AGENTS", withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8)
+        guard let url = Bundle.main.url(forResource: "Guide", withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8)
         else { throw Failure(code: 1, message: "The guide is missing from the app.") }
         print(text, terminator: "")
     }
