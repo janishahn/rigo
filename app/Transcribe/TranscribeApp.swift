@@ -54,6 +54,7 @@ struct TranscribeApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentServer.start()
+        AgentCommand.repair()
         Task { await announceUpdate() }
     }
 
@@ -101,10 +102,60 @@ struct SettingsView: View {
                     "A larger speech model, for fewer wrong words where the audio is hard. It downloads once (2.4 GB) and takes about 4 GB of memory while it runs, so it starts off on Macs with 8 GB. Applies to recordings transcribed from then on."
                 )
             }
+            AgentCommandRow()
         }
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Installs or removes the `transcribe` command (`AgentCommand`).
+struct AgentCommandRow: View {
+    @State private var state = AgentCommand.state
+    @State private var problem: String?
+
+    var body: some View {
+        LabeledContent {
+            if state == .installed {
+                HStack {
+                    Text("Installed").foregroundStyle(.secondary)
+                    Button("Remove") { act(AgentCommand.remove) }
+                }
+            } else {
+                Button("Install") { act(AgentCommand.install) }
+                    .disabled(state == .taken || state == .translocated)
+            }
+        } label: {
+            Text("Install the app for your agents")
+            if let problem {
+                Text("That did not work: \(problem)")
+            } else {
+                switch state {
+                case .notInstalled:
+                    Text("Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once. Nothing else happens.")
+                case .installed:
+                    EmptyView()
+                case .otherCopy(let app):
+                    Text("Installed for the copy at \((app as NSString).abbreviatingWithTildeInPath); installing switches to this one.")
+                case .taken:
+                    Text("Another program already has the name “transcribe”; the app leaves it alone.")
+                case .translocated:
+                    Text("Move Transcribe to the Applications folder first; until then, macOS runs it from a temporary place.")
+                }
+            }
+        }
+        .onAppear { state = AgentCommand.state }
+    }
+
+    private func act(_ action: () throws -> Void) {
+        do {
+            try action()
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+        }
+        state = AgentCommand.state
     }
 }
 

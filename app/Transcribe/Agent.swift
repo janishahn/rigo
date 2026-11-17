@@ -224,6 +224,81 @@ enum AgentServer {
     }
 }
 
+/// The `transcribe` command on the PATH, which the user installs in Settings: a link in /usr/local/bin to the app's
+/// executable, which `Entry` follows back into the app.
+@MainActor
+enum AgentCommand {
+    static let link = "/usr/local/bin/transcribe"
+    private static let folder = "/usr/local/bin"
+
+    enum State: Equatable {
+        case notInstalled
+        case installed
+        /// A link to another copy of the app, at this path; it may have moved since.
+        case otherCopy(String)
+        /// Another program has the name, which the app leaves alone.
+        case taken
+        /// macOS runs the app from a temporary place until it is moved, so a link to it would not last.
+        case translocated
+    }
+
+    static var state: State {
+        if Bundle.main.bundlePath.contains("/AppTranslocation/") { return .translocated }
+        guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else {
+            return FileManager.default.fileExists(atPath: link) ? .taken : .notInstalled
+        }
+        let target = URL(fileURLWithPath: destination, relativeTo: URL(fileURLWithPath: folder, isDirectory: true))
+        guard target.path.hasSuffix(".app/Contents/MacOS/Transcribe") else { return .taken }
+        if target.canonicalPath == Bundle.main.executableURL!.canonicalPath { return .installed }
+        return .otherCopy(target.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path)
+    }
+
+    /// Links the command to this copy of the app, in place of a link to another copy. macOS asks for the user's
+    /// password when the folder needs it; nothing happens when they cancel.
+    static func install() throws {
+        let executable = Bundle.main.executableURL!.path
+        if FileManager.default.isWritableFile(atPath: folder) {
+            if case .otherCopy = state { try FileManager.default.removeItem(atPath: link) }
+            try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: executable)
+        } else {
+            try asAdministrator("mkdir -p \(quoted(folder)) && ln -sfn \(quoted(executable)) \(quoted(link))")
+        }
+    }
+
+    static func remove() throws {
+        if FileManager.default.isWritableFile(atPath: folder) {
+            try FileManager.default.removeItem(atPath: link)
+        } else {
+            try asAdministrator("rm -f \(quoted(link))")
+        }
+    }
+
+    /// At launch: after the app moved, a link left pointing at its old place points at it again, when that needs no
+    /// password.
+    static func repair() {
+        guard case .otherCopy(let app) = state, !FileManager.default.fileExists(atPath: app),
+            FileManager.default.isWritableFile(atPath: folder)
+        else { return }
+        try? install()
+    }
+
+    struct Failure: LocalizedError {
+        var errorDescription: String?
+    }
+
+    private static func asAdministrator(_ command: String) throws {
+        let literal = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        var error: NSDictionary?
+        NSAppleScript(source: "do shell script \"\(literal)\" with administrator privileges")?.executeAndReturnError(&error)
+        guard let error, error[NSAppleScript.errorNumber] as? Int != userCanceledErr else { return }
+        throw Failure(errorDescription: error[NSAppleScript.errorMessage] as? String)
+    }
+
+    private static func quoted(_ path: String) -> String {
+        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+}
+
 /// A Unix socket, at the level of file descriptors.
 enum Socket {
     enum Connection {

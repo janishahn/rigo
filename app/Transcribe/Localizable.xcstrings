@@ -534,6 +534,16 @@
         }
       }
     },
+    "Another program already has the name “transcribe”; the app leaves it alone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Programm heißt schon „transcribe“; die App lässt es unverändert."
+          }
+        }
+      }
+    },
     "Applies to all %lld turns and to exports.": {
       "localizations": {
         "de": {
@@ -1217,6 +1227,46 @@
     "In %@": {
       "shouldTranslate": false
     },
+    "Install": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installieren"
+          }
+        }
+      }
+    },
+    "Install the app for your agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiere die App für deine Agenten"
+          }
+        }
+      }
+    },
+    "Installed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiert"
+          }
+        }
+      }
+    },
+    "Installed for the copy at %@; installing switches to this one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installiert für die Kopie unter %@; Installieren wechselt zu dieser."
+          }
+        }
+      }
+    },
     "Interview name": {
       "localizations": {
         "de": {
@@ -1406,6 +1456,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moos"
+          }
+        }
+      }
+    },
+    "Move Transcribe to the Applications folder first; until then, macOS runs it from a temporary place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewege Transcribe zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem vorläufigen Ort aus."
           }
         }
       }
@@ -1815,6 +1875,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriges Wort prüfen"
+          }
+        }
+      }
+    },
+    "Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once. Nothing else happens.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legt eine kleine Datei in einem geschützten Systemordner ab, damit Agenten die App nutzen können. macOS fragt dafür vielleicht einmal nach deinem Passwort. Sonst passiert nichts."
           }
         }
       }
@@ -2255,6 +2325,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Terrakotta"
+          }
+        }
+      }
+    },
+    "That did not work: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt: %@"
           }
         }
       }

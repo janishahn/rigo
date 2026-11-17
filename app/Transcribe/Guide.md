@@ -83,4 +83,4 @@ The command line does not change projects yet. To change something, tell the use
 - 3: not found.
 - 4: the app could not be reached. An agent's sandbox blocks its socket, most likely; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox.
 
-Without `transcribe` on the PATH, run the app's executable, `Transcribe.app/Contents/MacOS/Transcribe`.
+The user puts `transcribe` on the PATH in the app's Settings (Einstellungen; Transcribe > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Transcribe.app/Contents/MacOS/Transcribe`.
