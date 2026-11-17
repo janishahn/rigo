@@ -53,6 +53,11 @@ All but corrections count as left to check. Review shows them all; "Show" picks 
 
 Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles), which paragraphs get their time (each, each turn's first, or none), speakers by name or as Speaker 1, 2, and whether to export all transcribed interviews.
 
+### Settings (Einstellungen; Transcribe > Settings…, ⌘,)
+
+- "Transcribe unclear passages again with Cohere Transcribe", a switch.
+- "Install the app for your agents" (Installiere die App für deine Agenten) with "Install" (Installieren): it puts `transcribe` on the PATH, and then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `transcribe`, and while the app runs from where it was downloaded: the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
+
 ### What only the user can do
 
 macOS asks the user, not you, at these moments; tell them what to expect:
@@ -63,6 +68,7 @@ macOS asks the user, not you, at these moments; tell them what to expect:
 - The first transcription downloads the speech models, about 1 GB, and needs a connection; Cohere Transcribe, an option in Settings for unclear passages, another 2.4 GB.
 - When a newer version is out, the app says so once when it starts.
 - Removing an interview asks first: it cannot be undone.
+- Installing the app for agents in Settings: macOS may ask for their password, when the folder for commands (/usr/local/bin) is protected.
 - A new project is "Untitled" (Ohne Titel) until the user saves it with File > Save and picks a place. Saved projects are saved by themselves shortly after each change, as in other Mac apps.
 
 ## How the command line reads
