@@ -56,6 +56,56 @@ struct Project: Sendable {
     }
 }
 
+extension Project {
+    /// Reads a project file: a package, or a transcript from an earlier version, which opens as a project with one
+    /// interview named after the file.
+    init(file: FileWrapper, isTranscript: Bool) throws {
+        let decoder = JSONDecoder()
+        if isTranscript {
+            guard let data = file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+            let transcript = try decoder.decode(Transcript.self, from: data)
+            let id = UUID()
+            let title = file.filename.map { ($0 as NSString).deletingPathExtension }
+                ?? (transcript.recording as NSString).deletingPathExtension
+            self.init(
+                interviews: [Interview(id: id, title: title, added: .now)], transcripts: [id: transcript],
+                revisions: [id: 1])
+            return
+        }
+        guard let files = file.fileWrappers, let index = files["Project.json"]?.regularFileContents
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let read = try decoder.decode(Project.Index.self, from: index)
+        let folder = files["Transcripts"]?.fileWrappers ?? [:]
+        var transcripts: [UUID: Transcript] = [:]
+        for interview in read.interviews where interview.queued == nil {
+            guard let data = folder["\(interview.id.uuidString).transcript"]?.regularFileContents else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
+        }
+        self.init(interviews: read.interviews, transcripts: transcripts, appliesClearMatches: read.appliesClearMatches)
+    }
+
+    /// For whoever finds a project package's files, an agent most likely: what they are, and how to use them.
+    static let readme = """
+        # Transcribe project
+
+        This folder is a project of Transcribe, a Mac app that transcribes interviews. The app reads and writes \
+        these files; do not change them by hand.
+
+        To read or change the project, use the app's command line. `transcribe guide` explains the app, what the \
+        user sees in it, and every command. If `transcribe` is not on the PATH, run \
+        `Transcribe.app/Contents/MacOS/Transcribe` instead; to find the app, run \
+        `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Transcribe"`.
+
+        - `Project.json`: the interviews and their dictionaries.
+        - `Transcripts/<interview id>.transcript`: the transcript of each transcribed interview, as JSON.
+
+        The recordings stay where the user keeps them; transcripts find them through a bookmark.
+
+        """
+}
+
 /// A project file: a package holding `Project.json` and a `.transcript` file per transcribed interview. Recordings
 /// stay where they are. The window owns a `Transcriber` that works through the interviews still to transcribe.
 final class ProjectDocument: ReferenceFileDocument {
@@ -89,31 +139,7 @@ final class ProjectDocument: ReferenceFileDocument {
 
     init(configuration: ReadConfiguration) throws {
         recordingsToAdd = Mutex([])
-        let decoder = JSONDecoder()
-        if configuration.contentType == .transcript {
-            guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
-            let transcript = try decoder.decode(Transcript.self, from: data)
-            let id = UUID()
-            let title = configuration.file.filename.map { ($0 as NSString).deletingPathExtension }
-                ?? (transcript.recording as NSString).deletingPathExtension
-            storage = Mutex(Project(
-                interviews: [Interview(id: id, title: title, added: .now)], transcripts: [id: transcript],
-                revisions: [id: 1]))
-            return
-        }
-        guard let files = configuration.file.fileWrappers, let index = files["Project.json"]?.regularFileContents
-        else { throw CocoaError(.fileReadCorruptFile) }
-        let read = try decoder.decode(Project.Index.self, from: index)
-        let folder = files["Transcripts"]?.fileWrappers ?? [:]
-        var transcripts: [UUID: Transcript] = [:]
-        for interview in read.interviews where interview.queued == nil {
-            guard let data = folder["\(interview.id.uuidString).transcript"]?.regularFileContents else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
-        }
-        storage = Mutex(Project(
-            interviews: read.interviews, transcripts: transcripts, appliesClearMatches: read.appliesClearMatches))
+        storage = Mutex(try Project(file: configuration.file, isTranscript: configuration.contentType == .transcript))
     }
 
     func snapshot(contentType: UTType) throws -> Project {
@@ -153,6 +179,7 @@ final class ProjectDocument: ReferenceFileDocument {
         return FileWrapper(directoryWithFileWrappers: [
             "Project.json": FileWrapper(regularFileWithContents: try encoder.encode(index)),
             "Transcripts": FileWrapper(directoryWithFileWrappers: files),
+            "README.md": FileWrapper(regularFileWithContents: Data(Project.readme.utf8)),
         ])
     }
 

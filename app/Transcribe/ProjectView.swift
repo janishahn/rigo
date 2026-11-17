@@ -25,6 +25,8 @@ struct ProjectView: View {
     @State private var choosing = false
     @State private var exporting = false
     @State private var problem: Problem?
+    /// The window's entry in `OpenProjects`, for the command line.
+    @State private var registration = UUID()
 
     var projectName: String {
         fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? String(localized: "Untitled")
@@ -99,9 +101,12 @@ struct ProjectView: View {
             dismissWindow(id: StartView.id)
             let dropped = document.takeRecordingsToAdd()
             if !dropped.isEmpty { add(dropped) }
+            register()
         }
+        .onChange(of: fileURL) { _, _ in register() }
         .onDisappear {
             transcriber.stop()
+            OpenProjects.shared.windows[registration] = nil
             // The last project closed: back to the start window rather than an app without a window. The document
             // leaves the document controller after its window, so this looks once it has.
             DispatchQueue.main.async {
@@ -149,6 +154,17 @@ struct ProjectView: View {
 
     private var canExport: Bool {
         selectedID.map { document.project.transcripts[$0] != nil } ?? false
+    }
+
+    /// Tells the command line about the window, and again when its file changes.
+    private func register() {
+        let editor = editor
+        OpenProjects.shared.windows[registration] = OpenProjects.Window(
+            url: fileURL, document: document, transcriber: transcriber,
+            view: { [selection = $selection, showsInspector = $showsInspector, tab = $inspectorTab, exporting = $exporting] in
+                (selection.wrappedValue, showsInspector.wrappedValue ? tab.wrappedValue : nil, exporting.wrappedValue)
+            },
+            storeEdits: { editor.transcriptView?.storeEdits() })
     }
 
     /// Stores what was typed last, then asks how to export.
@@ -312,7 +328,8 @@ struct InterviewRow: View {
         .padding(.vertical, 3)
     }
 
-    private var state: (text: String, isProblem: Bool, fraction: Double?) {
+    /// Also what `transcribe status` reports for the interview.
+    var state: (text: String, isProblem: Bool, fraction: Double?) {
         if let failure = transcriber.failures[interview.id] {
             switch failure {
             case .noSpeech: return (String(localized: "No speech found"), true, nil)

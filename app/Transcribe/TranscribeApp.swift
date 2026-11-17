@@ -4,7 +4,6 @@ import SwiftUI
 /// The app's repository on GitHub, for issues and releases.
 let repository = "janishahn/transcribe"
 
-@main
 struct TranscribeApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 
@@ -54,7 +53,12 @@ struct TranscribeApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AgentServer.start()
         Task { await announceUpdate() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        AgentServer.stop()
     }
 
     /// Asks GitHub for the latest release and says once when one is newer than this version. Without a connection,
