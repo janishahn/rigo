@@ -97,8 +97,9 @@ struct ProjectView: View {
             transcriber.undoManager = undoManager
             transcriber.start()
             editor.addToDictionary = { addTerm($0) }
-            // A project is open: the start window has done its job.
-            dismissWindow(id: StartView.id)
+            // A project is open: the start window has done its job. Not before the next turn: while its file sheet is
+            // still closing, the start window stays.
+            DispatchQueue.main.async { dismissWindow(id: StartView.id) }
             let dropped = document.takeRecordingsToAdd()
             if !dropped.isEmpty { add(dropped) }
             register()

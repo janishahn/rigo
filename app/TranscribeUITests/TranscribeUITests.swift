@@ -263,7 +263,7 @@ final class TranscribeUITests: XCTestCase {
         goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "no new project")
-        XCTAssertFalse(app.staticTexts["Drop recordings here"].exists, "the start window stayed")
+        XCTAssert(app.staticTexts["Drop recordings here"].waitForNonExistence(timeout: 5), "the start window stayed")
     }
 
     /// Adds a recording with File > Add Recording…, whose shortcut opens the panel.
