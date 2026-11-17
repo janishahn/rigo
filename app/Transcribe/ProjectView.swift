@@ -183,14 +183,10 @@ struct ProjectView: View {
         var first: UUID?
         var unreadable: [String] = []
         for url in urls {
-            guard let file = try? AVAudioFile(forReading: url) else {
+            guard let recording = Recording(reading: url) else {
                 unreadable.append(url.lastPathComponent)
                 continue
             }
-            // So the interview finds its recording later, also after it was moved or renamed.
-            let recording = Recording(
-                name: url.lastPathComponent, bookmark: try? url.bookmarkData(),
-                duration: Double(file.length) / file.processingFormat.sampleRate)
             let id = document.add(recording, undoManager: undoManager)
             first = first ?? id
         }

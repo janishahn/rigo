@@ -1,6 +1,6 @@
 # Transcribe: a guide for agents
 
-Transcribe is a Mac app that turns recorded interviews into transcripts, on the Mac itself: nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows; this command line lets you read what they work on, tell them where to look, and export transcripts.
+Transcribe is a Mac app that turns recorded interviews into transcripts, on the Mac itself: nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows; this command line lets you read what they work on, tell them where to look, add recordings to transcribe, and export transcripts.
 
 Interviews are private research data. Do not send their text anywhere unless the user asks you to.
 
@@ -77,7 +77,19 @@ When a project is open in the app, commands read it from its window, including w
 
 `transcribe status` tells what the app shows right now: which windows are open, which interview each shows and whether as transcript or progress, whether the Review or Dictionary panel is open, the line under each interview in the sidebar, and any dialog or sheet waiting for the user. Use it before you tell the user where to look.
 
-The command line does not change projects yet. To change something, tell the user what to do and where, in the words above.
+## How the command line changes projects
+
+`project create` writes a new, empty project. `project open`, `add` and `retry` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock and the project's window opens behind the window the user works in, without the start window or news of an update; nothing takes the user's keyboard. Tell the user about the window when they should look at it.
+
+`add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar: "Waiting" (Wartet), then the steps of the transcription with their progress; macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
+
+Only the project's window transcribes. When the user closes it or quits the app, its interviews wait until `transcribe project open` resumes them.
+
+`add --wait` and `wait` wait until the interviews are transcribed, telling on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on; `transcribe wait` waits again.
+
+When a recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder. `add` waits up to five minutes for their answer; `status` cannot see the question.
+
+Other changes, such as corrections, marks, speakers and the dictionary, the command line does not make yet. Tell the user what to do and where, in the words above.
 
 ## Commands
 
@@ -87,6 +99,7 @@ The command line does not change projects yet. To change something, tell the use
 - 1: failed; the message says why.
 - 2: used wrongly, or a name fits more than one interview.
 - 3: not found.
-- 4: the app could not be reached. An agent's sandbox blocks its socket, most likely; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox.
+- 4: the app could not be reached or started. An agent's sandbox blocks its socket, most likely; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. A sandbox that allows the socket still keeps the command from starting the app: ask the user to open Transcribe first.
+- 5: the wait ended before the transcriptions did; they go on in the app.
 
 The user puts `transcribe` on the PATH in the app's Settings (Einstellungen; Transcribe > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Transcribe.app/Contents/MacOS/Transcribe`.

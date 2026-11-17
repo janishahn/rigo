@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import TranscribeKit
 
 /// The command line, for agents and scripts: the app's own executable with a command as its first argument
@@ -19,7 +20,8 @@ enum CLI {
         (1, "Failed; the message says why."),
         (2, "Used wrongly: an unknown command, option or value, or a name that fits more than one interview."),
         (3, "Not found: the project, the interview, or its transcript."),
-        (4, "The app could not be reached, most likely because the agent's sandbox blocks its socket; the message says what to allow."),
+        (4, "The app could not be reached or started, most likely because the agent's sandbox blocks its socket; the message says what to allow."),
+        (5, "The wait ended before the transcriptions did; they go on in the app."),
     ]
 
     struct Option {
@@ -37,7 +39,7 @@ enum CLI {
         let run: @MainActor (Invocation) throws -> Void
 
         var usage: String {
-            ([name] + arguments.map { "<\($0)>" }
+            ([name] + arguments.map { $0.hasSuffix("...") ? "<\($0.dropLast(3))>..." : "<\($0)>" }
                 + options.map { option in option.value.map { "[\(option.name) <\($0)>]" } ?? "[\(option.name)]" })
                 .joined(separator: " ")
         }
@@ -80,7 +82,29 @@ enum CLI {
             ],
             summary: "Exports an interview's transcript as the app's Export does; a file of - writes text or subtitles to standard output.",
             run: export),
+        Command(
+            name: "project create", arguments: ["project"], options: [json],
+            summary: "Creates an empty project, a file ending in .transcribe.", run: createProject),
+        Command(
+            name: "project open", arguments: ["project"], options: [json],
+            summary: "Opens a project in the app, behind the window the user works in; starting the app first if needed. Interviews waiting to be transcribed resume.",
+            run: openProject),
+        Command(
+            name: "add", arguments: ["project", "recording..."], options: [wait, timeout, json],
+            summary: "Adds recordings to a project in the app, which opens it and transcribes them one after another, the first added first.",
+            run: add),
+        Command(
+            name: "wait", arguments: ["project"], options: [timeout, json],
+            summary: "Waits until the interviews of a project open in the app are transcribed, telling on standard error how far they are.",
+            run: waitForProject),
+        Command(
+            name: "retry", arguments: ["project", "interview"], options: [wait, timeout, json],
+            summary: "Transcribes an interview again whose transcription failed, as its Try Again does.", run: retry),
     ]
+
+    static let wait = Option(name: "--wait", value: nil, summary: "Wait until the transcriptions end, as `transcribe wait` does.")
+    static let timeout = Option(
+        name: "--timeout", value: "seconds", summary: "Stop waiting after this long, with exit code 5; the transcriptions go on.")
 
     // MARK: Running
 
@@ -126,7 +150,9 @@ enum CLI {
                 invocation.flags.insert(argument)
             }
         }
-        guard invocation.arguments.count == command.arguments.count else {
+        // A last argument ending in "..." takes one value or more.
+        let count = invocation.arguments.count, expected = command.arguments.count
+        guard command.arguments.last?.hasSuffix("...") == true ? count >= expected : count == expected else {
             throw Failure.usage("Usage: transcribe \(command.usage)")
         }
         return invocation
@@ -151,9 +177,11 @@ enum CLI {
         case absent
         /// The app could not be asked; the reason, for the user.
         case unreachable(String)
+        /// The app answered that it could not do it, and why.
+        case failed(String)
     }
 
-    static func ask(_ request: Agent.Request) -> Answer {
+    static func ask(_ request: Agent.Request, timeout seconds: Int = 30) -> Answer {
         let fd: Int32
         switch Socket.connect(to: Agent.socketPath) {
         case .connected(let connected): fd = connected
@@ -163,21 +191,22 @@ enum CLI {
                 "The app's socket \(Agent.socketPath) refused the connection (\(String(cString: strerror(error)))). An "
                     + "agent's sandbox blocks it most likely: in Claude Code, add the path to `sandbox.network.allowUnixSockets` "
                     + "in the settings; in Codex, allow it with `--allow-unix-socket` or its sandbox settings; or run this command "
-                    + "outside the sandbox.")
+                    + "outside the sandbox. A sandbox also keeps this command line from starting the app, so if it is not "
+                    + "running, ask the user to open Transcribe.")
         }
         defer { close(fd) }
         // The app answers from its main thread; a dialog in front of it does not stop that, a hang would.
-        var timeout = timeval(tv_sec: 30, tv_usec: 0)
+        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         guard let line = try? JSONEncoder().encode(request) else { return .unreachable("The request could not be written.") }
         Socket.write(line + Data([10]), to: fd)
         let data = Socket.readAll(fd)
         guard let reply = try? JSONDecoder().decode(Agent.Reply.self, from: data) else {
-            return .unreachable(data.isEmpty ? "The app did not answer within 30 seconds." : "The app's answer could not be read.")
+            return .unreachable(data.isEmpty ? "The app did not answer within \(seconds) seconds." : "The app's answer could not be read.")
         }
-        if let error = reply.error { return .unreachable(error) }
+        if let error = reply.error { return .failed(error) }
         guard reply.protocol == Agent.protocolVersion else {
-            return .unreachable("The running app is another version than this command line; quit it and use one copy of the app.")
+            return .failed("The running app is another version than this command line; quit it and use one copy of the app.")
         }
         return .reply(reply)
     }
@@ -207,7 +236,7 @@ enum CLI {
             }
         case .absent:
             break
-        case .unreachable(let reason):
+        case .unreachable(let reason), .failed(let reason):
             source = "file-unverified"
             warn("\(reason) Read the file instead; if the project is open in the app, it may show changes the file lacks.")
         }
@@ -233,6 +262,57 @@ enum CLI {
         }
         file.filename = url.lastPathComponent
         return file
+    }
+
+    /// Asks the app to open or change a project. When the app is not running, it starts first: in the background, with
+    /// the project, so neither its start window nor news of an update shows.
+    static func change(_ request: Agent.Request, of url: URL) throws -> Agent.Reply {
+        // Long, as reading a recording may wait for the user to let the app into a folder.
+        let seconds = 300
+        var answer = ask(request, timeout: seconds)
+        if case .absent = answer {
+            try launch(with: url)
+            answer = ask(request, timeout: seconds)
+        }
+        switch answer {
+        case .reply(let reply): return reply
+        case .absent: throw Failure(code: 4, message: "The app quit while it started.")
+        case .unreachable(let reason):
+            throw Failure(
+                code: 4,
+                message: reason.hasPrefix("The app did not answer")
+                    ? "\(reason) macOS may be asking the user whether Transcribe may read a folder; `transcribe status` cannot see that."
+                    : reason)
+        case .failed(let reason): throw Failure(code: 1, message: reason)
+        }
+    }
+
+    private static func launch(with url: URL) throws {
+        final class Outcome: Sendable {
+            let error = Mutex<String?>(nil)
+        }
+        let outcome = Outcome()
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.arguments = ["-\(Agent.launchedKey)", "YES"]
+        NSWorkspace.shared.open([url], withApplicationAt: Bundle.main.bundleURL, configuration: configuration) { _, error in
+            if let error { outcome.error.withLock { $0 = error.localizedDescription } }
+        }
+        let deadline = Date.now + 60
+        while Date.now < deadline {
+            if case .connected(let fd) = Socket.connect(to: Agent.socketPath) {
+                close(fd)
+                return
+            }
+            if let error = outcome.error.withLock({ $0 }) {
+                throw Failure(
+                    code: 4,
+                    message: "The app could not be started: \(error) An agent's sandbox blocks starting it, most likely; ask "
+                        + "the user to open Transcribe, or run this command outside the sandbox.")
+            }
+            RunLoop.current.run(until: .now + 0.1)
+        }
+        throw Failure(code: 4, message: "The app did not start within a minute. macOS may be asking the user about it first.")
     }
 
     /// An interview by its id, the start of its id, or its title.
@@ -349,6 +429,8 @@ enum CLI {
         switch ask(Agent.Request(kind: .status)) {
         case .unreachable(let reason):
             throw Failure(code: 4, message: reason)
+        case .failed(let reason):
+            throw Failure(code: 1, message: reason)
         case .absent:
             if invocation.json {
                 struct Output: Encodable {
@@ -561,6 +643,164 @@ enum CLI {
             }
             print("\(line)\n    …\(item.before) [\(item.text)] \(item.after)…")
         }
+    }
+
+    // MARK: Changing projects, in the app
+
+    private static func file(_ path: String) -> URL {
+        URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
+    }
+
+    private static func existingProject(_ path: String) throws -> URL {
+        let url = file(path)
+        guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.notFound("There is no project at \(path).") }
+        return url
+    }
+
+    private static func timeout(of invocation: Invocation) throws -> Double? {
+        guard let given = invocation.values["--timeout"] else { return nil }
+        guard let seconds = Double(given), seconds >= 0 else { throw Failure.usage("--timeout is a number of seconds, not “\(given)”.") }
+        return seconds
+    }
+
+    private static func createProject(_ invocation: Invocation) throws {
+        let url = file(invocation.arguments[0])
+        guard url.pathExtension == "transcribe" else { throw Failure.usage("A project's file name ends in .transcribe.") }
+        guard !FileManager.default.fileExists(atPath: url.path) else { throw Failure(code: 1, message: "\(url.path) exists already.") }
+        do {
+            try Project.package(of: Project(), transcripts: [:]).write(to: url, originalContentsURL: nil)
+        } catch {
+            throw Failure(code: 1, message: "The project could not be created: \(error.localizedDescription)")
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var path: String
+            }
+            try printJSON(Output(path: url.canonicalPath))
+        } else {
+            print("Created the project \(url.canonicalPath). `transcribe add` adds recordings to it.")
+        }
+    }
+
+    private static func openProject(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        let reply = try change(Agent.Request(kind: .open, path: url.canonicalPath), of: url)
+        if !invocation.json { print("The project is open in the app, behind the window the user works in.") }
+        try report(reply.project?.interviews ?? [], of: url, json: invocation.json)
+    }
+
+    private static func add(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        let timeout = try timeout(of: invocation)
+        let recordings = try invocation.arguments.dropFirst().map { path in
+            let recording = file(path)
+            guard FileManager.default.fileExists(atPath: recording.path) else { throw Failure.notFound("There is no recording at \(path).") }
+            return recording.path
+        }
+        let reply = try change(Agent.Request(kind: .add, path: url.canonicalPath, recordings: recordings), of: url)
+        let ids = Set(reply.added ?? [])
+        var interviews = reply.project?.interviews.filter { ids.contains($0.id) } ?? []
+        if invocation.flags.contains("--wait"), !ids.isEmpty {
+            interviews = try waitFor(url, interviews: ids, timeout: timeout)
+        } else if !invocation.json, !ids.isEmpty {
+            print("The app transcribes in the project's window; `transcribe wait` waits until it is done.")
+        }
+        try report(interviews, of: url, unreadable: reply.unreadable ?? [], json: invocation.json)
+    }
+
+    private static func waitForProject(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        try report(waitFor(url, interviews: nil, timeout: timeout(of: invocation)), of: url, json: invocation.json)
+    }
+
+    private static func retry(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let id = interview.id.uuidString
+        let reply = try change(Agent.Request(kind: .retry, path: loaded.url.canonicalPath, interview: id), of: loaded.url)
+        var interviews = reply.project?.interviews.filter { $0.id == id } ?? []
+        if invocation.flags.contains("--wait") {
+            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout(of: invocation))
+        }
+        try report(interviews, of: loaded.url, json: invocation.json)
+    }
+
+    /// Waits until the interviews, all of the project's when nil, are transcribed or failed. Says on standard error how
+    /// far each is: when a step begins, and every half minute.
+    private static func waitFor(_ url: URL, interviews ids: Set<String>?, timeout: Double?) throws -> [Agent.InterviewStatus] {
+        let started = Date.now
+        var said: [String: (step: String, at: Date)] = [:]
+        while true {
+            var project: Agent.ProjectStatus?
+            switch ask(Agent.Request(kind: .status)) {
+            case .reply(let reply): project = reply.status?.projects.first { $0.path == url.canonicalPath }
+            case .absent: break
+            case .unreachable(let reason): throw Failure(code: 4, message: reason)
+            case .failed(let reason): throw Failure(code: 1, message: reason)
+            }
+            guard let project else {
+                // Only the project's window transcribes.
+                let waiting = try load(url.path).project.interviews.filter {
+                    $0.queued != nil && ids?.contains($0.id.uuidString) ?? true
+                }
+                guard waiting.isEmpty else {
+                    throw Failure(
+                        code: 1,
+                        message: "The project is not open in the app, so nothing transcribes "
+                            + waiting.map { "“\($0.title)”" }.joined(separator: ", ") + ". `transcribe project open` resumes.")
+                }
+                return []
+            }
+            let watched = project.interviews.filter { ids?.contains($0.id) ?? true }
+            let going = watched.filter { $0.state == "waiting" || $0.state == "working" }
+            if going.isEmpty { return watched }
+            for interview in going {
+                let step = interview.sidebar.components(separatedBy: " · ").first ?? interview.sidebar
+                if let last = said[interview.id], last.step == step, Date.now.timeIntervalSince(last.at) < 30 { continue }
+                said[interview.id] = (step, .now)
+                FileHandle.standardError.write(Data("“\(interview.title)”: \(interview.sidebar)\n".utf8))
+            }
+            if let timeout, Date.now.timeIntervalSince(started) >= timeout {
+                throw Failure(
+                    code: 5,
+                    message: "Stopped waiting after \(Int(timeout)) seconds; the app goes on with "
+                        + going.map { "“\($0.title)” (\($0.id))" }.joined(separator: ", ") + ". `transcribe wait` waits again.")
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    /// Prints interviews as the sidebar shows them; fails when one failed or a file could not be read.
+    private static func report(
+        _ interviews: [Agent.InterviewStatus], of url: URL, unreadable: [String] = [], json: Bool
+    ) throws {
+        if json {
+            struct Output: Encodable {
+                var schema = 1
+                var project: String
+                var interviews: [Agent.InterviewStatus]
+                var unreadable: [String]
+            }
+            try printJSON(Output(project: url.canonicalPath, interviews: interviews, unreadable: unreadable))
+        } else {
+            for interview in interviews {
+                print("- \(interview.title) (\(interview.id)): \(interview.state), “\(interview.sidebar)”")
+            }
+        }
+        var problems: [String] = []
+        if !unreadable.isEmpty {
+            problems.append(
+                "macOS cannot play \(unreadable.joined(separator: ", ")); add audio or video recordings, such as M4A, MP3, "
+                    + "WAV, MP4 or MOV.")
+        }
+        let failed = interviews.filter { $0.state == "failed" }
+        if !failed.isEmpty {
+            problems.append(
+                failed.map { "“\($0.title)” could not be transcribed: \($0.sidebar)." }.joined(separator: " ")
+                    + " `transcribe retry` tries again.")
+        }
+        if !problems.isEmpty { throw Failure(code: 1, message: problems.joined(separator: " ")) }
     }
 
     private static func export(_ invocation: Invocation) throws {

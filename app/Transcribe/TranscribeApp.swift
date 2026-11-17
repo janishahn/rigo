@@ -55,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentServer.start()
         AgentCommand.repair()
-        Task { await announceUpdate() }
+        // Started by an agent, the app may have no one in front of it.
+        if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Task { await announceUpdate() } }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

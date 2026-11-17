@@ -3,18 +3,31 @@ import Darwin
 import TranscribeKit
 
 /// What the command line (`CLI`) and the running app say to each other: one request per connection to a Unix socket,
-/// as a line of JSON, and one reply. The app answers what its windows show; the command line does the rest itself.
+/// as a line of JSON, and one reply. The app answers what its windows show and makes every change to a project; the
+/// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 1
+    static let protocolVersion = 2
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Transcribe/agent.sock").path
+    /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
+    /// launch by the user.
+    static let launchedKey = "launchedByAgent"
 
     struct Request: Codable {
-        enum Kind: String, Codable { case status, snapshot }
+        enum Kind: String, Codable {
+            case status, snapshot
+            /// Opens the project in a window, which resumes its waiting interviews.
+            case open
+            case add, retry
+        }
         var `protocol` = Agent.protocolVersion
         var kind: Kind
-        /// For a snapshot: the project file, as `URL.canonicalPath`.
+        /// The project file, as `URL.canonicalPath`; for all kinds but status.
         var path: String?
+        /// For add: the recordings' files, absolute.
+        var recordings: [String]?
+        /// For retry: the interview's id.
+        var interview: String?
     }
 
     struct Reply: Codable {
@@ -22,6 +35,11 @@ enum Agent {
         var status: AppStatus?
         /// For a snapshot: the project as its window has it, or nil when no window has it open.
         var snapshot: Snapshot?
+        /// For open, add and retry: the project's window afterwards.
+        var project: ProjectStatus?
+        /// For add: the ids of the interviews added, and the files macOS cannot play.
+        var added: [String]?
+        var unreadable: [String]?
         var error: String?
     }
 
@@ -72,6 +90,10 @@ enum Agent {
         var transcripts: [String: Transcript]
         var edited: Bool?
     }
+
+    struct Failure: Error {
+        var message: String
+    }
 }
 
 extension URL {
@@ -100,63 +122,109 @@ final class OpenProjects {
     }
 
     var windows: [UUID: Window] = [:]
+    /// Projects AppKit was asked to open, until their window is there, and why those that could not be opened failed.
+    private var opening: Set<String> = []
+    private var failures: [String: String] = [:]
 
-    func reply(to request: Agent.Request) -> Agent.Reply {
-        guard request.protocol == Agent.protocolVersion else {
-            return Agent.Reply(error: "This app speaks version \(Agent.protocolVersion) of the protocol, not \(request.protocol).")
-        }
-        switch request.kind {
-        case .status:
-            return Agent.Reply(status: status())
-        case .snapshot:
-            guard let path = request.path,
-                let window = windows.values.first(where: { $0.url?.canonicalPath == path })
-            else { return Agent.Reply() }
-            window.storeEdits()
-            let project = window.document.project
-            return Agent.Reply(snapshot: Agent.Snapshot(
-                interviews: project.interviews, appliesClearMatches: project.appliesClearMatches,
-                transcripts: Dictionary(uniqueKeysWithValues: project.transcripts.map { ($0.uuidString, $1) }),
-                edited: document(of: window)?.isDocumentEdited))
-        }
+    private func window(of path: String) -> Window? {
+        windows.values.first { $0.url?.canonicalPath == path }
     }
 
-    private func status() -> Agent.AppStatus {
+    func status() -> Agent.AppStatus {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
         let start = NSApp.windows.contains { $0.identifier?.rawValue.hasPrefix(StartView.id) == true && $0.isVisible }
-        let projects = windows.values.map { window in
-            let shown = window.view()
-            let nsWindow = document(of: window)?.windowControllers.first?.window
-            let rows = window.document.project.interviews.map { interview in
-                let row = InterviewRow(document: window.document, interview: interview, transcriber: window.transcriber)
-                let state =
-                    window.transcriber.failures[interview.id] != nil ? "failed"
-                    : window.transcriber.job(interview.id) != nil ? "working"
-                    : interview.queued != nil ? "waiting" : "transcribed"
-                return Agent.InterviewStatus(
-                    id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text)
-            }
-            var shows = "overview"
-            var selected: Agent.InterviewStatus?
-            if case .interview(let id) = shown.selection, let row = rows.first(where: { $0.id == id.uuidString }) {
-                selected = row
-                let interview = window.document.project.interviews.first { $0.id == id }
-                shows = interview?.queued != nil || window.transcriber.finished.contains(id) ? "progress" : "transcript"
-            }
-            var sheet = nsWindow?.attachedSheet.map(texts)
-            if shown.exporting, sheet?.isEmpty ?? true { sheet = ["Export"] }
-            return Agent.ProjectStatus(
-                path: window.url?.canonicalPath,
-                name: window.url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled"),
-                edited: document(of: window)?.isDocumentEdited, front: nsWindow?.isKeyWindow,
-                minimized: nsWindow?.isMiniaturized, shows: shows, interview: selected,
-                panel: shown.panel.map { $0 == .review ? "review" : "dictionary" }, sheet: sheet, interviews: rows)
-        }
         return Agent.AppStatus(
             version: version, app: Bundle.main.bundlePath, pid: getpid(), active: NSApp.isActive, startWindow: start,
             dialog: NSApp.modalWindow.map(texts),
-            projects: projects.sorted { ($0.path ?? "") < ($1.path ?? "") })
+            projects: windows.values.map(status).sorted { ($0.path ?? "") < ($1.path ?? "") })
+    }
+
+    private func status(of window: Window) -> Agent.ProjectStatus {
+        let shown = window.view()
+        let nsWindow = document(of: window)?.windowControllers.first?.window
+        let rows = window.document.project.interviews.map { interview in
+            let row = InterviewRow(document: window.document, interview: interview, transcriber: window.transcriber)
+            let state =
+                window.transcriber.failures[interview.id] != nil ? "failed"
+                : window.transcriber.job(interview.id) != nil ? "working"
+                : interview.queued != nil ? "waiting" : "transcribed"
+            return Agent.InterviewStatus(
+                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text)
+        }
+        var shows = "overview"
+        var selected: Agent.InterviewStatus?
+        if case .interview(let id) = shown.selection, let row = rows.first(where: { $0.id == id.uuidString }) {
+            selected = row
+            let interview = window.document.project.interviews.first { $0.id == id }
+            shows = interview?.queued != nil || window.transcriber.finished.contains(id) ? "progress" : "transcript"
+        }
+        var sheet = nsWindow?.attachedSheet.map(texts)
+        if shown.exporting, sheet?.isEmpty ?? true { sheet = ["Export"] }
+        return Agent.ProjectStatus(
+            path: window.url?.canonicalPath,
+            name: window.url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled"),
+            edited: document(of: window)?.isDocumentEdited, front: nsWindow?.isKeyWindow,
+            minimized: nsWindow?.isMiniaturized, shows: shows, interview: selected,
+            panel: shown.panel.map { $0 == .review ? "review" : "dictionary" }, sheet: sheet, interviews: rows)
+    }
+
+    func snapshot(of path: String) -> Agent.Reply {
+        guard let window = window(of: path) else { return Agent.Reply() }
+        window.storeEdits()
+        let project = window.document.project
+        return Agent.Reply(snapshot: Agent.Snapshot(
+            interviews: project.interviews, appliesClearMatches: project.appliesClearMatches,
+            transcripts: Dictionary(uniqueKeysWithValues: project.transcripts.map { ($0.uuidString, $1) }),
+            edited: document(of: window)?.isDocumentEdited))
+    }
+
+    /// The project's window, once it is open; until then nil, after asking AppKit to open it. Its window opens behind
+    /// the app the user works in, as the app is not made active.
+    func opened(_ path: String) -> Result<Agent.ProjectStatus?, Agent.Failure> {
+        if let window = window(of: path) {
+            opening.remove(path)
+            return .success(status(of: window))
+        }
+        if let failure = failures.removeValue(forKey: path) {
+            opening.remove(path)
+            return .failure(Agent.Failure(message: failure))
+        }
+        if opening.insert(path).inserted {
+            NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: path), display: true) { _, _, error in
+                guard let error else { return }
+                let message = error.localizedDescription
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        // Not for a command that gave up already: the next would read it as its own.
+                        if OpenProjects.shared.opening.contains(path) { OpenProjects.shared.failures[path] = message }
+                    }
+                }
+            }
+        }
+        return .success(nil)
+    }
+
+    /// Gives up on a project whose window did not open.
+    func stopOpening(_ path: String) {
+        opening.remove(path)
+    }
+
+    /// Adds recordings as the window does, without changing what it shows; its transcriber picks them up.
+    func add(_ recordings: [Recording], to path: String) -> Result<(ids: [String], project: Agent.ProjectStatus), Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        let ids = recordings.map { window.document.add($0, undoManager: window.transcriber.undoManager).uuidString }
+        window.transcriber.start()
+        return .success((ids, status(of: window)))
+    }
+
+    /// Transcribes an interview again whose transcription failed, as its "Try Again" does.
+    func retry(_ interview: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
+        else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
+        if window.transcriber.failures[id] != nil { window.transcriber.retry(id) }
+        return .success(status(of: window))
     }
 
     /// The AppKit document of a window, found by its file; an untitled one only while it is the only one.
@@ -206,15 +274,76 @@ enum AgentServer {
             while true {
                 let client = accept(fd, nil, nil)
                 guard client >= 0 else { continue }
-                let reply: Agent.Reply
-                if let line = Socket.readLine(client), let request = try? JSONDecoder().decode(Agent.Request.self, from: line) {
-                    reply = DispatchQueue.main.sync { MainActor.assumeIsolated { OpenProjects.shared.reply(to: request) } }
-                } else {
-                    reply = Agent.Reply(error: "The app could not read the request.")
+                // Each on a thread of its own: opening a project waits for its window, and reading a recording may wait
+                // for the user to let the app into a folder, while other commands go on.
+                Thread.detachNewThread {
+                    // A client that hung up gets no answer.
+                    if let line = Socket.readLine(client) {
+                        Socket.write((try? JSONEncoder().encode(reply(to: line))) ?? Data(), to: client)
+                    }
+                    close(client)
                 }
-                Socket.write((try? JSONEncoder().encode(reply)) ?? Data(), to: client)
-                close(client)
             }
+        }
+    }
+
+    nonisolated private static func reply(to line: Data) -> Agent.Reply {
+        // The version first: a request of another version may not be read at all.
+        struct Version: Decodable { var `protocol`: Int }
+        guard let version = try? JSONDecoder().decode(Version.self, from: line) else {
+            return Agent.Reply(error: "The app could not read the request.")
+        }
+        guard version.protocol == Agent.protocolVersion else {
+            return Agent.Reply(error: """
+                This copy of Transcribe, at \(Bundle.main.bundlePath), speaks version \(Agent.protocolVersion) of the command \
+                line's protocol, not \(version.protocol): run the command line of the copy that is running.
+                """)
+        }
+        guard let request = try? JSONDecoder().decode(Agent.Request.self, from: line) else {
+            return Agent.Reply(error: "The app could not read the request.")
+        }
+        func onMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
+            DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+        }
+        guard request.kind != .status else { return onMain { Agent.Reply(status: OpenProjects.shared.status()) } }
+        guard let path = request.path else { return Agent.Reply(error: "The request names no project.") }
+        if request.kind == .snapshot { return onMain { OpenProjects.shared.snapshot(of: path) } }
+
+        // The window registers once SwiftUI shows it.
+        let deadline = Date.now + 20
+        var project: Agent.ProjectStatus?
+        while project == nil {
+            switch onMain({ OpenProjects.shared.opened(path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let opened): project = opened
+            }
+            if project == nil {
+                guard Date.now < deadline else {
+                    onMain { OpenProjects.shared.stopOpening(path) }
+                    return Agent.Reply(error: "The project's window did not open within 20 seconds.")
+                }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+        }
+        switch request.kind {
+        case .add:
+            var recordings: [Recording] = []
+            var unreadable: [String] = []
+            // Here rather than on the main thread: macOS may first ask the user whether the app may read the folder.
+            for file in request.recordings ?? [] {
+                if let recording = Recording(reading: URL(fileURLWithPath: file)) { recordings.append(recording) } else { unreadable.append(file) }
+            }
+            switch onMain({ OpenProjects.shared.add(recordings, to: path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let added): return Agent.Reply(project: added.project, added: added.ids, unreadable: unreadable)
+            }
+        case .retry:
+            switch onMain({ OpenProjects.shared.retry(request.interview, in: path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let project): return Agent.Reply(project: project)
+            }
+        default:
+            return Agent.Reply(project: project)
         }
     }
 

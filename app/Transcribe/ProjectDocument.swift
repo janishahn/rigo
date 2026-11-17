@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import Synchronization
 import TranscribeKit
@@ -38,6 +39,17 @@ struct Recording: Codable, Equatable, Sendable {
     var name: String
     var bookmark: Data?
     var duration: TimeInterval
+}
+
+extension Recording {
+    /// The recording in a file, or nil when macOS cannot play it. Its bookmark finds the file later, also after it was
+    /// moved or renamed.
+    init?(reading url: URL) {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        self.init(
+            name: url.lastPathComponent, bookmark: try? url.bookmarkData(),
+            duration: Double(file.length) / file.processingFormat.sampleRate)
+    }
 }
 
 /// A project's contents: the interviews, newest first, and their transcripts.
@@ -84,6 +96,18 @@ extension Project {
             transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
         }
         self.init(interviews: read.interviews, transcripts: transcripts, appliesClearMatches: read.appliesClearMatches)
+    }
+
+    /// A project's package: its index, the transcripts' files, and a README.
+    static func package(of project: Project, transcripts: [String: FileWrapper]) throws -> FileWrapper {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let index = Index(interviews: project.interviews, appliesClearMatches: project.appliesClearMatches)
+        return FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: try encoder.encode(index)),
+            "Transcripts": FileWrapper(directoryWithFileWrappers: transcripts),
+            "README.md": FileWrapper(regularFileWithContents: Data(readme.utf8)),
+        ])
     }
 
     /// For whoever finds a project package's files, an agent most likely: what they are, and how to use them.
@@ -176,14 +200,7 @@ final class ProjectDocument: ReferenceFileDocument {
             now[id] = revision
         }
         self.written.withLock { $0 = now }
-        let index = Project.Index(
-            interviews: snapshot.interviews,
-            appliesClearMatches: snapshot.appliesClearMatches)
-        return FileWrapper(directoryWithFileWrappers: [
-            "Project.json": FileWrapper(regularFileWithContents: try encoder.encode(index)),
-            "Transcripts": FileWrapper(directoryWithFileWrappers: files),
-            "README.md": FileWrapper(regularFileWithContents: Data(Project.readme.utf8)),
-        ])
+        return try Project.package(of: snapshot, transcripts: files)
     }
 
     // MARK: Changes
