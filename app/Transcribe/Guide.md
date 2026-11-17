@@ -28,7 +28,7 @@ It shows when the app starts without a project and when the user closes the last
 ### A project window
 
 - **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews), each with a line under its name: "Waiting" (Wartet), the step of a transcription under way with its progress, a problem such as "Recording not found" (Aufnahme nicht gefunden), or the length, the number of speakers and how many words are left to check, such as "0:21 · 2 speakers · 3 to check". "Add Recording…" (Aufnahme hinzufügen …) is at the bottom.
-- **Middle:** the project overview, with a field to drop recordings on ("Drop a recording here"; Aufnahme hier ablegen); or, while an interview is transcribed, its steps: Loading models (Modelle laden), Transcribing (Transkribieren), Transcribing unclear passages again, Telling speakers apart (Personen unterscheiden), Checking words (Wörter prüfen), Done (Fertig); or the transcript.
+- **Middle:** the project overview, with a field to drop recordings on ("Drop a recording here"; Aufnahme hier ablegen); or, while an interview is transcribed, its steps: Loading models (Modelle laden), Transcribing (Transkribieren), Transcribing unclear passages again (Unklare Stellen noch einmal transkribieren), Telling speakers apart (Personen unterscheiden), Checking words (Wörter prüfen), Done (Fertig); or the transcript.
 - **The transcript:** one paragraph per turn, and a new one after a long pause. Left of each paragraph are its speaker's name in their colour and the time it starts. The text is edited like any text. Below is the player: back and forward 3 seconds, play, the time, the recording's waveform, and the speed.
 - **Toolbar, top right:** Export (Exportieren) and Review (Prüfen; a checklist icon with the number of words to check).
 - **Panel, right,** when open: Review (Prüfen) lists the marks; Dictionary (Wörterbuch) holds the names and terms of the interview, which the app then looks for in the recording.
@@ -55,7 +55,7 @@ Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles), whic
 
 ### Settings (Einstellungen; Transcribe > Settings…, ⌘,)
 
-- "Transcribe unclear passages again with Cohere Transcribe", a switch.
+- "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Install the app for your agents" (Installiere die App für deine Agenten) with "Install" (Installieren): it puts `transcribe` on the PATH, and then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `transcribe`, and while the app runs from where it was downloaded: the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
 ### What only the user can do

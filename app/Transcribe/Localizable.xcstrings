@@ -255,6 +255,16 @@
         }
       }
     },
+    "%lld of %lld MB of Cohere Transcribe downloaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld MB von Cohere Transcribe geladen"
+          }
+        }
+      }
+    },
     "%lld of %lld MB of the word-checking model downloaded": {
       "localizations": {
         "de": {
@@ -353,6 +363,16 @@
     },
     ".txt": {
       "shouldTranslate": false
+    },
+    "A larger speech model, for fewer wrong words where the audio is hard. It downloads once (2.4 GB) and takes about 4 GB of memory while it runs, so it starts off on Macs with 8 GB. Applies to recordings transcribed from then on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein größeres Sprachmodell, für weniger falsche Wörter, wo die Aufnahme schwer zu verstehen ist. Es wird einmal geladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB zunächst aus. Gilt für Aufnahmen, die danach transkribiert werden."
+          }
+        }
+      }
     },
     "A new project starts with them. Or [choose files…](transcribe:choose)": {
       "localizations": {
@@ -994,6 +1014,16 @@
         }
       }
     },
+    "Downloading Cohere Transcribe · %lld %%": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe wird geladen · %lld %%"
+          }
+        }
+      }
+    },
     "Downloading models · %lld %%": {
       "localizations": {
         "de": {
@@ -1346,6 +1376,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Lachen hören"
+          }
+        }
+      }
+    },
+    "Loading Cohere Transcribe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe laden"
+          }
+        }
+      }
+    },
+    "Loading Cohere Transcribe…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe wird geladen …"
           }
         }
       }
@@ -2372,6 +2422,16 @@
         }
       }
     },
+    "Transcribe unclear passages again with Cohere Transcribe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unklare Stellen mit Cohere Transcribe noch einmal transkribieren"
+          }
+        }
+      }
+    },
     "Transcribed.": {
       "localizations": {
         "de": {
@@ -2388,6 +2448,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkribieren"
+          }
+        }
+      }
+    },
+    "Transcribing unclear passages again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unklare Stellen noch einmal transkribieren"
+          }
+        }
+      }
+    },
+    "Transcribing unclear passages again · %lld %%": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unklare Stellen noch einmal transkribieren · %lld %%"
           }
         }
       }
@@ -2468,6 +2548,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unsicher · %@"
+          }
+        }
+      }
+    },
+    "Unclear passages transcribed again; finishing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unklare Stellen noch einmal transkribiert; wird abgeschlossen …"
           }
         }
       }
