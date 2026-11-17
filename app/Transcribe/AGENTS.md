@@ -75,7 +75,7 @@ The command line does not change projects yet. To change something, tell the use
 
 ## Commands
 
-`transcribe help` lists the commands; `transcribe help --json` also their options and the exit codes. Every command takes `--json`; JSON results carry `"schema": 1`. Errors go to standard error, with an exit code:
+`transcribe help` lists the commands; `transcribe help --json` also their options and the exit codes. Every command but `guide` takes `--json`; JSON results carry `"schema": 1`. Errors go to standard error, with an exit code:
 
 - 0: done.
 - 1: failed; the message says why.

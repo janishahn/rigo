@@ -185,7 +185,11 @@ final class OpenProjects {
 }
 
 /// The app's end of the socket: it answers on a thread of its own, and reads the windows on the main thread.
+@MainActor
 enum AgentServer {
+    /// Whether the socket is this copy's of the app, and so its to remove.
+    private static var listening = false
+
     static func start() {
         let path = Agent.socketPath
         try? FileManager.default.createDirectory(
@@ -197,6 +201,7 @@ enum AgentServer {
         }
         unlink(path)
         guard let fd = Socket.listen(at: path) else { return }
+        listening = true
         Thread.detachNewThread {
             while true {
                 let client = accept(fd, nil, nil)
@@ -215,7 +220,7 @@ enum AgentServer {
 
     /// Removes the socket when the app quits, so the command line knows at once that it is not running.
     static func stop() {
-        unlink(Agent.socketPath)
+        if listening { unlink(Agent.socketPath) }
     }
 }
 
@@ -232,6 +237,7 @@ enum Socket {
     static func connect(to path: String) -> Connection {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return .refused(errno) }
+        ignoreHangUps(fd)
         guard var address = address(of: path) else {
             close(fd)
             return .refused(ENAMETOOLONG)
@@ -252,16 +258,24 @@ enum Socket {
     static func listen(at path: String) -> Int32? {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0, var address = address(of: path) else { return nil }
+        // The sockets it accepts inherit this, even one whose client hung up before it was accepted.
+        ignoreHangUps(fd)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        guard bound == 0, Darwin.listen(fd, 8) == 0 else {
+        guard bound == 0, Darwin.listen(fd, SOMAXCONN) == 0 else {
             close(fd)
             return nil
         }
         // Only this user may talk to the app.
         chmod(path, 0o600)
         return fd
+    }
+
+    /// Writing to a socket whose other end hung up then fails instead of ending the process with SIGPIPE.
+    static func ignoreHangUps(_ fd: Int32) {
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
     /// Nil when the path does not fit a socket address.
