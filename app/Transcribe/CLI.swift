@@ -87,7 +87,7 @@ enum CLI {
             summary: "Creates an empty project, a file ending in .transcribe.", run: createProject),
         Command(
             name: "project open", arguments: ["project"], options: [json],
-            summary: "Opens a project in the app, behind the window the user works in; starting the app first if needed. Interviews waiting to be transcribed resume.",
+            summary: "Opens a project in the app, starting it in the background if needed. Interviews waiting to be transcribed resume.",
             run: openProject),
         Command(
             name: "add", arguments: ["project", "recording..."], options: [wait, timeout, json],
@@ -686,8 +686,9 @@ enum CLI {
     private static func openProject(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
         let reply = try change(Agent.Request(kind: .open, path: url.canonicalPath), of: url)
-        if !invocation.json { print("The project is open in the app, behind the window the user works in.") }
-        try report(reply.project?.interviews ?? [], of: url, json: invocation.json)
+        if !invocation.json { print("The project is open in the app.") }
+        // Opening it went well, whatever happened to its interviews before.
+        try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
     }
 
     private static func add(_ invocation: Invocation) throws {
@@ -773,7 +774,7 @@ enum CLI {
 
     /// Prints interviews as the sidebar shows them; fails when one failed or a file could not be read.
     private static func report(
-        _ interviews: [Agent.InterviewStatus], of url: URL, unreadable: [String] = [], json: Bool
+        _ interviews: [Agent.InterviewStatus], of url: URL, unreadable: [String] = [], json: Bool, failedIsError: Bool = true
     ) throws {
         if json {
             struct Output: Encodable {
@@ -794,7 +795,7 @@ enum CLI {
                 "macOS cannot play \(unreadable.joined(separator: ", ")); add audio or video recordings, such as M4A, MP3, "
                     + "WAV, MP4 or MOV.")
         }
-        let failed = interviews.filter { $0.state == "failed" }
+        let failed = failedIsError ? interviews.filter { $0.state == "failed" } : []
         if !failed.isEmpty {
             problems.append(
                 failed.map { "“\($0.title)” could not be transcribed: \($0.sidebar)." }.joined(separator: " ")

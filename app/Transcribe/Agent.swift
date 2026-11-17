@@ -320,7 +320,10 @@ enum AgentServer {
             if project == nil {
                 guard Date.now < deadline else {
                     onMain { OpenProjects.shared.stopOpening(path) }
-                    return Agent.Reply(error: "The project's window did not open within 20 seconds.")
+                    return Agent.Reply(error: """
+                        The project's window did not open within 20 seconds. macOS may be asking the user whether \
+                        Transcribe may read its folder; once they answered, run the command again.
+                        """)
                 }
                 Thread.sleep(forTimeInterval: 0.05)
             }

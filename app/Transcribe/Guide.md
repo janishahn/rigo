@@ -79,7 +79,7 @@ When a project is open in the app, commands read it from its window, including w
 
 ## How the command line changes projects
 
-`project create` writes a new, empty project. `project open`, `add` and `retry` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock and the project's window opens behind the window the user works in, without the start window or news of an update; nothing takes the user's keyboard. Tell the user about the window when they should look at it.
+`project create` writes a new, empty project. `project open`, `add` and `retry` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, it may come to the front. Tell the user about the window when they should look at it.
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar: "Waiting" (Wartet), then the steps of the transcription with their progress; macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
@@ -87,7 +87,7 @@ Only the project's window transcribes. When the user closes it or quits the app,
 
 `add --wait` and `wait` wait until the interviews are transcribed, telling on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on; `transcribe wait` waits again.
 
-When a recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder. `add` waits up to five minutes for their answer; `status` cannot see the question.
+When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording; after that, run the command again once the user answered.
 
 Other changes, such as corrections, marks, speakers and the dictionary, the command line does not make yet. Tell the user what to do and where, in the words above.
 
