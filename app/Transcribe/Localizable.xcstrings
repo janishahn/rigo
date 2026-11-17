@@ -13,6 +13,16 @@
     "%@ (%@)": {
       "shouldTranslate": false
     },
+    "%@ (Agent)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Agent)"
+          }
+        }
+      }
+    },
     "%@ / %@": {
       "shouldTranslate": false
     },
@@ -1084,6 +1094,16 @@
         }
       }
     },
+    "Edit Text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text bearbeiten"
+          }
+        }
+      }
+    },
     "Everyone": {
       "localizations": {
         "de": {
@@ -1959,6 +1979,26 @@
         }
       }
     },
+    "Redo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholen"
+          }
+        }
+      }
+    },
+    "Redo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wiederholen"
+          }
+        }
+      }
+    },
     "Remove": {
       "localizations": {
         "de": {
@@ -2532,6 +2572,16 @@
         }
       }
     },
+    "Typing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingabe"
+          }
+        }
+      }
+    },
     "Uncertain words (%lld)": {
       "localizations": {
         "de": {
@@ -2558,6 +2608,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unklare Stellen noch einmal transkribiert; wird abgeschlossen …"
+          }
+        }
+      }
+    },
+    "Undo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufen"
+          }
+        }
+      }
+    },
+    "Undo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ widerrufen"
           }
         }
       }

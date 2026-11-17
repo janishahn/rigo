@@ -13,6 +13,9 @@ struct TranscribeApp: App {
         }
         .defaultSize(width: 1180, height: 780)
         .commands {
+            CommandGroup(replacing: .undoRedo) {
+                UndoCommands()
+            }
             SidebarCommands()
             InspectorCommands()
             CommandGroup(after: .newItem) {
@@ -168,6 +171,43 @@ extension FocusedValues {
     /// Asks the front window to export the open transcript.
     @Entry var export: ExportAction?
     @Entry var review: ReviewActions?
+    /// The history of the interview the front window shows.
+    @Entry var history: HistoryActions?
+    /// Set while a text field has the keyboard, whose typing Undo and Redo then take back.
+    @Entry var textField: Bool?
+}
+
+struct HistoryActions {
+    let document: ProjectDocument
+    let id: UUID
+    let undoManager: UndoManager?
+}
+
+/// Undo and Redo take back the changes of the interview the window shows, from its history in the document
+/// (`Edits`); in a text field, its typing.
+struct UndoCommands: View {
+    @FocusedValue(\.history) private var focusedHistory
+    @FocusedValue(\.textField) private var textField
+
+    private var history: HistoryActions? { textField == true ? nil : focusedHistory }
+
+    var body: some View {
+        let entries = history.flatMap { $0.document.edits.histories[$0.id] }
+        Button(entries?.done.last.map { String(localized: "Undo \($0.title)") } ?? String(localized: "Undo")) { act(redo: false) }
+            .keyboardShortcut("z")
+            .disabled(history != nil && entries?.done.isEmpty != false)
+        Button(entries?.undone.last.map { String(localized: "Redo \($0.title)") } ?? String(localized: "Redo")) { act(redo: true) }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(history != nil && entries?.undone.isEmpty != false)
+    }
+
+    private func act(redo: Bool) {
+        if let history, (NSApp.keyWindow?.firstResponder as? NSTextView)?.isFieldEditor != true {
+            history.document.undo(history.id, redo: redo, undoManager: history.undoManager)
+        } else {
+            NSApp.sendAction(Selector(redo ? "redo:" : "undo:"), to: nil, from: nil)
+        }
+    }
 }
 
 struct AddRecordingAction {

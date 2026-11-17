@@ -1,6 +1,6 @@
 # Transcribe: a guide for agents
 
-Transcribe is a Mac app that turns recorded interviews into transcripts, on the Mac itself: nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows; this command line lets you read what they work on, tell them where to look, add recordings to transcribe, and export transcripts.
+Transcribe is a Mac app that turns recorded interviews into transcripts, on the Mac itself: nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows; this command line lets you read what they work on, tell them where to look, add recordings to transcribe, correct transcripts as the user would, and export them.
 
 Interviews are private research data. Do not send their text anywhere unless the user asks you to.
 
@@ -8,14 +8,17 @@ The app's interface is in English or German, following the Mac's language. Names
 
 ## Projects and interviews
 
-A project (a `.transcribe` file, a folder underneath) holds the interviews of one study. Each interview is a recording and, once transcribed, its transcript. Recordings stay where the user keeps them; the project finds them again even when they move. Old single transcripts (`.transcript` files) open as a project with one interview.
+A project (a `.transcribe` file, a folder underneath) holds the interviews of one study. Each interview is a recording and, once transcribed, its transcript. Recordings stay where the user keeps them; the project finds them again even when they move. Old single transcripts (`.transcript` files) open as a project with one interview; the command line reads them but does not change them, as the app saves changes only in projects.
 
 Address things like this:
 
 - A project: its path.
 - An interview: its id, the first characters of its id (at least four), or its title.
 - A paragraph: `p` and the number of its first word, such as `p40`.
+- Words: `w` and their numbers, such as `w24` or `w24-26`. `transcribe transcript show --words` gives each word's.
 - A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` is words added after word 47, `c+48` words added at the start of the paragraph that begins with word 48.
+- Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`, and `l9.0-2` for a second laugh at the same moment. `transcript show` lists it under its paragraph.
+- A speaker: their number, from 1, or their name.
 
 Word numbers count the words as the speech recognizer wrote them, from 0. They stay the same while the user corrects the text around them, so addresses stay valid.
 
@@ -47,7 +50,7 @@ All but corrections count as left to check. Review shows them all; "Show" picks 
 ### Menus and keys
 
 - File: New (⌘N), Open… (⌘O), Add Recording… (⇧⌘I), Locate Recording… (Aufnahme suchen …) for a recording that moved out of reach, Export… (⇧⌘E).
-- Edit: Find… (⌘F), Next and Previous Word to Check (⌘U, ⇧⌘U), Add to Dictionary (⌘D) for the selected words, Rename Speaker… (Person umbenennen …).
+- Edit: Undo and Redo (⌘Z, ⇧⌘Z), which name the change, such as "Undo Accept Suggestion"; Find… (⌘F), Next and Previous Word to Check (⌘U, ⇧⌘U), Add to Dictionary (⌘D) for the selected words, Rename Speaker… (Person umbenennen …).
 - Playback (Wiedergabe): Play or Pause (⌘K), Play from Caret (⌘↩), back and forward 3 seconds (⌘J, ⌘L), Slower and Faster.
 - View: the sidebar, and the panel on the right (⌃⌘I).
 
@@ -87,9 +90,30 @@ Only the project's window transcribes. When the user closes it or quits the app,
 
 `add --wait` and `wait` wait until the interviews are transcribed, telling on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on; `transcribe wait` waits again.
 
-When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording; after that, run the command again once the user answered.
+When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording. After that, once the user answered, the app may still do what the command asked: check with `transcribe project show` before running it again.
 
-Other changes, such as corrections, marks, speakers and the dictionary, the command line does not make yet. Tell the user what to do and where, in the words above.
+## Correcting transcripts
+
+These commands change an interview as the user would in its window, through the app, which they start like `add`:
+
+- `edit` writes a paragraph (`p40`) or words (`w24-26`) anew. Give the text without laughter tags: "(lacht)", "(Lachen)" or "(laughs)" in `transcript show` are laughter, which stays where it is; the `laugh` commands change it. Words that a correction replaced together are changed together; the error names them.
+- `review confirm`, `accept`, `dismiss` and `revert` do what a mark offers, by its address from `review list`: `confirm` says uncertain words (`u`) are right, as "Looks Right" (Stimmt) does; `accept` puts in what a suggestion (`s`) or the second opinion (`h`) proposes, and `dismiss` keeps the words; `revert` puts back what a correction (`c`) replaced. `review revert-all` puts back the recognized text everywhere.
+- `speaker set` names a speaker or gives them another colour; `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`). Paragraphs then split or join, so their addresses change: read the transcript again.
+- `laugh add` puts laughter after a word, by its paragraph's speaker unless `--who` says otherwise; `laugh set --who` says who laughed; `laugh remove` removes it.
+- `dictionary add` and `remove` change an interview's dictionary. The app then looks for the new terms in the recording, which takes a few seconds per ten minutes; `review list --kind suggestions` lists what it found.
+- `interview rename` renames an interview.
+
+Every change prints the paragraphs it changed, before and after, as they read with their laughter tags, and whether the user sees it now: only while the window shows that interview's transcript. `--dry-run` prints the same and makes no change; like a change, it opens the project in the app, which goes on transcribing any interviews waiting there.
+
+`edit --fix-later` does what the window does when the user leaves a paragraph they corrected: where they replaced a made-up word, one the spell checker knows in neither the transcript's language nor English, with a name or another word, the same made-up word further on is corrected the same way, unless someone changed it or said it is right. The command lists those words; with `--dry-run`, before anything changes.
+
+A change refuses when its address no longer fits, because the user or another change altered the transcript in between: read it again, then change it again.
+
+### Undo and history
+
+Each interview has one history of changes, the user's and yours, kept by the project's window while it is open. Edit > Undo (⌘Z) takes back the newest, whoever made it; it names yours with "(Agent)", such as "Undo Edit Text (Agent)". `transcribe history` lists the changes, the newest first, with who made each. `transcribe undo` takes back the newest change if you made it; if the user made it, it refuses, and the user decides. The fix-later corrections are a step of their own.
+
+The transcript does not record who changed what. When the window closes, its history goes; the changes stay.
 
 ## Commands
 

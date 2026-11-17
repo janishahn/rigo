@@ -5,8 +5,9 @@ import TranscribeKit
 /// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
 /// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and suggestions
 /// are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
-/// carry their laugh. Line breaks cannot be edited. The text is rendered once; after that the text view
-/// owns it, with its own undo, and each changed paragraph is stored in the document as a correction.
+/// carry their laugh. Line breaks cannot be edited. The text is rendered once; typing changes it, and each changed
+/// paragraph is stored in the document as a correction. Every other change is made in the document (`Change`), and
+/// the paragraphs it changed are written again; undo, which is the document's, too.
 struct TranscriptView: NSViewRepresentable {
     let document: ProjectDocument
     let id: UUID
@@ -27,7 +28,8 @@ struct TranscriptView: NSViewRepresentable {
         let textView = ReadableTextView(usingTextLayoutManager: true)
         textView.isEditable = true
         textView.isSelectable = true
-        textView.allowsUndo = true
+        // Undo is the document's: typing is stored as changes of the transcript (`Edits`).
+        textView.allowsUndo = false
         textView.importsGraphics = false
         textView.usesFontPanel = false
         textView.usesFindBar = true
@@ -123,12 +125,13 @@ struct TranscriptView: NSViewRepresentable {
         private var checkPopover: NSPopover?
         private(set) var checking: (paragraph: Int, mark: Mark)?
         /// The paragraph the caret is in, with its corrections of single words as they were when the caret came in or
-        /// undo, redo or the document last changed its text: those made since are the user's.
+        /// undo, redo or an agent last changed the transcript: those made since are the user's.
         private var visit: (paragraph: Int, corrections: [Int: String])?
-        /// Whether an undo or redo changed the text since the paragraphs were last stored.
-        private var undid = false
-        /// True while corrections are applied further on, which moves neither the caret nor a check.
-        private var propagating = false
+        /// Where the text changed last: the caret there goes on typing, as do the moves of a key that composes a
+        /// character.
+        private var typed: NSRange?
+        /// The count of the document's last change (`Edits.last`) this view has shown.
+        private var seen = 0
         /// The spell checker's language for the transcript; without one, corrections are not applied further on.
         let spellLanguage: String?
 
@@ -140,9 +143,7 @@ struct TranscriptView: NSViewRepresentable {
             paragraphs = transcript.paragraphs
             paragraphStarts = paragraphs.map { transcript.words[$0.words.lowerBound].start }
             tagLanguage = transcript.tagLanguage
-            spellLanguage = transcript.language.map(\.rawValue).flatMap {
-                NSSpellChecker.shared.availableLanguages.contains($0) ? $0 : nil
-            }
+            spellLanguage = transcript.spellLanguage
         }
 
         var isTurnStart: [Bool] {
@@ -178,33 +179,123 @@ struct TranscriptView: NSViewRepresentable {
             textView.needsDisplay = true
         }
 
-        /// Takes a newer transcript from the document: redraws what depends on it, and renders the text again when
-        /// it no longer matches, as after the document's own undo.
-        func update(_ new: Transcript, showsOriginal: Bool) {
+        /// Where the selection goes when a change from elsewhere than typing here rewrites paragraphs.
+        enum Showing {
+            /// It stays on its text: an agent's change, or what the transcriber found.
+            case keep
+            /// It selects what changed: undo and redo.
+            case change
+            /// The caret goes after what changed: accepting or reverting words here.
+            case after
+        }
+
+        /// Takes a newer transcript from the document: redraws what depends on it, writes again the paragraphs whose
+        /// text or laughter it changed, and renders the text again when its speakers changed.
+        func update(_ new: Transcript, showsOriginal: Bool, showing: Showing? = nil) {
             // Text changes not stored yet go first, so the view's text and the document's are compared as they are.
             storeEdits()
+            // While a key composes a character, the text waits: storing the character shows what changed meanwhile.
+            guard textView?.hasMarkedText() != true else { return }
             let new = document.project.transcripts[id] ?? new
             let wasOriginal = self.showsOriginal
             self.showsOriginal = showsOriginal
             guard new != transcript || wasOriginal != showsOriginal else { return }
             let old = transcript
             transcript = new
-            if wasOriginal != showsOriginal || (!showsOriginal && !matchesText(of: new)) {
+            let last = document.edits.last.flatMap { $0.id == id && $0.count > seen ? $0 : nil }
+            if let last { seen = last.count }
+            let showing = showing ?? (last?.origin == .undo || last?.origin == .redo ? .change : .keep)
+            if wasOriginal != showsOriginal || new.speakerChanges != old.speakerChanges {
                 let selection = textView?.selectedRange()
+                paragraphs = new.paragraphs
+                paragraphStarts = paragraphs.map { new.words[$0.words.lowerBound].start }
+                textView?.playingParagraph = nil
+                closeCheck()
                 render()
                 if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
                     textView?.setSelectedRange(selection)
                 }
-                visit = visit.map { ($0.paragraph, corrections(inParagraph: $0.paragraph)) }
-                // Laughter heard in a transcript from before it was listened for changed the text without the text
-                // view's undo, whose steps no longer fit the text.
-                if old.laughs == nil, new.laughs != nil { undoManager?.removeAllActions() }
-                return
+            } else {
+                if old.speakerNames != new.speakerNames { textView?.gutter = gutterWidth() }
+                if !showsOriginal { patch(showing) }
+                for p in paragraphs.indices { refresh(paragraph: p) }
+                // The check stays open while its mark is still there.
+                if let checking, checking.paragraph >= marks.count || !marks[checking.paragraph].contains(checking.mark) {
+                    closeCheck()
+                }
+                remapPlayhead()
+                textView?.needsDisplay = true
             }
-            if old.speakerNames != new.speakerNames { textView?.gutter = gutterWidth() }
-            for p in paragraphs.indices { refresh(paragraph: p) }
-            remapPlayhead()
-            textView?.needsDisplay = true
+            // What undo, redo, an agent or the transcriber changed is not the user's correction to carry further on;
+            // the user's own since they entered the paragraph still are.
+            if last?.origin != .window, let visit, visit.paragraph < paragraphs.count {
+                let paragraph = paragraphs[visit.paragraph]
+                let was = old.wordCorrections(in: paragraph), now = transcript.wordCorrections(in: paragraph)
+                var corrections = visit.corrections
+                for word in Set(was.keys).union(now.keys) where was[word] != now[word] { corrections[word] = now[word] }
+                self.visit = (visit.paragraph, corrections)
+            }
+        }
+
+        /// Writes again the paragraphs whose text or laughter tags differ from the transcript's, as the text view's own
+        /// change, which typing does not undo.
+        private func patch(_ showing: Showing) {
+            guard let textView, let storage = textView.textStorage, !textView.hasMarkedText() else { return }
+            let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
+            let selection = textView.selectedRange(), before = starts
+            // Each rewritten paragraph's difference: where it starts in the paragraph, its length before and after.
+            var changes: [(p: Int, at: Int, old: Int, new: Int)] = []
+            ready = false
+            storage.beginEditing()
+            for p in paragraphs.indices.reversed() {
+                let body = bodyRange(ofParagraph: p)
+                let new = reading(ofParagraph: p, laughs: laughs[p], in: transcript)
+                let old = storage.attributedSubstring(from: body)
+                var tagged: [Transcript.Laugh] = []
+                old.enumerateAttribute(.laugh, in: NSRange(location: 0, length: old.length)) { value, _, _ in
+                    if let tag = value as? LaughTag { tagged.append(tag.laugh) }
+                }
+                guard old.string != new.string || tagged != laughs[p].map(\.laugh) else { continue }
+                let a = old.string as NSString, b = new.string as NSString
+                var prefix = 0, suffix = 0
+                while prefix < min(a.length, b.length), a.character(at: prefix) == b.character(at: prefix) { prefix += 1 }
+                while suffix < min(a.length, b.length) - prefix,
+                    a.character(at: a.length - 1 - suffix) == b.character(at: b.length - 1 - suffix)
+                {
+                    suffix += 1
+                }
+                storage.replaceCharacters(in: body, with: new)
+                changes.insert((p, prefix, a.length - prefix - suffix, b.length - prefix - suffix), at: 0)
+            }
+            storage.endEditing()
+            updateStarts()
+            ready = true
+            guard let first = changes.first, let last = changes.last else { return }
+            switch showing {
+            case .change:
+                let range = NSRange((starts[first.p] + first.at)..<(starts[last.p] + last.at + last.new))
+                textView.setSelectedRange(range)
+                textView.scrollRangeToVisible(range)
+            case .after:
+                textView.setSelectedRange(NSRange(location: starts[last.p] + last.at + last.new, length: 0))
+            case .keep:
+                let moved = { (x: Int) -> Int in
+                    var shift = 0
+                    for change in changes {
+                        let start = before[change.p] + change.at
+                        if x >= start + change.old {
+                            shift += change.new - change.old
+                        } else if x > start {
+                            return start + shift + min(x - start, change.new)
+                        } else {
+                            break
+                        }
+                    }
+                    return x + shift
+                }
+                textView.setSelectedRange(NSRange(moved(selection.location)..<moved(NSMaxRange(selection))))
+            }
+            assert(matchesText(of: transcript), "The text no longer reads as the transcript has it.")
         }
 
         /// Whether the text reads as the transcript has it: the same words, and tags for the same laughs, wherever
@@ -421,7 +512,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         private func shouldChange(_ ranges: [NSRange], _ replacements: [String], in textView: NSTextView) -> Bool {
-            if !ready || textView.undoManager?.isUndoing == true || textView.undoManager?.isRedoing == true { return true }
+            if !ready { return true }
             guard !showsOriginal, replacements.count == ranges.count,
                 ranges.allSatisfy({ NSMaxRange($0) <= NSMaxRange(bodyRange(ofParagraph: paragraphIndex(at: $0.location))) })
             else {
@@ -448,7 +539,7 @@ struct TranscriptView: NSViewRepresentable {
                 }
                 return false
             }
-            if !propagating { closeCheck() }
+            closeCheck()
             return true
         }
 
@@ -461,38 +552,22 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// Replaces text as the user would, so it can be undone with the rest of the typing.
-        @discardableResult
-        func replace(_ range: NSRange, with text: String) -> Bool {
+        /// Replaces text as the user would: as typing.
+        func replace(_ range: NSRange, with text: String) {
             replace(range, with: NSAttributedString(string: text, attributes: attributes(ofParagraph: paragraphIndex(at: range.location))))
         }
 
-        @discardableResult
-        func replace(_ range: NSRange, with text: NSAttributedString) -> Bool {
-            guard let textView else { return false }
-            // Its own undo step, not part of the typing before it.
-            textView.breakUndoCoalescing()
-            guard textView.shouldChangeText(in: range, replacementString: text.string) else { return false }
+        func replace(_ range: NSRange, with text: NSAttributedString) {
+            guard let textView, textView.shouldChangeText(in: range, replacementString: text.string) else { return }
             textView.textStorage?.replaceCharacters(in: range, with: text)
             textView.didChangeText()
-            storeEdits()
+            // Before storing: what changed elsewhere meanwhile moves the caret along with the text.
             textView.setSelectedRange(NSRange(location: range.location + text.length, length: 0))
-            return true
+            storeEdits()
         }
 
-        /// Replaces words, keeping the laughter tags among them after the new words.
-        @discardableResult
-        func replaceWords(_ range: NSRange, with text: String) -> Bool {
-            guard let storage = textView?.textStorage else { return false }
-            let new = NSMutableAttributedString(string: text, attributes: attributes(ofParagraph: paragraphIndex(at: range.location)))
-            storage.enumerateAttribute(.laugh, in: range) { value, tag, _ in
-                if value != nil { new.append(storage.attributedSubstring(from: tag)) }
-            }
-            return replace(range, with: new)
-        }
-
-        /// Every change of the text passes here, typing as well as undo and redo, which the text view makes
-        /// without asking its delegate. The paragraphs are stored once the text storage has finished the change.
+        /// Every change of the text passes here: typing, pasting, and the text view's other edits. The paragraphs are
+        /// stored once the text storage has finished the change.
         nonisolated func textStorage(
             _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange,
             changeInLength delta: Int
@@ -500,41 +575,72 @@ struct TranscriptView: NSViewRepresentable {
             guard editedMask.contains(.editedCharacters) else { return }
             MainActor.assumeIsolated {
                 guard ready else { return }
-                if undoManager?.isUndoing == true || undoManager?.isRedoing == true { undid = true }
+                typed = editedRange
                 edited = edited.map { NSUnionRange(NSRange(location: $0.location, length: max(0, $0.length + delta)), editedRange) } ?? editedRange
                 DispatchQueue.main.async { [weak self] in self?.storeEdits() }
             }
         }
 
-        /// Stores the paragraphs the text changed in, as corrections.
+        /// Stores the paragraphs the text changed in, as corrections: one step of the history while the typing goes on
+        /// in one paragraph.
         func storeEdits() {
-            guard let textView else { return }
-            // Undo and redo of a change of speakers have put the line breaks where the document's paragraphs start.
-            if let stored = document.project.transcripts[id], stored.speakerChanges != transcript.speakerChanges {
-                adoptParagraphs(of: stored)
-            }
-            guard let range = edited else { return }
+            guard let textView, let range = edited else { return }
             edited = nil
             updateStarts()
             let length = (textView.string as NSString).length
-            let first = paragraphIndex(at: min(range.location, length)), last = paragraphIndex(at: min(NSMaxRange(range), length))
-            for p in first...last {
+            // The line break after a paragraph is the paragraph's.
+            let first = paragraphIndex(at: min(range.location, length))
+            let last = paragraphIndex(at: min(max(range.location, NSMaxRange(range) - 1), length))
+            let texts = (first...last).map { p in
                 let (text, laughs) = contents(ofParagraph: p)
                 var removed = laughTags[p].map(\.laugh), added: [Transcript.Laugh] = []
                 for laugh in laughs {
                     if let i = removed.firstIndex(of: laugh) { removed.remove(at: i) } else { added.append(laugh) }
                 }
-                document.setText(text, of: paragraphs[p], in: id, removing: removed, adding: added)
+                return Change.ParagraphText(words: paragraphs[p].words, text: text, removed: removed, added: added)
             }
-            if let new = document.project.transcripts[id] { transcript = new }
+            // The transcript as the view shows it once the typing is in.
+            let latest = document.project.transcripts[id] ?? transcript
+            var shown = transcript
+            do {
+                // An agent changed the paragraphs, or gave their words to another speaker, before the view showed it:
+                // that change stands, and the typing goes.
+                guard (first...last).allSatisfy({ latest.text(of: paragraphs[$0]) == transcript.text(of: paragraphs[$0]) }) else {
+                    throw Refusal(message: "The paragraph changed before the typing was stored.")
+                }
+                try shown.apply(.text(texts))
+                try document.apply(.text(texts), to: id, by: .user, undoManager: undoManager)
+            } catch {
+                // The text goes back to the document's, and the caret stays where it is.
+                NSSound.beep()
+                if latest != transcript {
+                    update(latest, showsOriginal: showsOriginal)
+                } else {
+                    patch(.keep)
+                    for p in first...last { refresh(paragraph: p) }
+                }
+                return
+            }
+            transcript = shown
             for p in first...last { refresh(paragraph: p) }
-            // Corrections that undo or redo bring back are not taught again.
-            if undid {
-                undid = false
-                visit = visit.map { ($0.paragraph, corrections(inParagraph: $0.paragraph)) }
-            }
             remapPlayhead()
             textView.needsDisplay = true
+            // What changed elsewhere since the view last showed the transcript.
+            if let new = document.project.transcripts[id], new != shown { update(new, showsOriginal: showsOriginal) }
+        }
+
+        /// Makes a change of the transcript in the document, as the user, and shows it.
+        @discardableResult
+        private func make(_ change: Change, showing: Showing) -> Bool {
+            storeEdits()
+            do {
+                guard try document.apply(change, to: id, by: .user, undoManager: undoManager) != nil else { return false }
+            } catch {
+                NSSound.beep()
+                return false
+            }
+            if let new = document.project.transcripts[id] { update(new, showsOriginal: showsOriginal, showing: showing) }
+            return true
         }
 
         func textDidChange(_ notification: Notification) {
@@ -542,8 +648,13 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard ready, !propagating, let textView else { return }
+            guard ready, let textView else { return }
+            // The caret going elsewhere than where the text changed ends the step that typing adds to.
             let location = textView.selectedRange().location
+            if typed.map({ $0.location <= location && location <= NSMaxRange($0) }) != true {
+                typed = nil
+                document.edits.closeTyping(id)
+            }
             let p = paragraphIndex(at: location)
             if visit?.paragraph != p {
                 DispatchQueue.main.async { [weak self] in self?.enter(paragraph: p) }
@@ -581,111 +692,19 @@ struct TranscriptView: NSViewRepresentable {
         // MARK: Correcting further on
 
         /// The caret came into another paragraph: the corrections the user made in the one it left are applied
-        /// further on.
+        /// further on (`Transcript.laterCorrections`), as a change of its own that undo takes back first.
         private func enter(paragraph p: Int) {
             storeEdits()
             guard let textView, visit?.paragraph != p, paragraphIndex(at: textView.selectedRange().location) == p
             else { return }
-            if let visit { correctFurther(from: visit) }
-            visit = (p, corrections(inParagraph: p))
-        }
-
-        /// A paragraph's corrections that replace one recognized word with one word: the word now, by recognized word.
-        private func corrections(inParagraph p: Int) -> [Int: String] {
-            var out: [Int: String] = [:]
-            for (j, token) in tokens[p].enumerated() where token.changed && token.recognized.count == 1 {
-                // Changed words next to each other replace their recognized words together.
-                if (j == 0 || !tokens[p][j - 1].changed) && (j + 1 == tokens[p].count || !tokens[p][j + 1].changed) {
-                    out[token.recognized.lowerBound] = token.word.text
+            if let visit, visit.paragraph < paragraphs.count, !showsOriginal, let spellLanguage {
+                let corrections = transcript.laterCorrections(
+                    since: visit.corrections, inParagraph: visit.paragraph, language: spellLanguage)
+                if !corrections.isEmpty, make(.laterCorrections(corrections), showing: .keep) {
+                    editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
                 }
             }
-            return out
-        }
-
-        /// Applies the corrections the user made while in a paragraph to the same recognized word further on, where
-        /// nobody has changed it or said it is right, as one change that undo takes back first. A correction counts
-        /// when it replaces a word of at least 4 letters that the spell checker knows neither in the transcript's
-        /// language nor in English, whatever the case of its first letter, with a name or a word the spell checker
-        /// does not know: a word the recognizer made up, which it makes up again where the same is said. Words are
-        /// compared with their case, apart from the first letter, and without their punctuation, which each keeps.
-        /// On the benchmark's oral history (26 hours) that replaces 11 words an hour, 85 % of them rightly and none
-        /// that was right; the others get the name in another form ("Zwickau" where "Zwickauer" was said).
-        private func correctFurther(from visit: (paragraph: Int, corrections: [Int: String])) {
-            guard !showsOriginal, let language = spellLanguage, let textView else { return }
-            let p = visit.paragraph
-            var loaded: Set<String> = []
-            let rejected = { (word: String, language: String) in
-                if loaded.insert(language).inserted { NSSpellChecker.shared.loadWords(of: language) }
-                return NSSpellChecker.shared.checkSpelling(
-                    of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
-                ).location != NSNotFound
-            }
-            // The words each recognized form was corrected to, with the first recognized word corrected.
-            var learned: [String: [(word: String, after: Int)]] = [:]
-            for (i, text) in corrections(inParagraph: p).sorted(by: { $0.key < $1.key }) where visit.corrections[i] != text {
-                let old = Self.parts(of: transcript.words[i].text).core, word = Self.parts(of: text).core
-                let j = tokens[p].firstIndex { $0.changed && $0.recognized == i..<i + 1 }!
-                let sentenceStart = j == 0 || tokens[p][j - 1].word.text.last.map(".?!:".contains) == true
-                guard old.count >= 4, let first = word.first, Self.key(old) != Self.key(word),
-                    !word.contains(where: \.isNumber), rejected(word, language) || first.isUppercase && !sentenceStart,
-                    [old, old.prefix(1).uppercased() + old.dropFirst(), old.prefix(1).lowercased() + old.dropFirst()]
-                        .allSatisfy({ rejected($0, language) && rejected($0, "en") })
-                else { continue }
-                learned[Self.key(old), default: []].append((word, i))
-            }
-            // A form corrected to two different words is left alone.
-            let rules = learned.compactMapValues { Set($0.map(\.word)).count == 1 ? $0[0] : nil }
-            guard !rules.isEmpty else { return }
-            var targets: [(range: NSRange, text: String)] = []
-            for q in p..<paragraphs.count {
-                for (j, token) in tokens[q].enumerated() where !token.changed {
-                    let i = token.recognized.lowerBound, parts = Self.parts(of: token.word.text)
-                    guard let rule = rules[Self.key(parts.core)], i > rule.after, !transcript.confirmed.contains(i),
-                        let range = range(ofTokens: j..<j + 1, inParagraph: q)
-                    else { continue }
-                    targets.append((range, parts.prefix + rule.word + parts.suffix))
-                }
-            }
-            guard !targets.isEmpty else { return }
-            // The check of a word that changes closes; another stays open.
-            if let checking, let range = range(ofTokens: checking.mark.tokens, inParagraph: checking.paragraph),
-                targets.contains(where: { NSIntersectionRange($0.range, range).length > 0 })
-            {
-                closeCheck()
-            }
-            // The selection stays on its text: it moves with the words replaced before it, and to the end of a word
-            // it was in that got shorter.
-            let selection = textView.selectedRange()
-            var start = selection.location, end = NSMaxRange(selection)
-            let moved = { (x: Int, range: NSRange, length: Int) in
-                x >= NSMaxRange(range) ? x + length - range.length : min(x, range.location + length)
-            }
-            propagating = true
-            undoManager?.beginUndoGrouping()
-            for target in targets.reversed() {
-                let length = (target.text as NSString).length
-                start = moved(start, target.range, length)
-                end = moved(end, target.range, length)
-                replaceWords(target.range, with: target.text)
-            }
-            undoManager?.endUndoGrouping()
-            undoManager?.setActionName(String(localized: "Correct Later Occurrences"))
-            propagating = false
-            textView.setSelectedRange(NSRange(start..<end))
-            editor.show(notice: String(localized: "Also corrected \(targets.count) later occurrences"))
-        }
-
-        /// A word without the punctuation around it, and that punctuation.
-        private static func parts(of word: String) -> (prefix: String, core: String, suffix: String) {
-            let isLetter = { (c: Character) in c.isLetter || c.isNumber }
-            let start = word.firstIndex(where: isLetter) ?? word.endIndex
-            let end = word[start...].lastIndex(where: isLetter).map(word.index(after:)) ?? start
-            return (String(word[..<start]), String(word[start..<end]), String(word[end...]))
-        }
-
-        /// A word as corrections compare it, with its first letter in lower case.
-        private static func key(_ word: String) -> String {
-            word.prefix(1).lowercased() + word.dropFirst()
+            visit = (p, transcript.wordCorrections(in: paragraphs[p]))
         }
 
         // MARK: Actions on marks
@@ -741,92 +760,24 @@ struct TranscriptView: NSViewRepresentable {
 
         func perform(_ action: CheckAction, paragraph p: Int, mark: Mark) {
             storeEdits()
+            let address = transcript.address(of: mark, in: paragraphs[p], tokens: tokens[p])
             switch action {
             case .play:
                 let words = tokens[p][mark.tokens]
                 if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
                 return
-            case .looksRight:
-                guard case .uncertain(let words, _) = mark.kind else { return }
-                document.update(id, "Looks Right", undoManager: undoManager) { $0.confirmed.formUnion(words) }
-            case .accept:
-                guard let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }
-                undoManager?.beginUndoGrouping()
-                switch mark.kind {
-                case .suggestion(let m):
-                    if replaceWords(range, with: transcript.matches[m].text) {
-                        document.update(id, "Accept Suggestion", undoManager: undoManager) { $0.matches[m].state = .accepted }
-                    }
-                case .heard(let a):
-                    if replaceWords(range, with: transcript.alternatives![a].text) {
-                        document.update(id, "Replace", undoManager: undoManager) { $0.alternatives![a].state = .accepted }
-                    }
-                case .uncertain, .correction:
-                    break
-                }
-                undoManager?.endUndoGrouping()
-            case .dismiss:
-                switch mark.kind {
-                case .suggestion(let m):
-                    document.update(id, "Dismiss Suggestion", undoManager: undoManager) { $0.matches[m].state = .dismissed }
-                case .heard(let a):
-                    document.update(id, "Keep Words", undoManager: undoManager) { $0.alternatives![a].state = .dismissed }
-                case .uncertain, .correction:
-                    return
-                }
-            case .revert:
-                guard case .correction(let original, let term) = mark.kind,
-                    let range = range(ofTokens: mark.tokens, inParagraph: p)
-                else { return }
-                // Read before the text changes under the tokens.
-                let recognized = tokens[p][mark.tokens.lowerBound].recognized
-                let text = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
-                undoManager?.beginUndoGrouping()
-                if replaceWords(range, with: original) {
-                    // A dictionary match or a second opinion that made the change is set aside.
-                    document.update(id, "Revert", undoManager: undoManager) { transcript in
-                        for i in transcript.matches.indices
-                        where transcript.matches[i].words == recognized && transcript.matches[i].text == text {
-                            transcript.matches[i].state = .dismissed
-                        }
-                        for i in transcript.alternatives?.indices ?? 0..<0
-                        where transcript.alternatives![i].words == recognized && transcript.alternatives![i].text == text {
-                            transcript.alternatives![i].state = .dismissed
-                        }
-                    }
-                }
-                undoManager?.endUndoGrouping()
-                undoManager?.setActionName(String(localized: "Revert to Original"))
+            case .looksRight: make(.mark(address, .confirm), showing: .keep)
+            case .accept: make(.mark(address, .accept), showing: .after)
+            case .dismiss: make(.mark(address, .dismiss), showing: .keep)
+            case .revert: make(.mark(address, .revert), showing: .after)
             }
             closeCheck()
         }
 
         /// Puts back the recognized text of every changed paragraph, as one change that can be undone.
         func revertAll() {
-            storeEdits()
             closeCheck()
-            undoManager?.beginUndoGrouping()
-            var original = transcript
-            original.edits = []
-            for p in paragraphs.indices.reversed() {
-                let words = transcript.words[paragraphs[p].words]
-                let (text, laughs) = contents(ofParagraph: p)
-                guard text != words.map(\.text).joined(separator: " ") else { continue }
-                // Its laughs stay, among the recognized words.
-                let placed = laughs.map { laugh in (laugh: laugh, after: words.count { $0.start < laugh.start }) }
-                    .sorted { $0.after < $1.after }
-                replace(bodyRange(ofParagraph: p), with: reading(ofParagraph: p, laughs: placed, in: original))
-            }
-            document.update(id, "Revert All Corrections", undoManager: undoManager) { transcript in
-                for i in transcript.matches.indices where transcript.matches[i].state == .accepted {
-                    transcript.matches[i].state = .dismissed
-                }
-                for i in transcript.alternatives?.indices ?? 0..<0 where transcript.alternatives![i].state == .accepted {
-                    transcript.alternatives![i].state = .dismissed
-                }
-            }
-            undoManager?.endUndoGrouping()
-            undoManager?.setActionName(String(localized: "Revert All Corrections"))
+            make(.revertAll, showing: .keep)
         }
 
         /// What the keyboard does while a mark is being checked: Return accepts a suggestion, Delete dismisses it.
@@ -912,26 +863,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func setSpeaker(_ speaker: Int, name: String, color: Int) {
-            storeEdits()
-            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            undoManager?.beginUndoGrouping()
-            defer {
-                retag()
-                undoManager?.endUndoGrouping()
-                undoManager?.setActionName(String(localized: "Rename Speaker"))
-            }
-            document.update(id, "Rename Speaker", undoManager: undoManager) { transcript in
-                while transcript.speakerNames.count <= speaker { transcript.speakerNames.append(nil) }
-                while transcript.speakerColors.count <= speaker { transcript.speakerColors.append(nil) }
-                transcript.speakerNames[speaker] = trimmed.isEmpty || trimmed == Transcript.defaultName(of: speaker) ? nil : trimmed
-                // Two speakers never share a colour: the one that had it takes this speaker's old colour.
-                let old = transcript.colorIndex(of: speaker)
-                for other in 0..<transcript.speakerCount where other != speaker && transcript.colorIndex(of: other) == color {
-                    while transcript.speakerColors.count <= other { transcript.speakerColors.append(nil) }
-                    transcript.speakerColors[other] = old
-                }
-                transcript.speakerColors[speaker] = color
-            }
+            make(.speaker(speaker, name: name, color: color), showing: .keep)
         }
 
         /// The recognized words a change of speaker takes: those of the selected words, or the caret's paragraph; nil
@@ -951,155 +883,19 @@ struct TranscriptView: NSViewRepresentable {
             return words
         }
 
-        /// Gives recognized words to a speaker, or to a new one, as one step that can be undone. The line breaks move
-        /// to where the paragraphs now start as changes of the text, so the text view's undo puts them back, and the
-        /// paragraphs whose words changed store their text as it reads, which keeps their corrections.
+        /// Gives recognized words to a speaker, or to a new one, as one step that can be undone. The text is rendered
+        /// again with the paragraphs' new line breaks, and the paragraphs whose words changed keep their text as it
+        /// reads, with its corrections.
         func assign(_ words: Range<Int>, to speaker: Int) {
-            guard !showsOriginal, let textView, let storage = textView.textStorage,
-                transcript.speakers[words].contains(where: { $0 != speaker })
-            else { return }
+            guard !showsOriginal, transcript.speakers[words].contains(where: { $0 != speaker }) else { return }
             closeCheck()
-            storeEdits()
-            let change = Transcript.SpeakerChange(words: words, speaker: speaker)
-            var changed = transcript
-            changed.speakerChanges.append(change)
-            let old = paragraphs, next = changed.paragraphs
-            let now = Set(next.dropFirst().map(\.words.lowerBound)), before = Set(old.dropFirst().map(\.words.lowerBound))
-            var breaks: [(range: NSRange, text: String)] = []
-            // A paragraph that joins the one before: its line break becomes a space, or nothing next to an empty line.
-            for q in old.indices.dropFirst() where !now.contains(old[q].words.lowerBound) {
-                let empty = bodyRange(ofParagraph: q - 1).length == 0 || bodyRange(ofParagraph: q).length == 0
-                breaks.append((NSRange(location: starts[q] - 1, length: 1), empty ? "" : " "))
-            }
-            // A paragraph that starts inside one: a line break before its first word as it reads, in place of the
-            // space there.
-            for start in now.subtracting(before).sorted() {
-                let p = old.lastIndex { $0.words.lowerBound < start }!
-                let j = tokens[p].indices.first {
-                    !tokens[p][$0].recognized.isEmpty && tokens[p][$0].recognized.lowerBound >= start && $0 < tokenRanges[p].count
-                }
-                let location = j.map { starts[p] + tokenRanges[p][$0].location } ?? NSMaxRange(bodyRange(ofParagraph: p))
-                let space = NSRange(location: location - 1, length: 1)
-                if location > starts[p], Style.isSpace(storage.mutableString.character(at: location - 1)),
-                    tag(at: location - 1) == nil, !breaks.contains(where: { $0.range == space })
-                {
-                    breaks.append((space, "\n"))
-                } else {
-                    breaks.append((NSRange(location: location, length: 0), "\n"))
-                }
-            }
-            // The selection stays on its text.
-            let selection = textView.selectedRange()
-            var from = selection.location, to = NSMaxRange(selection)
-            let moved = { (x: Int, range: NSRange, length: Int) in
-                x >= NSMaxRange(range) ? x + length - range.length : min(x, range.location + length)
-            }
-            textView.breakUndoCoalescing()
-            undoManager?.beginUndoGrouping()
-            ready = false
-            for line in breaks.sorted(by: { $0.range.location > $1.range.location }) {
-                let attributes = attributes(ofParagraph: paragraphIndex(at: line.range.location))
-                guard textView.shouldChangeText(in: line.range, replacementString: line.text) else { continue }
-                storage.replaceCharacters(in: line.range, with: NSAttributedString(string: line.text, attributes: attributes))
-                textView.didChangeText()
-                from = moved(from, line.range, line.text.utf16.count)
-                to = moved(to, line.range, line.text.utf16.count)
-            }
-            ready = true
-            document.update(id, "Change Speaker", undoManager: undoManager) { transcript in
-                // A new speaker gets a colour nobody has.
-                if speaker == transcript.speakerCount {
-                    let used = Set((0..<speaker).map { transcript.colorIndex(of: $0) })
-                    while transcript.speakerColors.count <= speaker { transcript.speakerColors.append(nil) }
-                    transcript.speakerColors[speaker] = Palette.speakers.indices.first { !used.contains($0) }
-                }
-                transcript.speakerChanges.append(change)
-            }
-            if let stored = document.project.transcripts[id] { adoptParagraphs(of: stored) }
-            let kept = Set(old.map(\.words))
-            let new = paragraphs.indices.filter { !kept.contains(paragraphs[$0].words) }
-            if let first = new.first, let last = new.last {
-                edited = NSRange(starts[first]..<NSMaxRange(bodyRange(ofParagraph: last)))
-                storeEdits()
-            }
-            textView.setSelectedRange(NSRange(from..<to))
-            retag()
-            undoManager?.endUndoGrouping()
-            undoManager?.setActionName(String(localized: "Change Speaker"))
+            make(.assign(words, to: speaker < transcript.speakerCount ? speaker : nil), showing: .keep)
         }
 
-        /// Takes the paragraphs of a transcript whose speakers changed, whose line breaks the text already has; the
-        /// text is rendered again if it does not.
-        private func adoptParagraphs(of new: Transcript) {
-            guard let textView, let storage = textView.textStorage else { return }
+        /// Adds, changes or removes a laugh, as one step that can be undone.
+        func setLaugh(_ laugh: Transcript.Laugh?, replacing old: Transcript.Laugh?) {
             closeCheck()
-            let old = paragraphs
-            let wasTurnStart = Dictionary(uniqueKeysWithValues: old.indices.map {
-                (old[$0].words, $0 == 0 || old[$0].speaker != old[$0 - 1].speaker)
-            })
-            transcript = new
-            paragraphs = new.paragraphs
-            paragraphStarts = paragraphs.map { new.words[$0.words.lowerBound].start }
-            textView.playingParagraph = nil
-            updateStarts()
-            guard !showsOriginal, starts.count == paragraphs.count else {
-                // The rendered text is not the user's, so it is not stored.
-                edited = nil
-                return render()
-            }
-            textView.gutter = gutterWidth()
-            // Paragraphs that are new, or now start a turn or no longer do, get their spacing.
-            let turn = isTurnStart
-            storage.beginEditing()
-            for p in paragraphs.indices where wasTurnStart[paragraphs[p].words] != turn[p] {
-                let line = NSRange(starts[p]..<(p + 1 < starts.count ? starts[p + 1] : storage.length))
-                storage.addAttribute(.paragraphStyle, value: attributes(ofParagraph: p, turn)[.paragraphStyle]!, range: line)
-            }
-            storage.endEditing()
-            for p in paragraphs.indices { refresh(paragraph: p) }
-            // Corrections are compared by recognized word, so the caret's paragraph keeps those it had.
-            visit = visit.map { (paragraphIndex(at: textView.selectedRange().location), $0.corrections) }
-            remapPlayhead()
-            textView.needsDisplay = true
-        }
-
-        /// Writes the laughter tags again where the speakers' names changed them, as changes of the text, so undo
-        /// takes them back with the names.
-        private func retag() {
-            guard let renamed = document.project.transcripts[id], let textView else { return }
-            let selection = textView.selectedRange()
-            for p in paragraphs.indices.reversed() {
-                for tag in laughTags[p].reversed() {
-                    let range = NSRange(location: starts[p] + tag.range.location, length: tag.range.length)
-                    let old = (textView.string as NSString).substring(with: range)
-                    let text = self.tag(tag.laugh, inParagraph: p, of: renamed)
-                    let new = old.hasPrefix(" ") ? " \(text)" : "\(text) "
-                    if new != old { replace(range, with: tagText(new, tag.laugh, inParagraph: p)) }
-                }
-            }
-            if NSMaxRange(selection) <= (textView.string as NSString).length { textView.setSelectedRange(selection) }
-        }
-
-        /// Puts a laugh's tag where it reads in place of the tag at `old`, or adds or removes one, as one step that
-        /// can be undone.
-        func setLaugh(_ laugh: Transcript.Laugh?, replacing old: NSRange?, action: LocalizedStringResource) {
-            closeCheck()
-            storeEdits()
-            undoManager?.beginUndoGrouping()
-            if let old { replace(old, with: NSAttributedString()) }
-            if let laugh {
-                var alone = transcript
-                alone.laughs = [laugh]
-                let placed = alone.laughs(in: paragraphs) { self.tokens[$0] }
-                if let p = placed.firstIndex(where: { !$0.isEmpty }) {
-                    let after = min(placed[p][0].after, tokenRanges[p].count)
-                    let location = starts[p] + (after == 0 ? 0 : NSMaxRange(tokenRanges[p][after - 1]))
-                    let tag = self.tag(laugh, inParagraph: p, of: transcript)
-                    replace(NSRange(location: location, length: 0), with: tagText(after == 0 ? "\(tag) " : " \(tag)", laugh, inParagraph: p))
-                }
-            }
-            undoManager?.endUndoGrouping()
-            undoManager?.setActionName(String(localized: action))
+            make(.laugh(old: old, new: laugh), showing: .keep)
         }
 
         /// The menu for a laughter tag: playing it, who laughed, and removing it, above Cut, Copy and Paste.
@@ -1123,11 +919,11 @@ struct TranscriptView: NSViewRepresentable {
                     guard laugh.speakers != speakers else { return }
                     var changed = laugh
                     changed.speakers = speakers
-                    self?.setLaugh(changed, replacing: range, action: "Change Laughter")
+                    self?.setLaugh(changed, replacing: laugh)
                 }
             }
             menu.addItem(.separator())
-            item(String(localized: "Remove Laughter")) { [weak self] in self?.setLaugh(nil, replacing: range, action: "Remove Laughter") }
+            item(String(localized: "Remove Laughter")) { [weak self] in self?.setLaugh(nil, replacing: laugh) }
             menu.addItem(.separator())
             menu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
             menu.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
@@ -1161,7 +957,7 @@ struct TranscriptView: NSViewRepresentable {
                 if let (p, t) = token(at: location) {
                     let laugh = Transcript.Laugh(
                         start: tokens[p][t].word.end, end: tokens[p][t].word.end, speakers: [paragraphs[p].speaker])
-                    item("Add Laughter") { [weak self] in self?.setLaugh(laugh, replacing: nil, action: "Add Laughter") }
+                    item("Add Laughter") { [weak self] in self?.setLaugh(laugh, replacing: nil) }
                 }
                 if let words = assignable(textView.selectedRange()) {
                     let speakers = Set(transcript.speakers[words]), count = transcript.speakerCount
@@ -1860,6 +1656,7 @@ struct RenameSpeaker: View {
             TextField(placeholder, text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
+                .focusedValue(\.textField, true)
                 .onSubmit { commit(name, color) }
             HStack(spacing: 8) {
                 ForEach(Palette.speakers.indices, id: \.self) { index in

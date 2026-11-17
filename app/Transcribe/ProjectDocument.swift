@@ -76,7 +76,8 @@ extension Project {
         if isTranscript {
             guard let data = file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
             let transcript = try decoder.decode(Transcript.self, from: data)
-            let id = UUID()
+            // The same each time the file is read, so the command line and the window name the interview alike.
+            let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
             let title = file.filename.map { ($0 as NSString).deletingPathExtension }
                 ?? (transcript.recording as NSString).deletingPathExtension
             self.init(
@@ -145,6 +146,8 @@ final class ProjectDocument: ReferenceFileDocument {
     private let written = Mutex<[UUID: Int]>([:])
 
     var project: Project { storage.withLock { $0 } }
+    /// The history of each interview's changes, for undo.
+    let edits = Edits()
     /// Recordings dropped on or chosen in the start window for a new project; its window adds them when it opens.
     private let recordingsToAdd: Mutex<[URL]>
 
@@ -251,6 +254,7 @@ final class ProjectDocument: ReferenceFileDocument {
         transcript.judgedTerms.removeAll { !dictionary.contains($0) }
         if project.appliesClearMatches { transcript.acceptClearMatches() }
         if transcript.speakerColors.isEmpty { transcript.speakerColors = Palette.colors(for: transcript.speakerCount) }
+        edits.closeTyping(id)
         change { project in
             guard let i = project.interviews.firstIndex(where: { $0.id == id }) else { return }
             project.interviews[i].queued = nil
@@ -260,87 +264,24 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
-    /// Removes an interview and its transcript. It cannot be undone: undo is kept per transcript, and switching away
-    /// from one clears it, so the window asks first.
+    /// Removes an interview and its transcript. It cannot be undone, so the window asks first.
     @MainActor
     func remove(_ id: UUID, undoManager: UndoManager?) {
         change {
             $0.interviews.removeAll { $0.id == id }
             $0.transcripts[id] = nil
         }
+        edits.forget(id)
         markEdited(undoManager)
-    }
-
-    @MainActor
-    func rename(_ id: UUID, to title: String, undoManager: UndoManager?) {
-        guard let old = project.interviews.first(where: { $0.id == id })?.title, old != title, !title.isEmpty else {
-            return
-        }
-        change { project in
-            if let i = project.interviews.firstIndex(where: { $0.id == id }) { project.interviews[i].title = title }
-        }
-        undoManager?.registerUndo(withTarget: self) { [weak undoManager] in
-            $0.rename(id, to: old, undoManager: undoManager)
-        }
-        undoManager?.setActionName(String(localized: "Rename Interview"))
-    }
-
-    /// Stores the text of a paragraph, as a correction unless it is the recognized text, and the laughter tags
-    /// removed from it and added to it. The text view has registered the undo for the typing, which also marks the
-    /// document as edited.
-    @MainActor
-    func setText(
-        _ text: String, of paragraph: Transcript.Paragraph, in id: UUID, removing removed: [Transcript.Laugh],
-        adding added: [Transcript.Laugh]
-    ) {
-        changeTranscript(id) { transcript in
-            // Corrections of paragraphs the words were in before a change of speakers go too.
-            transcript.edits.removeAll { $0.words.overlaps(paragraph.words) }
-            if text != transcript.words[paragraph.words].map(\.text).joined(separator: " ") {
-                transcript.edits.append(Transcript.Edit(words: paragraph.words, text: text))
-            }
-            guard !removed.isEmpty || !added.isEmpty else { return }
-            var laughs = transcript.laughs ?? []
-            for laugh in removed {
-                if let i = laughs.firstIndex(of: laugh) { laughs.remove(at: i) }
-            }
-            transcript.laughs = (laughs + added).sorted { $0.start < $1.start }
-        }
     }
 
     /// Stores the laughter heard in a transcript from before laughter was listened for.
     @MainActor
     func setLaughs(_ laughs: [Transcript.Laugh], of id: UUID, undoManager: UndoManager?) {
-        changeTranscript(id) { $0.laughs = laughs }
+        edits.closeTyping(id)
+        // With laughs added while the recording was listened to.
+        changeTranscript(id) { $0.laughs = (($0.laughs ?? []) + laughs).sorted { $0.start < $1.start } }
         markEdited(undoManager)
-    }
-
-    /// Changes a transcript's own data, as a change that can be undone. The text view registers changes of the
-    /// text itself, laughter tags included, so undoing this keeps the text as it is.
-    @MainActor
-    func update(_ id: UUID, _ action: LocalizedStringResource, undoManager: UndoManager?, _ body: (inout Transcript) -> Void) {
-        guard let old = project.transcripts[id] else { return }
-        changeTranscript(id, body)
-        registerRestore(id, to: old, String(localized: action), undoManager: undoManager)
-    }
-
-    @MainActor
-    private func registerRestore(_ id: UUID, to old: Transcript, _ action: String, undoManager: UndoManager?) {
-        undoManager?.registerUndo(withTarget: self) { [weak undoManager] document in
-            guard let current = document.project.transcripts[id] else { return }
-            document.changeTranscript(id) {
-                $0 = old
-                $0.edits = current.edits
-                $0.laughs = current.laughs
-                // What a dictionary check found since stays.
-                $0.judgedTerms = current.judgedTerms
-                $0.matches += current.matches.filter { match in
-                    !old.matches.contains { $0.words == match.words && $0.term == match.term }
-                }
-            }
-            document.registerRestore(id, to: current, action, undoManager: undoManager)
-        }
-        undoManager?.setActionName(action)
     }
 
     /// Replaces a stale bookmark; it is saved with the next change.
@@ -353,27 +294,57 @@ final class ProjectDocument: ReferenceFileDocument {
         project.interviews.first { $0.id == id }?.dictionary ?? []
     }
 
-    /// Changes an interview's dictionary, as a change that can be undone. A removed term's pending suggestions go,
-    /// and its matches are forgotten, so adding it again checks the recording again.
+    // MARK: Editing
+
+    /// An interview and its transcript as they are now.
+    func state(of id: UUID) -> InterviewState? {
+        let project = project
+        return project.interviews.first { $0.id == id }.map { InterviewState(interview: $0, transcript: project.transcripts[id]) }
+    }
+
     @MainActor
-    func setDictionary(_ terms: [String], of id: UUID, undoManager: UndoManager?) {
-        let old = dictionary(of: id)
-        guard terms != old else { return }
-        let removed = Set(old).subtracting(terms)
+    private func store(_ state: InterviewState) {
+        let id = state.interview.id
         change { project in
             guard let i = project.interviews.firstIndex(where: { $0.id == id }) else { return }
-            project.interviews[i].dictionary = terms
-            guard !removed.isEmpty, project.transcripts[id] != nil else { return }
-            project.transcripts[id]!.matches.removeAll {
-                $0.source == .dictionary && $0.state == .pending && removed.contains($0.term)
-            }
-            project.transcripts[id]!.judgedTerms.removeAll { removed.contains($0) }
+            project.interviews[i] = state.interview
+            project.transcripts[id] = state.transcript
             project.revisions[id, default: 0] += 1
         }
-        undoManager?.registerUndo(withTarget: self) { [weak undoManager] in
-            $0.setDictionary(old, of: id, undoManager: undoManager)
-        }
-        undoManager?.setActionName(String(localized: "Change Dictionary"))
+    }
+
+    /// Makes a change of an interview as a step of its history, which undo takes back. Returns the interview as the
+    /// change leaves it, or nil when it changes nothing; a dry run only returns it.
+    @MainActor
+    @discardableResult
+    func apply(
+        _ change: Change, to id: UUID, by actor: Actor, dryRun: Bool = false, undoManager: UndoManager?
+    ) throws -> InterviewState? {
+        guard let before = state(of: id) else { throw Refusal(message: "The interview is not in the project any more.") }
+        var after = before
+        try after.apply(change)
+        guard after != before else { return nil }
+        guard !dryRun else { return after }
+        // Typing in one paragraph adds to one step, until the caret moves or something else changes.
+        var typing: Int?
+        if case .text(let paragraphs) = change, actor == .user, paragraphs.count == 1 { typing = paragraphs[0].words.lowerBound }
+        store(after)
+        edits.record(
+            Edits.Entry(name: change.name(by: actor), actor: actor, date: .now, before: before, after: after, typing: typing),
+            of: id, from: actor == .agent ? .agent : .window)
+        markEdited(undoManager)
+        return after
+    }
+
+    /// Takes back the interview's newest change, or does again the one last taken back. Returns it.
+    @MainActor
+    @discardableResult
+    func undo(_ id: UUID, redo: Bool = false, undoManager: UndoManager?) -> Edits.Entry? {
+        guard let entry = redo ? edits.takeRedo(id) : edits.takeUndo(id), let now = state(of: id) else { return nil }
+        store(redo ? now.undoing(entry.after, entry.before) : now.undoing(entry.before, entry.after))
+        if redo { edits.redid(entry, of: id) } else { edits.undid(entry, of: id) }
+        markEdited(undoManager)
+        return entry
     }
 
     /// Stores what the judge found for terms added after the transcription. Words that already have a match keep
@@ -384,6 +355,7 @@ final class ProjectDocument: ReferenceFileDocument {
         // Terms removed while they were checked are left out.
         let terms = terms.filter(dictionary(of: id).contains)
         let matches = matches.filter { terms.contains($0.term) }
+        edits.closeTyping(id)
         changeTranscript(id) { transcript in
             for match in matches where !transcript.matches.contains(where: { $0.words.overlaps(match.words) }) {
                 transcript.matches.append(match)

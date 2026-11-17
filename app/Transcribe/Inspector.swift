@@ -230,6 +230,7 @@ struct DictionaryPanel: View {
                 TextField("Add a term…", text: $term)
                     .textFieldStyle(.roundedBorder)
                     .focused($adding)
+                    .focusedValue(\.textField, true)
                     .onSubmit(add)
                 Button("Add", action: add)
                     .disabled(Style.term(term).isEmpty)
@@ -277,7 +278,8 @@ struct DictionaryPanel: View {
                             }
                             Button {
                                 if editor.reviewFilter == .term(term) { editor.reviewFilter = .everything }
-                                document.setDictionary(terms.filter { $0 != term }, of: interview.id, undoManager: undoManager)
+                                _ = try? document.apply(
+                                    .dictionary(add: [], remove: [term]), to: interview.id, by: .user, undoManager: undoManager)
                             } label: {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                             }
@@ -298,9 +300,7 @@ struct DictionaryPanel: View {
         let new = Style.term(term)
         guard let id, !new.isEmpty else { return }
         term = ""
-        let dictionary = document.dictionary(of: id)
-        guard !dictionary.contains(where: { $0.caseInsensitiveCompare(new) == .orderedSame }) else { return }
-        document.setDictionary(dictionary + [new], of: id, undoManager: undoManager)
+        _ = try? document.apply(.dictionary(add: [new], remove: []), to: id, by: .user, undoManager: undoManager)
     }
 
     /// Review, showing only the term's suggestions and corrections, at its first suggestion.

@@ -191,6 +191,7 @@ struct EditorView: View {
                         .truncationMode(.tail)
                         .help(title)
                         .onSubmit { commitTitle() }
+                        .focusedValue(\.textField, true)
                         .accessibilityLabel("Interview name")
                 }
                 .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
@@ -227,7 +228,8 @@ struct EditorView: View {
     }
 
     private func commitTitle() {
-        document.rename(id, to: title.trimmingCharacters(in: .whitespacesAndNewlines), undoManager: undoManager)
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty { _ = try? document.apply(.title(title), to: id, by: .user, undoManager: undoManager) }
         editor.transcriptView?.textView?.window?.makeFirstResponder(editor.transcriptView?.textView)
     }
 
@@ -248,10 +250,7 @@ struct EditorView: View {
             guard response == .OK, let url = panel.url,
                 let bookmark = try? url.bookmarkData()
             else { return }
-            document.update(id, "Locate Recording", undoManager: undoManager) {
-                $0.recording = url.lastPathComponent
-                $0.recordingBookmark = bookmark
-            }
+            _ = try? document.apply(.recording(url.lastPathComponent, bookmark), to: id, by: .user, undoManager: undoManager)
             if let transcript = document.project.transcripts[id] { open(transcript) }
         }
     }

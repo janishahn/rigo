@@ -61,8 +61,12 @@ enum CLI {
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check and dictionary.", run: showProject),
         Command(
-            name: "transcript show", arguments: ["project", "interview"], options: [json],
-            summary: "An interview's transcript as it reads in the app, paragraph by paragraph, each with its address.",
+            name: "transcript show", arguments: ["project", "interview"],
+            options: [
+                Option(name: "--words", value: nil, summary: "Also each word's address (w24), for changing single words."),
+                json,
+            ],
+            summary: "An interview's transcript as it reads in the app, paragraph by paragraph, each with its address and its laughter's.",
             run: showTranscript),
         Command(
             name: "review list", arguments: ["project", "interview"],
@@ -100,9 +104,77 @@ enum CLI {
         Command(
             name: "retry", arguments: ["project", "interview"], options: [wait, timeout, json],
             summary: "Transcribes an interview again whose transcription failed, as its Try Again does.", run: retry),
+        Command(
+            name: "edit", arguments: ["project", "interview", "place", "text"], options: [fixLater, dryRun, json],
+            summary: "Writes a paragraph (p40) or words (w24, w24-26) anew, as the user would type them; laughter stays where it is.",
+            run: edit),
+        Command(
+            name: "review confirm", arguments: ["project", "interview", "mark"], options: [dryRun, json],
+            summary: "Says uncertain words (u) are right, as Looks Right does.", run: { try act(on: $0, .confirm) }),
+        Command(
+            name: "review accept", arguments: ["project", "interview", "mark"], options: [dryRun, json],
+            summary: "Puts in what a suggestion (s) or the second opinion (h) proposes.", run: { try act(on: $0, .accept) }),
+        Command(
+            name: "review dismiss", arguments: ["project", "interview", "mark"], options: [dryRun, json],
+            summary: "Dismisses a suggestion (s), or keeps the words the second opinion heard differently (h).",
+            run: { try act(on: $0, .dismiss) }),
+        Command(
+            name: "review revert", arguments: ["project", "interview", "mark"], options: [dryRun, json],
+            summary: "Puts back the recognized words of a correction (c).", run: { try act(on: $0, .revert) }),
+        Command(
+            name: "review revert-all", arguments: ["project", "interview"], options: [dryRun, json],
+            summary: "Puts back the recognized text of every corrected paragraph, as Revert All in Review does.", run: revertAll),
+        Command(
+            name: "speaker set", arguments: ["project", "interview", "speaker"],
+            options: [
+                Option(name: "--name", value: "name", summary: "The speaker's name; empty for Speaker 1, 2 and so on."),
+                Option(name: "--color", value: colorNames.joined(separator: "|"), summary: "The speaker's colour."),
+                dryRun, json,
+            ],
+            summary: "Names a speaker (by number or name), or gives them another colour.", run: setSpeaker),
+        Command(
+            name: "speaker assign", arguments: ["project", "interview", "place", "speaker"], options: [dryRun, json],
+            summary: "Gives a paragraph (p40) or words (w24-30) to another speaker, by number or name, or to a new one (new).",
+            run: assignSpeaker),
+        Command(
+            name: "laugh add", arguments: ["project", "interview", "word"], options: [who, dryRun, json],
+            summary: "Adds laughter after a word (w24), by the paragraph's speaker unless --who says otherwise.", run: addLaugh),
+        Command(
+            name: "laugh set", arguments: ["project", "interview", "laugh"], options: [who, dryRun, json],
+            summary: "Says who laughed (l83.4, as `transcribe transcript show` lists laughs).", run: setLaugh),
+        Command(
+            name: "laugh remove", arguments: ["project", "interview", "laugh"], options: [dryRun, json],
+            summary: "Removes laughter.", run: removeLaugh),
+        Command(
+            name: "dictionary add", arguments: ["project", "interview", "term..."], options: [dryRun, json],
+            summary: "Adds names or terms to an interview's dictionary; the app then looks for them in the recording.",
+            run: { try changeDictionary($0, adding: true) }),
+        Command(
+            name: "dictionary remove", arguments: ["project", "interview", "term..."], options: [dryRun, json],
+            summary: "Removes terms from an interview's dictionary, with their open suggestions.",
+            run: { try changeDictionary($0, adding: false) }),
+        Command(
+            name: "interview rename", arguments: ["project", "interview", "name"], options: [dryRun, json],
+            summary: "Renames an interview.", run: renameInterview),
+        Command(
+            name: "history", arguments: ["project", "interview"], options: [json],
+            summary: "An interview's changes since its project opened in the app, the newest first, and who made each.",
+            run: history),
+        Command(
+            name: "undo", arguments: ["project", "interview"], options: [json],
+            summary: "Takes back an interview's newest change, as Edit > Undo does, if an agent made it.", run: undo),
     ]
 
     static let wait = Option(name: "--wait", value: nil, summary: "Wait until the transcriptions end, as `transcribe wait` does.")
+    static let dryRun = Option(name: "--dry-run", value: nil, summary: "Say what the change would do, without making it.")
+    static let fixLater = Option(
+        name: "--fix-later", value: nil,
+        summary: "Also correct the same word further on where a word was corrected, as the window does when the caret leaves a paragraph; a step of its own in the history.")
+    static let who = Option(
+        name: "--who", value: "unknown|all|speakers",
+        summary: "Who laughed: unknown, all, or speakers by number or name, separated by commas.")
+    /// The speakers' colours, as `Palette.speakers` has them.
+    static let colorNames = ["terracotta", "moss", "plum", "teal", "rose", "olive"]
     static let timeout = Option(
         name: "--timeout", value: "seconds", summary: "Stop waiting after this long, with exit code 5; the transcriptions go on.")
 
@@ -224,6 +296,9 @@ enum CLI {
     static func load(_ path: String) throws -> Loaded {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.notFound("There is no project at \(path).") }
+        guard ["transcribe", "transcript"].contains(url.pathExtension) else {
+            throw Failure.usage("A project is a file ending in .transcribe, or in .transcript for a transcript from an earlier version.")
+        }
         var source = "file"
         switch ask(Agent.Request(kind: .snapshot, path: url.canonicalPath)) {
         case .reply(let reply):
@@ -281,7 +356,8 @@ enum CLI {
             throw Failure(
                 code: 4,
                 message: reason.hasPrefix("The app did not answer")
-                    ? "\(reason) macOS may be asking the user whether Transcribe may read a folder; `transcribe status` cannot see that."
+                    ? "\(reason) macOS may be asking the user whether Transcribe may read a folder; `transcribe status` cannot see "
+                        + "that. The app may still do it once they answer: check with `transcribe project show` before running it again."
                     : reason)
         case .failed(let reason): throw Failure(code: 1, message: reason)
         }
@@ -338,31 +414,6 @@ enum CLI {
             throw Failure.notFound("“\(interview.title)” has no transcript yet: it is waiting to be transcribed.")
         }
         return transcript
-    }
-
-    // MARK: Addresses
-
-    /// A paragraph's address: `p` and the number of its first recognized word.
-    static func address(of paragraph: Transcript.Paragraph) -> String {
-        "p\(paragraph.words.lowerBound)"
-    }
-
-    /// A mark's address: its kind's letter and the recognized words it is on, which stay the same while the text
-    /// around them changes. Words added between others are `c41+` after word 41, or `c+42` at the start of the
-    /// paragraph that begins with word 42.
-    static func address(of mark: Mark, in transcript: Transcript, paragraph: Transcript.Paragraph, tokens: [Transcript.Token]) -> String {
-        func span(_ words: Range<Int>) -> String {
-            words.count == 1 ? "\(words.lowerBound)" : "\(words.lowerBound)-\(words.upperBound - 1)"
-        }
-        switch mark.kind {
-        case .uncertain(let words, _): return "u" + span(words)
-        case .suggestion(let match): return "s" + span(transcript.matches[match].words)
-        case .heard(let alternative): return "h" + span(transcript.alternatives![alternative].words)
-        case .correction:
-            let replaced = tokens[mark.tokens.lowerBound].recognized
-            if !replaced.isEmpty { return "c" + span(replaced) }
-            return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
-        }
     }
 
     // MARK: Commands
@@ -526,22 +577,49 @@ enum CLI {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
+        struct Word: Encodable {
+            /// The recognized words it stands for; nil for a word added between them, which has none.
+            var address: String?
+            var text: String
+        }
+        struct Laugh: Encodable {
+            var address, tag: String
+            var start, end: TimeInterval
+            /// Who laughed; empty while nobody has said.
+            var speakers: [String]
+        }
         struct Paragraph: Encodable {
             var address, speaker, text: String
             var start, end: TimeInterval
+            var laughs: [Laugh]
+            var words: [Word]?
         }
+        let showsWords = invocation.flags.contains("--words")
         let paragraphs = transcript.paragraphs
         let tokens = paragraphs.map(transcript.tokens(of:))
         let laughs = transcript.laughs(in: paragraphs) { tokens[$0] }
+        let laughAddresses = transcript.laughAddresses()
         let language = transcript.tagLanguage
         let out = paragraphs.enumerated().map { p, paragraph in
             let tag = { transcript.tag(of: $0, speaker: paragraph.speaker, language: language, name: transcript.speakerName) }
             let text = transcript.reading(of: paragraph, laughs: laughs[p], tag: tag).map(\.text).joined()
                 .trimmingCharacters(in: .whitespaces)
             return Paragraph(
-                address: address(of: paragraph), speaker: transcript.speakerName(paragraph.speaker), text: text,
+                address: Transcript.address(of: paragraph), speaker: transcript.speakerName(paragraph.speaker), text: text,
                 start: tokens[p].first?.word.start ?? transcript.words[paragraph.words.lowerBound].start,
-                end: tokens[p].last?.word.end ?? transcript.words[paragraph.words.upperBound - 1].end)
+                end: tokens[p].last?.word.end ?? transcript.words[paragraph.words.upperBound - 1].end,
+                laughs: laughs[p].map { laugh, _ in
+                    Laugh(
+                        address: laughAddresses[transcript.laughs!.firstIndex(of: laugh)!], tag: tag(laugh), start: laugh.start, end: laugh.end,
+                        speakers: laugh.speakers.map(transcript.speakerName))
+                },
+                words: showsWords
+                    ? tokens[p].map { token in
+                        let words = token.recognized
+                        return Word(
+                            address: words.isEmpty ? nil : words.count == 1 ? "w\(words.lowerBound)" : "w\(words.lowerBound)-\(words.upperBound - 1)",
+                            text: token.word.text)
+                    } : nil)
         }
         if invocation.json {
             struct Output: Encodable {
@@ -559,7 +637,14 @@ enum CLI {
         }
         print("\(interview.title), \(Style.clock(transcript.duration, duration: transcript.duration))\n")
         for paragraph in out {
-            print("\(paragraph.address)  \(paragraph.speaker)  \(Style.clock(paragraph.start, duration: transcript.duration))\n\(paragraph.text)\n")
+            print("\(paragraph.address)  \(paragraph.speaker)  \(Style.clock(paragraph.start, duration: transcript.duration))\n\(paragraph.text)")
+            if let words = paragraph.words {
+                print(words.map { word in word.address.map { "\(word.text)/\($0)" } ?? word.text }.joined(separator: " "))
+            }
+            if !paragraph.laughs.isEmpty {
+                print("Laughter: " + paragraph.laughs.map { "\($0.address) \($0.tag)" }.joined(separator: ", "))
+            }
+            print()
         }
     }
 
@@ -599,8 +684,8 @@ enum CLI {
             let paragraphTokens = tokens[item.paragraph] ?? transcript.tokens(of: paragraph)
             tokens[item.paragraph] = paragraphTokens
             var out = Item(
-                address: address(of: item.mark, in: transcript, paragraph: paragraph, tokens: paragraphTokens), kind: "",
-                paragraph: address(of: paragraph), text: item.text, before: item.before, after: item.after, time: item.time,
+                address: transcript.address(of: item.mark, in: paragraph, tokens: paragraphTokens), kind: "",
+                paragraph: Transcript.address(of: paragraph), text: item.text, before: item.before, after: item.after, time: item.time,
                 toCheck: item.mark.needsCheck)
             switch item.mark.kind {
             case .uncertain(_, let confidence):
@@ -657,6 +742,15 @@ enum CLI {
         return url
     }
 
+    /// Changes go to projects only: the app cannot save them in a transcript from an earlier version.
+    private static func refuseOldTranscript(_ url: URL) throws {
+        guard url.pathExtension == "transcript" else { return }
+        throw Failure(
+            code: 1,
+            message: "\(url.lastPathComponent) is a transcript from an earlier version, which the app cannot save changes in. "
+                + "Ask the user to open it and save it as a project with File > Save As….")
+    }
+
     private static func timeout(of invocation: Invocation) throws -> Double? {
         guard let given = invocation.values["--timeout"] else { return nil }
         guard let seconds = Double(given), seconds >= 0 else { throw Failure.usage("--timeout is a number of seconds, not “\(given)”.") }
@@ -693,6 +787,7 @@ enum CLI {
 
     private static func add(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
+        try refuseOldTranscript(url)
         let timeout = try timeout(of: invocation)
         let recordings = try invocation.arguments.dropFirst().map { path in
             let recording = file(path)
@@ -719,10 +814,11 @@ enum CLI {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let id = interview.id.uuidString
+        let timeout = try timeout(of: invocation)
         let reply = try change(Agent.Request(kind: .retry, path: loaded.url.canonicalPath, interview: id), of: loaded.url)
         var interviews = reply.project?.interviews.filter { $0.id == id } ?? []
         if invocation.flags.contains("--wait") {
-            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout(of: invocation))
+            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
         }
         try report(interviews, of: loaded.url, json: invocation.json)
     }
@@ -754,6 +850,11 @@ enum CLI {
                 return []
             }
             let watched = project.interviews.filter { ids?.contains($0.id) ?? true }
+            if let ids, watched.count < ids.count {
+                throw Failure(
+                    code: 1,
+                    message: "The user removed " + ids.subtracting(watched.map(\.id)).sorted().joined(separator: ", ") + " from the project.")
+            }
             let going = watched.filter { $0.state == "waiting" || $0.state == "working" }
             if going.isEmpty { return watched }
             for interview in going {
@@ -804,6 +905,255 @@ enum CLI {
         if !problems.isEmpty { throw Failure(code: 1, message: problems.joined(separator: " ")) }
     }
 
+    // MARK: Editing, in the app
+
+    /// The project, interview and transcript a change is for, as the app has them.
+    private static func target(_ invocation: Invocation) throws -> (loaded: Loaded, interview: Interview, transcript: Transcript) {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        return (loaded, interview, try transcript(of: interview, in: loaded.project))
+    }
+
+    /// Has the app make a change as the agent's, and says what it did and where the user sees it.
+    @discardableResult
+    private static func make(_ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation) throws -> Agent.Changed {
+        try refuseOldTranscript(loaded.url)
+        let reply = try CLI.change(
+            Agent.Request(
+                kind: .change, path: loaded.url.canonicalPath, interview: interview.id.uuidString, change: change,
+                dryRun: invocation.flags.contains("--dry-run"), fixLater: invocation.flags.contains("--fix-later")),
+            of: loaded.url)
+        guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it changed.") }
+        try report(changed, of: interview, json: invocation.json)
+        return changed
+    }
+
+    private static func report(_ changed: Agent.Changed, of interview: Interview, json: Bool, undo: Bool = false) throws {
+        if json {
+            struct Output: Encodable {
+                var schema = 1
+                var id, title: String
+                var changed: Agent.Changed
+            }
+            try printJSON(Output(id: interview.id.uuidString, title: interview.title, changed: changed))
+            return
+        }
+        guard !changed.name.isEmpty else {
+            print("Nothing changed: “\(interview.title)” is like that already.")
+            return
+        }
+        print(
+            undo ? "Took back “\(changed.name)” in “\(interview.title)”."
+                : changed.dryRun ? "“\(changed.name)” would change “\(interview.title)”; nothing changed yet."
+                : "Made “\(changed.name)” in “\(interview.title)”; Edit > Undo names it “\(changed.name) (Agent)”.")
+        for paragraph in changed.paragraphs {
+            print("\n" + paragraph.address + (paragraph.before == nil ? ", with other words than before" : ""))
+            if let before = paragraph.before { print("- \(before.speaker): \(before.text)") }
+            print("+ \(paragraph.after.speaker): \(paragraph.after.text)")
+        }
+        if !changed.later.isEmpty {
+            print(changed.dryRun ? "\nWith --fix-later, also further on:" : "\nAlso corrected further on, as a step of its own:")
+            for word in changed.later { print("\(word.address)  “\(word.before)” → “\(word.after)”") }
+        }
+        if !changed.dryRun {
+            switch changed.place {
+            case "sidebar": print("\nThe sidebar shows the name.")
+            case "dictionary": print("\nThe Dictionary tab of the window's inspector shows the terms.")
+            default: print(changed.shown ? "\nThe user sees it in the window now." : "\nThe user sees it once they open the interview's transcript.")
+            }
+        }
+    }
+
+    /// Recognized words by a paragraph's address (p40), or their own (w24, w24-26).
+    private static func words(at place: String, in transcript: Transcript) throws -> (words: Range<Int>, paragraph: Bool) {
+        let numbers = place.dropFirst().split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        if place.first == "p", numbers.count == 1, let first = numbers[0] {
+            guard let paragraph = transcript.paragraphs.first(where: { $0.words.lowerBound == first }) else {
+                throw Failure.notFound("There is no paragraph \(place); `transcribe transcript show` lists the paragraphs now.")
+            }
+            return (paragraph.words, true)
+        }
+        if place.first == "w", numbers.count <= 2, let first = numbers[0], let last = numbers[numbers.count - 1], first <= last {
+            guard last < transcript.words.count else {
+                throw Failure.notFound("There are no words \(place): the transcript has w0 to w\(transcript.words.count - 1).")
+            }
+            return (first..<last + 1, false)
+        }
+        throw Failure.usage("A place is a paragraph, such as p40, or words, such as w24 or w24-26, not “\(place)”.")
+    }
+
+    /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
+    private static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {
+        let count = transcript.speakerCount
+        if new, name == "new" { return count }
+        if let number = Int(name), number >= 1, number <= count { return number - 1 }
+        if let found = (0..<count).first(where: { transcript.speakerName($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            return found
+        }
+        throw Failure.usage(
+            "No speaker “\(name)”; there are " + (0..<count).map { "\($0 + 1) (\(transcript.speakerName($0)))" }.joined(separator: ", ")
+                + (new ? ", and new for a new speaker." : "."))
+    }
+
+    /// A laugh by its address (l83.4).
+    private static func laugh(_ address: String, in transcript: Transcript) throws -> Transcript.Laugh {
+        guard let i = transcript.laughAddresses().firstIndex(of: address) else {
+            throw Failure.notFound("There is no laughter \(address); `transcribe transcript show` lists it with its address.")
+        }
+        return transcript.laughs![i]
+    }
+
+    /// Who laughed, by `--who`.
+    private static func laughers(_ invocation: Invocation, in transcript: Transcript, default fallback: [Int]) throws -> [Int] {
+        switch invocation.values["--who"] {
+        case nil: return fallback
+        case "unknown": return []
+        case "all": return Array(0..<transcript.speakerCount)
+        case let who?:
+            return Set(try who.split(separator: ",").map { try speaker($0.trimmingCharacters(in: .whitespaces), in: transcript) }).sorted()
+        }
+    }
+
+    private static func edit(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
+        let text = invocation.arguments[3]
+        // Text copied from `transcript show` has the laughter tags, which would then stand in it twice.
+        let paragraphs = transcript.paragraphs
+        if let p = paragraphs.firstIndex(where: { $0.words.contains(words.lowerBound) }),
+            let tag = Set(transcript.readings()[p].matches(of: /\([^()]*\)/).map { String($0.output) })
+                .subtracting(transcript.text(of: paragraphs[p]).matches(of: /\([^()]*\)/).map { String($0.output) })
+                .first(where: text.contains)
+        {
+            throw Failure.usage(
+                "The text has the laughter tag “\(tag)”: give it without, as laughter stays where it is. The `laugh` commands change it.")
+        }
+        try make(
+            paragraph ? .text([Change.ParagraphText(words: words, text: text)]) : .words(words, text), of: interview, in: loaded, invocation)
+    }
+
+    private static func act(on invocation: Invocation, _ action: Change.MarkAction) throws {
+        let (loaded, interview, _) = try target(invocation)
+        try make(.mark(invocation.arguments[2], action), of: interview, in: loaded, invocation)
+    }
+
+    private static func revertAll(_ invocation: Invocation) throws {
+        let (loaded, interview, _) = try target(invocation)
+        try make(.revertAll, of: interview, in: loaded, invocation)
+    }
+
+    private static func setSpeaker(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let speaker = try speaker(invocation.arguments[2], in: transcript)
+        var color: Int?
+        if let given = invocation.values["--color"] {
+            guard let index = colorNames.firstIndex(of: given.lowercased()) else {
+                throw Failure.usage("--color is \(colorNames.joined(separator: ", ")), not “\(given)”.")
+            }
+            color = index
+        }
+        let name = invocation.values["--name"]
+        guard name != nil || color != nil else { throw Failure.usage("Give the speaker a --name, a --color, or both.") }
+        try make(.speaker(speaker, name: name, color: color), of: interview, in: loaded, invocation)
+    }
+
+    private static func assignSpeaker(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let (words, _) = try words(at: invocation.arguments[2], in: transcript)
+        // A new speaker is the app's to number, when it makes the change.
+        let speaker = try speaker(invocation.arguments[3], in: transcript, new: true)
+        try make(.assign(words, to: speaker < transcript.speakerCount ? speaker : nil), of: interview, in: loaded, invocation)
+    }
+
+    private static func addLaugh(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let place = invocation.arguments[2]
+        guard place.first == "w", let word = Int(place.dropFirst()), transcript.words.indices.contains(word),
+            let paragraph = transcript.paragraphs.first(where: { $0.words.contains(word) })
+        else { throw Failure.usage("Laughter goes after a word, such as w24, not “\(place)”.") }
+        // After the word, by its speaker until said otherwise, as the window adds it.
+        let end = transcript.words[word].end
+        let speakers = try laughers(invocation, in: transcript, default: [paragraph.speaker])
+        try make(.laugh(old: nil, new: Transcript.Laugh(start: end, end: end, speakers: speakers)), of: interview, in: loaded, invocation)
+    }
+
+    private static func setLaugh(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let old = try laugh(invocation.arguments[2], in: transcript)
+        guard invocation.values["--who"] != nil else { throw Failure.usage("Say with --who who laughed.") }
+        var new = old
+        new.speakers = try laughers(invocation, in: transcript, default: old.speakers)
+        try make(.laugh(old: old, new: new), of: interview, in: loaded, invocation)
+    }
+
+    private static func removeLaugh(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        try make(.laugh(old: laugh(invocation.arguments[2], in: transcript), new: nil), of: interview, in: loaded, invocation)
+    }
+
+    private static func changeDictionary(_ invocation: Invocation, adding: Bool) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let terms = invocation.arguments.dropFirst(2).map(Style.term).filter { !$0.isEmpty }
+        let changed = try make(
+            adding ? .dictionary(add: terms, remove: []) : .dictionary(add: [], remove: terms), of: interview, in: loaded, invocation)
+        if adding, !invocation.json, !changed.dryRun, !changed.name.isEmpty {
+            print("The app now looks for the new terms in the recording; `transcribe review list --kind suggestions` lists what it finds.")
+        }
+    }
+
+    private static func renameInterview(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        try make(.title(invocation.arguments[2]), of: interview, in: loaded, invocation)
+    }
+
+    /// Asks the app about a project its window has open, without starting it: a history lives in the window.
+    private static func askOpen(_ request: Agent.Request) throws -> Agent.Reply {
+        switch ask(request) {
+        case .reply(let reply): return reply
+        case .absent:
+            throw Failure(
+                code: 1,
+                message: "The app is not running, so the interview has no history: a project's window keeps the history of its changes while it is open.")
+        case .unreachable(let reason): throw Failure(code: 4, message: reason)
+        case .failed(let reason): throw Failure(code: 1, message: reason)
+        }
+    }
+
+    private static func history(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
+        let reply = try askOpen(Agent.Request(kind: .history, path: url.canonicalPath, interview: interview.id.uuidString))
+        let steps = reply.history ?? []
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var id, title: String
+                var steps: [Agent.Step]
+            }
+            try printJSON(Output(id: interview.id.uuidString, title: interview.title, steps: steps))
+            return
+        }
+        guard !steps.isEmpty else {
+            print("“\(interview.title)” has not changed since its project opened in the app.")
+            return
+        }
+        print("“\(interview.title)”, the newest change first:")
+        for step in steps {
+            let time = step.date.formatted(date: .omitted, time: .standard)
+            print("- \(time)  \(step.name), by the \(step.actor.rawValue)" + (step.undone ? " (taken back; Edit > Redo makes it again)" : ""))
+        }
+    }
+
+    private static func undo(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
+        let reply = try askOpen(Agent.Request(kind: .undo, path: url.canonicalPath, interview: interview.id.uuidString))
+        guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it took back.") }
+        try report(changed, of: interview, json: invocation.json, undo: true)
+    }
+
     private static func export(_ invocation: Invocation) throws {
         // A dash writes text or subtitles to standard output.
         let destination = invocation.arguments[2]
@@ -831,7 +1181,7 @@ enum CLI {
             throw Failure(code: 1, message: "\(url.path) exists; add --replace to replace it.")
         }
         do {
-            try data.write(to: url)
+            try data.write(to: url, options: invocation.flags.contains("--replace") ? .atomic : .withoutOverwriting)
         } catch {
             throw Failure(code: 1, message: "\(url.path) could not be written: \(error.localizedDescription)")
         }

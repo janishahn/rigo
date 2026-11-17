@@ -88,6 +88,7 @@ struct ProjectView: View {
         }
         .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
+        .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })
         .focusedSceneValue(\.review, ReviewActions(showInspector: { tab in
             inspectorTab = tab
             showsInspector = true
@@ -120,7 +121,8 @@ struct ProjectView: View {
             showsOriginal = false
             // Terms belong to their interview, so another one starts with every mark shown.
             editor.reviewFilter = .everything
-            // Undo belongs to the transcript it was made in; its entries would point at a text view that is gone.
+            // The window's own undo has only the typing in its fields, which belongs to the views that are gone; each
+            // interview's changes have their history in the document.
             undoManager?.removeAllActions()
         }
     }
@@ -204,9 +206,8 @@ struct ProjectView: View {
     /// Adds a term to the open interview's dictionary.
     private func addTerm(_ term: String) {
         guard let id = selectedID else { return }
-        let dictionary = document.dictionary(of: id)
-        guard !term.isEmpty, !dictionary.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) else { return }
-        document.setDictionary(dictionary + [term], of: id, undoManager: undoManager)
+        guard !term.isEmpty else { return }
+        _ = try? document.apply(.dictionary(add: [term], remove: []), to: id, by: .user, undoManager: undoManager)
         showDictionary()
     }
 }
