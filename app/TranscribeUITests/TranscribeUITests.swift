@@ -18,7 +18,7 @@ final class TranscribeUITests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var app = launch()
 
-        add(recording, in: app)
+        start(with: recording, in: app)
         screenshot("progress", of: app)
         let transcript = app.textViews["Transcript"]
         XCTAssert(transcript.waitForExistence(timeout: 900), "no transcript")
@@ -235,7 +235,7 @@ final class TranscribeUITests: XCTestCase {
         }
 
         let app = launch()
-        add(long, in: app)
+        start(with: long, in: app)
         XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
         // Escape is the Cancel button's shortcut; cancelling removes the interview.
         app.typeKey(.escape, modifierFlags: [])
@@ -251,14 +251,19 @@ final class TranscribeUITests: XCTestCase {
         // A window left open by an earlier run is not restored.
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
-        if !app.buttons["Add Recording…"].waitForExistence(timeout: 5) {
-            // The launch showed the open panel instead of a new project.
-            app.typeKey(.escape, modifierFlags: [])
-            app.typeKey("n", modifierFlags: .command)
-        }
-        XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10))
-        screenshot("empty", of: app)
+        XCTAssert(app.staticTexts["Drop recordings here"].waitForExistence(timeout: 10), "no start window")
+        screenshot("start", of: app)
         return app
+    }
+
+    /// Starts a new project with a recording from the start window's "choose files…".
+    @MainActor
+    private func start(with recording: URL, in app: XCUIApplication) {
+        app.links["choose files…"].click()
+        goTo(recording.path, in: app)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "no new project")
+        XCTAssertFalse(app.staticTexts["Drop recordings here"].exists, "the start window stayed")
     }
 
     /// Adds a recording with File > Add Recording…, whose shortcut opens the panel.

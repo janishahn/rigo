@@ -71,12 +71,24 @@ final class ProjectDocument: ReferenceFileDocument {
     private let written = Mutex<[UUID: Int]>([:])
 
     var project: Project { storage.withLock { $0 } }
+    /// Recordings dropped on or chosen in the start window for a new project; its window adds them when it opens.
+    private let recordingsToAdd: Mutex<[URL]>
 
-    init() {
+    init(adding recordings: [URL] = []) {
         storage = Mutex(Project())
+        recordingsToAdd = Mutex(recordings)
+    }
+
+    /// The recordings to add, once.
+    func takeRecordingsToAdd() -> [URL] {
+        recordingsToAdd.withLock { urls in
+            defer { urls = [] }
+            return urls
+        }
     }
 
     init(configuration: ReadConfiguration) throws {
+        recordingsToAdd = Mutex([])
         let decoder = JSONDecoder()
         if configuration.contentType == .transcript {
             guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }

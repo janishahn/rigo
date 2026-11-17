@@ -354,6 +354,16 @@
     ".txt": {
       "shouldTranslate": false
     },
+    "A new project starts with them. Or [choose files…](transcribe:choose)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit beginnt ein neues Projekt. Oder [Dateien auswählen …](transcribe:choose)"
+          }
+        }
+      }
+    },
     "Accept": {
       "localizations": {
         "de": {
@@ -1014,6 +1024,16 @@
         }
       }
     },
+    "Drop recordings here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen hier ablegen"
+          }
+        }
+      }
+    },
     "Each interview has its own dictionary. Select an interview to see or add its terms.": {
       "localizations": {
         "de": {
@@ -1603,6 +1623,16 @@
         }
       }
     },
+    "Open Project…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt öffnen …"
+          }
+        }
+      }
+    },
     "Open Transcript": {
       "localizations": {
         "de": {
@@ -1785,6 +1815,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriges Wort prüfen"
+          }
+        }
+      }
+    },
+    "Recent Projects": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt geöffnet"
           }
         }
       }
@@ -2239,6 +2279,9 @@
         }
       }
     },
+    "Transcribe": {
+      "shouldTranslate": false
+    },
     "Transcribe %@ is available": {
       "localizations": {
         "de": {
@@ -2285,6 +2328,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkript"
+          }
+        }
+      }
+    },
+    "Transcription runs on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Transkription läuft auf diesem Mac."
           }
         }
       }
@@ -2405,6 +2458,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorher: %@"
+          }
+        }
+      }
+    },
+    "Welcome to Transcribe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willkommen bei Transcribe"
           }
         }
       }

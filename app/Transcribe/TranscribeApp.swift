@@ -35,6 +35,16 @@ struct TranscribeApp: App {
                 Link("Report an Issue…", destination: URL(string: "https://github.com/\(repository)/issues")!)
             }
         }
+        // Instead of an open panel, the app shows a window of its own when no project is open: at launch, and when the
+        // last project closes.
+        Window("Welcome to Transcribe", id: StartView.id) {
+            StartView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.presented)
         Settings {
             SettingsView()
         }

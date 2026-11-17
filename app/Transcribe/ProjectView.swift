@@ -14,6 +14,8 @@ struct ProjectView: View {
     @ObservedObject var document: ProjectDocument
     let fileURL: URL?
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
     @State private var selection: SidebarItem? = .project
     @State private var transcriber = Transcriber()
     @State private var editor = EditorModel()
@@ -93,8 +95,19 @@ struct ProjectView: View {
             transcriber.undoManager = undoManager
             transcriber.start()
             editor.addToDictionary = { addTerm($0) }
+            // A project is open: the start window has done its job.
+            dismissWindow(id: StartView.id)
+            let dropped = document.takeRecordingsToAdd()
+            if !dropped.isEmpty { add(dropped) }
         }
-        .onDisappear { transcriber.stop() }
+        .onDisappear {
+            transcriber.stop()
+            // The last project closed: back to the start window rather than an app without a window. The document
+            // leaves the document controller after its window, so this looks once it has.
+            DispatchQueue.main.async {
+                if NSDocumentController.shared.documents.isEmpty { openWindow(id: StartView.id) }
+            }
+        }
         .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
         .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
         .onChange(of: selection) { _, _ in
@@ -360,7 +373,6 @@ struct Overview: View {
     let name: String
     let add: () -> Void
     let drop: ([URL]) -> Void
-    @State private var targeted = false
 
     var body: some View {
         let empty = document.project.interviews.isEmpty
@@ -388,35 +400,11 @@ struct Overview: View {
     }
 
     private func dropZone(empty: Bool) -> some View {
-        VStack(spacing: 8) {
-            if empty {
-                PencilWaveform(levels: Self.doodleLevels, spans: Self.doodle, duration: 200, progress: 1, height: 28)
-                    .frame(width: 160)
-            }
-            Text("Drop a recording here")
-                .font(.title2.weight(.semibold))
-            Text("M4A, MP3, WAV, MP4, MOV and most others. Or [choose a file…](transcribe:choose)")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .environment(\.openURL, OpenURLAction { _ in
-                    add()
-                    return .handled
-                })
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity)
-        .frame(height: empty ? 260 : 160)
-        .background {
-            SketchedOutline()
-                .stroke(
-                    targeted ? Color.accentColor : Color(nsColor: .tertiaryLabelColor),
-                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: targeted ? [] : [5, 4]))
-                .background(targeted ? Color.accentColor.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 16))
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            drop(urls)
-            return true
-        } isTargeted: { targeted = $0 }
+        DropZone(
+            title: "Drop a recording here",
+            detail: "M4A, MP3, WAV, MP4, MOV and most others. Or [choose a file…](transcribe:choose)",
+            doodle: empty, choose: add, drop: drop)
+            .frame(height: empty ? 260 : 160)
     }
 
     /// A made-up conversation for the empty project's illustration.
@@ -432,6 +420,49 @@ struct Overview: View {
         let checks = project.transcripts.values.reduce(0) { $0 + $1.review.filter(\.mark.needsCheck).count }
         return String(localized: "\(project.interviews.count) interviews · \(ProgressDetail.total(seconds))")
             + (checks > 0 ? " · " + String(localized: "\(checks) words to check") : "")
+    }
+}
+
+/// Where recordings are dropped, in a hand-drawn outline, with a link that chooses them instead.
+struct DropZone: View {
+    let title: LocalizedStringKey
+    /// Markdown whose `transcribe:choose` link calls `choose`.
+    let detail: LocalizedStringKey
+    /// Whether it shows the made-up conversation above the title, where there is room for it.
+    let doodle: Bool
+    let choose: () -> Void
+    let drop: ([URL]) -> Void
+    @State private var targeted = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if doodle {
+                PencilWaveform(levels: Overview.doodleLevels, spans: Overview.doodle, duration: 200, progress: 1, height: 28)
+                    .frame(width: 160)
+            }
+            Text(title)
+                .font(.title2.weight(.semibold))
+            Text(detail)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .environment(\.openURL, OpenURLAction { _ in
+                    choose()
+                    return .handled
+                })
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            SketchedOutline()
+                .stroke(
+                    targeted ? Color.accentColor : Color(nsColor: .tertiaryLabelColor),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: targeted ? [] : [5, 4]))
+                .background(targeted ? Color.accentColor.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            drop(urls)
+            return true
+        } isTargeted: { targeted = $0 }
     }
 }
 
