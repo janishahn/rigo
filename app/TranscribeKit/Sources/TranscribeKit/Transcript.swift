@@ -6,7 +6,7 @@ import NaturalLanguage
 public struct Transcript: Codable, Sendable, Equatable {
     /// The recording's file name.
     public var recording: String
-    /// A security-scoped bookmark to the recording, made by the app; nil for transcripts made elsewhere.
+    /// A bookmark to the recording, made by the app; nil for transcripts made elsewhere.
     public var recordingBookmark: Data?
     public var duration: TimeInterval
     /// The words as recognized. Corrections never change them; they are in `edits`.

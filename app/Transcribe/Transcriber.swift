@@ -130,13 +130,11 @@ final class Transcriber {
         guard let document, let recording = interview.queued else { return }
         var stale = false
         guard let bookmark = recording.bookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else {
             failures[interview.id] = .unreadable
             return
         }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         // macOS asks the first time whether the app may say when a transcription is done.
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         let cohere = Self.cohere
@@ -156,7 +154,7 @@ final class Transcriber {
             var transcript = try await Pipeline.transcribe(url, terms: terms, cohere: cohere, secondOpinion: true) {
                 reported.yield($0)
             }
-            transcript.recordingBookmark = stale ? (try? url.bookmarkData(options: .withSecurityScope)) : bookmark
+            transcript.recordingBookmark = stale ? (try? url.bookmarkData()) : bookmark
             transcript.judgedTerms = terms
             if transcript.words.isEmpty {
                 failures[interview.id] = .noSpeech
@@ -196,13 +194,11 @@ final class Transcriber {
         guard let document, let transcript = document.project.transcripts[id] else { return }
         var stale = false
         guard let bookmark = transcript.recordingBookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else {
             uncheckable.insert(id)
             return
         }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         running = (id, Job(kind: .dictionaryCheck))
         defer { running = nil }
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
@@ -226,7 +222,7 @@ final class Transcriber {
         guard let document, let transcript = document.project.transcripts[id] else { return }
         var stale = false
         guard let bookmark = transcript.recordingBookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else {
             unheard.insert(id)
             return
@@ -235,8 +231,6 @@ final class Transcriber {
         defer { running = nil }
         // Off the main actor: the classifier reads the recording as it goes.
         let listening = Task.detached {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             return try? Laughter.laughs(in: url)
         }
         let laughs = await withTaskCancellationHandler { await listening.value } onCancel: { listening.cancel() }

@@ -246,7 +246,7 @@ struct EditorView: View {
         panel.prompt = String(localized: "Locate")
         panel.begin { response in
             guard response == .OK, let url = panel.url,
-                let bookmark = try? url.bookmarkData(options: .withSecurityScope)
+                let bookmark = try? url.bookmarkData()
             else { return }
             document.update(id, "Locate Recording", undoManager: undoManager) {
                 $0.recording = url.lastPathComponent

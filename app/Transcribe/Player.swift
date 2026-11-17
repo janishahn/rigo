@@ -125,7 +125,6 @@ final class Playback {
     private(set) var state = State.missing
     /// The recording's waveform for the scrubber, once it is read.
     private(set) var levels: [Float]?
-    private var scoped: URL?
 
     var player: Player? {
         if case .ready(let player) = state { player } else { nil }
@@ -136,17 +135,14 @@ final class Playback {
         close()
         var stale = false
         guard let bookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else { return nil }
-        // Access lasts as long as the window, since the player reads the file while it plays.
-        guard url.startAccessingSecurityScopedResource() else { return nil }
-        scoped = url
         guard FileManager.default.isReadableFile(atPath: url.path) else { return nil }
         state = .ready(Player(url: url, duration: duration))
         Task {
             levels = try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
         }
-        return stale ? try? url.bookmarkData(options: .withSecurityScope) : nil
+        return stale ? try? url.bookmarkData() : nil
     }
 
     func close() {
@@ -154,8 +150,6 @@ final class Playback {
             player.pause()
             NowPlaying.release(player)
         }
-        scoped?.stopAccessingSecurityScopedResource()
-        scoped = nil
         state = .missing
         levels = nil
     }

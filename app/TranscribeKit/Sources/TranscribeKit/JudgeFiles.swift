@@ -4,7 +4,7 @@ import Synchronization
 
 /// The judge's files: the tensors of Parakeet TDT v3 it needs (72 MB of the 2.5 GB weights) and the tokenizer, from
 /// the MLX conversion on Hugging Face at a fixed commit, which the thresholds were measured with. They download the
-/// first time a dictionary is used, into Application Support: the app's container, as the app is sandboxed.
+/// first time a dictionary is used, into Application Support.
 enum JudgeFiles {
     static let commit = "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"
     static let source = URL(string: "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/\(commit)/")!

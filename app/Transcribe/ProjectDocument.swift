@@ -33,7 +33,7 @@ extension Interview {
     }
 }
 
-/// A recording on disk, found again through a security-scoped bookmark.
+/// A recording on disk, found again through a bookmark.
 struct Recording: Codable, Equatable, Sendable {
     var name: String
     var bookmark: Data?

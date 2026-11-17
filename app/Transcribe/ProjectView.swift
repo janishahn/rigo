@@ -167,16 +167,13 @@ struct ProjectView: View {
         var first: UUID?
         var unreadable: [String] = []
         for url in urls {
-            // A recording from the open panel is readable only inside its security scope; a dropped one always is.
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             guard let file = try? AVAudioFile(forReading: url) else {
                 unreadable.append(url.lastPathComponent)
                 continue
             }
-            // Made now, while the app may read the file, so the interview finds its recording later.
+            // So the interview finds its recording later, also after it was moved or renamed.
             let recording = Recording(
-                name: url.lastPathComponent, bookmark: try? url.bookmarkData(options: .withSecurityScope),
+                name: url.lastPathComponent, bookmark: try? url.bookmarkData(),
                 duration: Double(file.length) / file.processingFormat.sampleRate)
             let id = document.add(recording, undoManager: undoManager)
             first = first ?? id
@@ -741,10 +738,8 @@ struct ProgressDetail: View {
     static func levels(of bookmark: Data?) async -> [Float]? {
         var stale = false
         guard let bookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else { return nil }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         return try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
     }
 
