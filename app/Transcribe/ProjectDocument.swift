@@ -165,11 +165,14 @@ final class ProjectDocument: ReferenceFileDocument {
             let name = "\(id.uuidString).transcript"
             let revision = snapshot.revisions[id] ?? 0
             if let old = existing[name], written[id] == revision {
+                // Left as it is: it has its name, and naming it again reads the folders that hold it, which an earlier
+                // save may be letting go of on another thread.
                 files[name] = old
             } else {
-                files[name] = FileWrapper(regularFileWithContents: try encoder.encode(transcript))
+                let file = FileWrapper(regularFileWithContents: try encoder.encode(transcript))
+                file.preferredFilename = name
+                files[name] = file
             }
-            files[name]!.preferredFilename = name
             now[id] = revision
         }
         self.written.withLock { $0 = now }
