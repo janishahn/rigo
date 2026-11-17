@@ -1,8 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// The app's repository on GitHub, for issues and releases.
+let repository = "janishahn/transcribe"
+
 @main
 struct TranscribeApp: App {
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
+
     var body: some Scene {
         DocumentGroup(newDocument: { ProjectDocument() }) { file in
             ProjectView(document: file.document, fileURL: file.fileURL)
@@ -26,11 +31,48 @@ struct TranscribeApp: App {
             CommandMenu("Playback") {
                 PlaybackCommands()
             }
-            CommandGroup(replacing: .help) {}
+            CommandGroup(replacing: .help) {
+                Link("Report an Issue…", destination: URL(string: "https://github.com/\(repository)/issues")!)
+            }
         }
         Settings {
             SettingsView()
         }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await announceUpdate() }
+    }
+
+    /// Asks GitHub for the latest release and says once when one is newer than this version. Without a connection,
+    /// or while the repository has no public release, it says nothing.
+    private func announceUpdate() async {
+        struct Release: Decodable {
+            let tagName: String
+            let htmlUrl: URL
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let (data, response) = try? await URLSession.shared.data(
+            from: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let release = try? decoder.decode(Release.self, from: data)
+        else { return }
+        let latest = String(release.tagName.trimmingPrefix("v"))
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        guard latest.compare(current, options: .numeric) == .orderedDescending,
+            UserDefaults.standard.string(forKey: "announcedVersion") != latest
+        else { return }
+        UserDefaults.standard.set(latest, forKey: "announcedVersion")
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Transcribe \(latest) is available")
+        alert.informativeText = String(localized: "You have version \(current).")
+        alert.addButton(withTitle: String(localized: "Download"))
+        alert.addButton(withTitle: String(localized: "Not Now"))
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.htmlUrl) }
     }
 }
 

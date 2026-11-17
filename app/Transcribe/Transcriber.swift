@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import TranscribeKit
+import UserNotifications
 
 /// Transcribes a project's queued recordings, the oldest first, one at a time, while its window is open, with Apple's
 /// recognizer as a second opinion on the words and, when the setting is on, Cohere Transcribe on the passages Parakeet
@@ -136,6 +137,8 @@ final class Transcriber {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // macOS asks the first time whether the app may say when a transcription is done.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         let cohere = Self.cohere
         running = (interview.id, Job(cohere: cohere))
         defer { running = nil }
@@ -175,6 +178,16 @@ final class Transcriber {
             default: failures[interview.id] = .failed(error.localizedDescription)
             }
         }
+        // Someone who went to another app while it transcribed hears that it is done.
+        guard !NSApp.isActive else { return }
+        let content = UNMutableNotificationContent()
+        content.title = interview.title
+        content.body =
+            failures[interview.id] == nil ? String(localized: "Transcribed.") : String(localized: "Couldn’t be transcribed.")
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil),
+            withCompletionHandler: nil)
     }
 
     /// Checks a transcribed interview's recording for dictionary terms. It is transcribed again, which takes a few

@@ -9,7 +9,7 @@ struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("exportFormat") private var format = Export.Format.maxqda
+    @AppStorage("exportFormat") private var format = Export.Format.word
     @AppStorage("exportTimestamps") private var timestamps = Export.Timestamps.paragraph
     @AppStorage("exportLabels") private var labels = Export.Labels.named
     @State private var all = false
@@ -128,29 +128,21 @@ struct ExportSheet: View {
     static func data(of transcript: Transcript, as format: Export.Format, timestamps: Export.Timestamps, labels: Export.Labels) throws
         -> Data
     {
-        guard format == .word || format == .maxqda else {
+        guard format == .word else {
             return Data(Export.text(of: transcript, as: format, timestamps: timestamps, labels: labels).utf8)
         }
-        // A Word file, which MAXQDA prefers too, in a font every copy of Word has: for MAXQDA one paragraph each,
-        // "Name: text #00:01:27-4#"; for Word each speaker's line in bold above the text.
+        // A Word file in a font every copy of Word has, each speaker's line in bold above the text.
         let body = NSFont(name: "Arial", size: 11) ?? .systemFont(ofSize: 11)
         let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
         let headingStyle = NSMutableParagraphStyle(), textStyle = NSMutableParagraphStyle()
         headingStyle.paragraphSpacing = 2
         textStyle.paragraphSpacing = 10
         let out = NSMutableAttributedString()
-        let paragraphs = Export.paragraphs(of: transcript, labels: labels)
-        if format == .maxqda {
-            for line in Export.lines(of: paragraphs, timestamps: timestamps) {
-                out.append(NSAttributedString(string: line + "\n", attributes: [.font: body, .paragraphStyle: textStyle]))
+        for paragraph in Export.paragraphs(of: transcript, labels: labels) {
+            if let heading = Export.heading(of: paragraph, timestamps: timestamps) {
+                out.append(NSAttributedString(string: heading + "\n", attributes: [.font: bold, .paragraphStyle: headingStyle]))
             }
-        } else {
-            for paragraph in paragraphs {
-                if let heading = Export.heading(of: paragraph, timestamps: timestamps) {
-                    out.append(NSAttributedString(string: heading + "\n", attributes: [.font: bold, .paragraphStyle: headingStyle]))
-                }
-                out.append(NSAttributedString(string: paragraph.text + "\n", attributes: [.font: body, .paragraphStyle: textStyle]))
-            }
+            out.append(NSAttributedString(string: paragraph.text + "\n", attributes: [.font: body, .paragraphStyle: textStyle]))
         }
         return try out.data(
             from: NSRange(location: 0, length: out.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
@@ -158,8 +150,6 @@ struct ExportSheet: View {
 
     static func name(_ format: Export.Format) -> LocalizedStringResource {
         switch format {
-        case .maxqda: "MAXQDA"
-        case .f4: "f4 / ATLAS.ti"
         case .word: "Word"
         case .text: "Plain text"
         case .subtitles: "Subtitles"
@@ -168,8 +158,6 @@ struct ExportSheet: View {
 
     static func detail(_ format: Export.Format) -> LocalizedStringResource {
         switch format {
-        case .maxqda: "Word file with #timestamps#"
-        case .f4: "Text with #timestamps#"
         case .word: ".docx"
         case .text: ".txt"
         case .subtitles: ".srt"
@@ -178,18 +166,16 @@ struct ExportSheet: View {
 
     static func type(_ format: Export.Format) -> UTType {
         switch format {
-        case .word, .maxqda: UTType("org.openxmlformats.wordprocessingml.document") ?? .data
+        case .word: UTType("org.openxmlformats.wordprocessingml.document") ?? .data
         case .subtitles: UTType(filenameExtension: "srt") ?? .plainText
-        case .f4, .text: .plainText
+        case .text: .plainText
         }
     }
 
-    /// "B03_Hoffmann (MAXQDA).txt"
+    /// "B03_Hoffmann.docx"
     static func fileName(of interview: Interview, as format: Export.Format) -> String {
         let title = interview.title.replacingOccurrences(of: "/", with: "-")
         switch format {
-        case .maxqda: return "\(title) (MAXQDA).docx"
-        case .f4: return "\(title) (f4).txt"
         case .word: return "\(title).docx"
         case .text: return "\(title).txt"
         case .subtitles: return "\(title).srt"

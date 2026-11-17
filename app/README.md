@@ -3,15 +3,17 @@
 A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parakeet TDT 0.6B v3 and the speakers
 with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
 and GPU, and the passages it is least sure of again with Cohere Transcribe through MLX on the GPU. Nothing is
-uploaded; the models download once, about 1.1 GB, and 2.4 GB more for Cohere. The channels of a stereo recording
-are mixed, so that an interview recorded with a microphone per person, each on a channel, keeps both voices.
+uploaded; the models download once, about 1.1 GB, and 2.4 GB more for Cohere. Apart from that, the app only asks
+GitHub for its latest release when it starts, and says once when there is a newer version. The channels of a stereo
+recording are mixed, so that an interview recorded with a microphone per person, each on a channel, keeps both voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
 (`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
 only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
 recognized words unchanged: corrections, speaker names and colours, words given to another speaker, confirmed words,
-dictionary matches and laughter are stored on top of them. Recordings added to a project are transcribed one after another while its window is open;
+dictionary matches and laughter are stored on top of them. Recordings added to a project are transcribed one after another while its window is open,
+with a notification when one is done while the app is in the background;
 a `.transcript` from an earlier version opens as a project with one interview,
 which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
 
@@ -93,10 +95,6 @@ the reference transcripts note, and 3 they do not.
 
 File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it reads, with its corrections and laughter tags:
 
-- MAXQDA: a Word file, one paragraph per speaker's paragraph, `Name: text #00:01:27-4#`. MAXQDA and ATLAS.ti read
-  f4's timestamps (tenths of a second) at a paragraph's end and link them to the recording: in MAXQDA, Import >
-  Transcripts (or Import > Focus Group Transcripts, which also codes each speaker), then pick the recording.
-- f4 / ATLAS.ti: the same as text.
 - Word, plain text: each speaker's name (with the time) above their words.
 - Subtitles (.srt): lines of up to about 70 characters and 5.5 seconds.
 

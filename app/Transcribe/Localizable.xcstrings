@@ -794,6 +794,16 @@
         }
       }
     },
+    "Couldn’t be transcribed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konnte nicht transkribiert werden."
+          }
+        }
+      }
+    },
     "Couldn’t download the models": {
       "localizations": {
         "de": {
@@ -950,6 +960,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen"
           }
         }
       }
@@ -1360,9 +1380,6 @@
         }
       }
     },
-    "MAXQDA": {
-      "shouldTranslate": false
-    },
     "Moss": {
       "localizations": {
         "de": {
@@ -1512,6 +1529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not Now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht jetzt"
           }
         }
       }
@@ -1892,6 +1919,16 @@
         }
       }
     },
+    "Report an Issue…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problem melden …"
+          }
+        }
+      }
+    },
     "Revert": {
       "localizations": {
         "de": {
@@ -2182,16 +2219,6 @@
         }
       }
     },
-    "Text with #timestamps#": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text mit #Zeitmarken#"
-          }
-        }
-      }
-    },
     "The recording isn’t where it was. Remove the interview and add the recording again.": {
       "localizations": {
         "de": {
@@ -2208,6 +2235,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitmarken"
+          }
+        }
+      }
+    },
+    "Transcribe %@ is available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe %@ ist verfügbar"
+          }
+        }
+      }
+    },
+    "Transcribed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkribiert."
           }
         }
       }
@@ -2395,22 +2442,22 @@
     "Word": {
       "shouldTranslate": false
     },
-    "Word file with #timestamps#": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Word-Datei mit #Zeitmarken#"
-          }
-        }
-      }
-    },
     "Words checked; finishing…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wörter geprüft; wird abgeschlossen …"
+          }
+        }
+      }
+    },
+    "You have version %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast Version %@."
           }
         }
       }
@@ -2434,9 +2481,6 @@
           }
         }
       }
-    },
-    "f4 / ATLAS.ti": {
-      "shouldTranslate": false
     },
     "finishing…": {
       "localizations": {

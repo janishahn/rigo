@@ -1,10 +1,10 @@
 import Foundation
 
-/// A transcript, as it reads with its corrections, as text for other programs: MAXQDA, f4 and ATLAS.ti, plain text
-/// and subtitles. The app makes Word files, for Word and MAXQDA, from the same `paragraphs` and `lines`.
+/// A transcript, as it reads with its corrections, as plain text and subtitles. The app makes Word files from the
+/// same `paragraphs`.
 public enum Export {
     public enum Format: String, CaseIterable, Sendable {
-        case maxqda, f4, word, text, subtitles
+        case word, text, subtitles
     }
 
     /// Which paragraphs get their time: each, the first of each speaker's turn, or none.
@@ -19,11 +19,9 @@ public enum Export {
 
     public struct Paragraph: Sendable {
         public var speaker: String
-        /// Whether a new speaker starts talking here, and whether they stop at its end.
+        /// Whether a new speaker starts talking here.
         public var startsTurn: Bool
-        public var endsTurn: Bool
         public var start: TimeInterval
-        public var end: TimeInterval
         public var text: String
         /// Its words with their times, for subtitles, and its laughter tags among them.
         public var words: [Transcript.Word]
@@ -51,32 +49,17 @@ public enum Export {
                 .trimmingCharacters(in: .whitespaces)
             let startsTurn = paragraph.speaker != previous
             previous = paragraph.speaker
-            guard !text.isEmpty, let first = words.first, let last = words.last else { continue }
-            if !out.isEmpty, startsTurn { out[out.count - 1].endsTurn = true }
+            guard !text.isEmpty, let first = words.first else { continue }
             out.append(Paragraph(
-                speaker: name(paragraph.speaker), startsTurn: startsTurn, endsTurn: false, start: first.start,
-                end: last.end, text: text, words: words))
+                speaker: name(paragraph.speaker), startsTurn: startsTurn, start: first.start, text: text, words: words))
         }
-        if !out.isEmpty { out[out.count - 1].endsTurn = true }
         return out
-    }
-
-    /// MAXQDA's and f4's paragraphs: "Name: text #00:01:27-4#". Both, and ATLAS.ti, read f4's time where a
-    /// paragraph ends, in tenths of a second; with `.turn`, where a speaker's turn ends.
-    public static func lines(of paragraphs: [Paragraph], timestamps: Timestamps) -> [String] {
-        paragraphs.map { paragraph in
-            let stamped = timestamps == .paragraph || (timestamps == .turn && paragraph.endsTurn)
-            let tenths = Int((paragraph.end * 10).rounded())
-            return "\(paragraph.speaker): \(paragraph.text)" + (stamped ? " #\(hms(Double(tenths / 10)))-\(tenths % 10)#" : "")
-        }
     }
 
     /// The file's text. For Word it is the plain text's; the app lays it out.
     public static func text(of transcript: Transcript, as format: Format, timestamps: Timestamps, labels: Labels) -> String {
         let paragraphs = paragraphs(of: transcript, labels: labels)
         switch format {
-        case .maxqda, .f4:
-            return lines(of: paragraphs, timestamps: timestamps).joined(separator: "\n\n")
         case .word, .text:
             return paragraphs.map { paragraph in
                 guard let heading = heading(of: paragraph, timestamps: timestamps) else { return paragraph.text }

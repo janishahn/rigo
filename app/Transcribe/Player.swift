@@ -23,7 +23,7 @@ final class Player {
     private var stopObserver: Any?
     private var observations: [NSKeyValueObservation] = []
 
-    /// Resuming after a pause goes back this far, as in f4, so the listener hears the end of the last phrase again.
+    /// Resuming after a pause goes back this far, so the listener hears the end of the last phrase again.
     /// The speed menu sets it.
     static var resumeRewind: TimeInterval {
         UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2
