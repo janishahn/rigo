@@ -46,8 +46,8 @@ final class Transcriber {
     /// Interviews whose recording could not be listened to for laughter, left alone while the window is open.
     private var unheard: Set<UUID> = []
     private var task: Task<Void, Never>?
-    /// The queue's job under way, which removing its interview cancels, and not the queue.
-    private var current: Task<Void, Never>?
+    /// The queue's job under way and its interview, which removing the interview cancels, and not the queue.
+    private var current: (id: UUID, task: Task<Void, Never>)?
     private var stopped = false
 
     weak var document: ProjectDocument?
@@ -63,17 +63,17 @@ final class Transcriber {
         guard task == nil else { return }
         task = Task {
             while !stopped {
-                let job: Task<Void, Never>
+                let id: UUID, job: Task<Void, Never>
                 if let next = next() {
-                    job = Task { await transcribe(next) }
-                } else if let (id, terms) = nextCheck() {
-                    job = Task { await check(id, for: terms) }
-                } else if let id = nextLaughter() {
-                    job = Task { await listen(id) }
+                    (id, job) = (next.id, Task { await transcribe(next) })
+                } else if let (checked, terms) = nextCheck() {
+                    (id, job) = (checked, Task { await check(checked, for: terms) })
+                } else if let heard = nextLaughter() {
+                    (id, job) = (heard, Task { await listen(heard) })
                 } else {
                     break
                 }
-                current = job
+                current = (id, job)
                 await job.value
                 current = nil
             }
@@ -90,12 +90,12 @@ final class Transcriber {
     /// Stops when the window closes; the current recording starts over next time.
     func stop() {
         stopped = true
-        current?.cancel()
+        current?.task.cancel()
     }
 
     /// Removes an interview, stopping its transcription if it is running.
     func remove(_ id: UUID) {
-        if running?.id == id { current?.cancel() }
+        if current?.id == id { current?.task.cancel() }
         failures[id] = nil
         document?.remove(id, undoManager: undoManager)
     }
@@ -133,7 +133,8 @@ final class Transcriber {
     }
 
     private func transcribe(_ interview: Interview) async {
-        guard let document, let recording = interview.queued else { return }
+        // Removed or the window closed before the job started.
+        guard let document, let recording = interview.queued, !Task.isCancelled else { return }
         var stale = false
         guard let bookmark = recording.bookmark,
             let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)

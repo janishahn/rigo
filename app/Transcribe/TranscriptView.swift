@@ -713,12 +713,21 @@ struct TranscriptView: NSViewRepresentable {
         func revealPending() {
             guard let pending = editor.reveal, pending.id == id, let textView else { return }
             editor.reveal = nil
-            var range: NSRange?
-            if let address = pending.mark, let (paragraph, mark, _) = transcript.mark(at: address),
-                let p = paragraphs.firstIndex(where: { $0.words == paragraph.words })
-            {
-                range = self.range(ofTokens: mark.tokens, inParagraph: p)
-            } else if let words = pending.words {
+            var words = pending.words, range: NSRange?
+            if let address = pending.mark, let (paragraph, mark, marked) = transcript.mark(at: address) {
+                if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
+                    range = self.range(ofTokens: mark.tokens, inParagraph: p)
+                } else {
+                    // The original words are shown: the mark is where the recognized words it covers are.
+                    let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }
+                    if let first = covered.first, let last = covered.last {
+                        words = first.lowerBound..<last.upperBound
+                    } else {
+                        words = paragraph.words
+                    }
+                }
+            }
+            if range == nil, let words {
                 for p in paragraphs.indices where paragraphs[p].words.overlaps(words) {
                     let touched = tokens[p].indices.filter { tokens[p][$0].recognized.overlaps(words) }
                     guard let first = touched.first, let last = touched.last,
@@ -726,12 +735,18 @@ struct TranscriptView: NSViewRepresentable {
                     else { continue }
                     range = range.map { NSUnionRange($0, found) } ?? found
                 }
+                // The user deleted the words: their paragraph is shown.
+                if range == nil, let p = paragraphs.firstIndex(where: { $0.words.overlaps(words) }) {
+                    range = bodyRange(ofParagraph: p)
+                }
             }
             guard let range else { return }
+            // Following the playhead would scroll the place away again, as when the user scrolls.
+            if editor.player?.isPlaying == true { editor.following = false }
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
             center(range)
-            textView.showFindIndicator(for: range)
+            if range.length > 0 { textView.showFindIndicator(for: range) }
         }
 
         // MARK: Actions on marks

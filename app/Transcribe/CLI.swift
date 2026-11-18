@@ -1374,7 +1374,12 @@ enum CLI {
     private static func removeInterview(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
         try refuseOldTranscript(url)
-        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
+        let loaded = try load(url.path)
+        guard loaded.source != "file-unverified" else {
+            throw Failure(
+                code: 4, message: "Nothing was removed: without the app's answer, the saved file may name another interview than its window.")
+        }
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
         let reply = try change(
             Agent.Request(
                 kind: .remove, path: url.canonicalPath, interview: interview.id.uuidString, force: invocation.flags.contains("--force")),
@@ -1474,13 +1479,21 @@ enum CLI {
                 message: "The recording of “\(interview.title)” was moved or deleted. The user finds it with Locate… below its "
                     + "transcript in the app.")
         }
+        if exists,
+            let given = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+            let recorded = try? recording.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
+            given.isEqual(recorded)
+        {
+            throw Failure(
+                code: 1, message: "\(url.path) is the recording of “\(interview.title)”; write the clip to another file.")
+        }
         let start = max(0, found.start - context)
         var end = found.end + context
         do {
             let source = try AVAudioFile(forReading: recording)
             let rate = source.processingFormat.sampleRate
             source.framePosition = AVAudioFramePosition(start * rate)
-            let count = AVAudioFrameCount(max(0, min(source.length, AVAudioFramePosition(end * rate)) - source.framePosition))
+            let count = AVAudioFrameCount(max(0, AVAudioFramePosition(min(end * rate, Double(source.length))) - source.framePosition))
             guard count > 0 else {
                 throw Failure.usage("\(address) takes no time in the recording; give --context, such as 1, to hear around it.")
             }
