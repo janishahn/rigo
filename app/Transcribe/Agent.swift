@@ -7,18 +7,44 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 4
+    static let protocolVersion = 5
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Transcribe/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
     static let launchedKey = "launchedByAgent"
 
+    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe in Settings,
+    /// and how far the player goes back when it resumes ("Rewind on Resume").
+    static let settings: [(name: String, values: [String])] = [("cohere", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"])]
+
+    /// A setting's value as the app has it.
+    static func setting(_ name: String) -> String {
+        name == "cohere"
+            ? Transcriber.cohere ? "on" : "off"
+            : String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
+    }
+
+    /// Stores a setting, one of `settings` with one of its values, in this process's defaults, which are the app's.
+    static func store(_ name: String, _ value: String) {
+        if name == "cohere" {
+            UserDefaults.standard.set(value == "on", forKey: Transcriber.cohereKey)
+        } else {
+            UserDefaults.standard.set(Double(value)!, forKey: "resumeRewind")
+        }
+    }
+
     struct Request: Codable {
         enum Kind: String, Codable {
             case status, snapshot
-            /// Opens the project in a window, which resumes its waiting interviews.
+            /// Opens the project in a window, which resumes its waiting interviews; with an interview, shows it, at a
+            /// place if one is given, in front of the user.
             case open
             case add, retry
+            /// Removes an interview, stopping its transcription.
+            case remove
+            /// Changes a setting of the app (`Agent.settings`), or of a project whether clear dictionary matches
+            /// replace the words.
+            case setting, clearMatches
             /// Makes a change of an interview, takes back its newest, or lists its history.
             case change, undo, history
         }
@@ -28,8 +54,16 @@ enum Agent {
         var path: String?
         /// For add: the recordings' files, absolute.
         var recordings: [String]?
-        /// For retry, change, undo and history: the interview's id.
+        /// For open, retry, remove, change, undo and history: the interview's id.
         var interview: String?
+        /// For open: the place to show, as recognized words (a paragraph or words) or a mark's address.
+        var words: Range<Int>?
+        var mark: String?
+        /// For setting: its name and value; for clearMatches, "on" or "off".
+        var setting: String?
+        var value: String?
+        /// For remove: also an interview with a transcript.
+        var force: Bool?
         var change: Change?
         /// For change: only say what it would do.
         var dryRun: Bool?
@@ -52,6 +86,8 @@ enum Agent {
         var changed: Changed?
         /// For history: the interview's changes, the newest first.
         var history: [Step]?
+        /// For remove: where the copy of the removed transcript is, in the Trash.
+        var trashed: String?
         var error: String?
     }
 
@@ -172,6 +208,10 @@ final class OpenProjects {
         let view: @MainActor () -> (selection: SidebarItem?, panel: InspectorTab?, exporting: Bool)
         /// Stores what was typed last into the document, as before saving.
         let storeEdits: @MainActor () -> Void
+        /// Shows an interview, at recognized words or a mark if given (`EditorModel.reveal`).
+        let reveal: @MainActor (UUID, Range<Int>?, String?) -> Void
+        /// Removes an interview as the sidebar's Remove does, without asking.
+        let remove: @MainActor (UUID) -> Void
     }
 
     var windows: [UUID: Window] = [:]
@@ -277,6 +317,68 @@ final class OpenProjects {
         guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
         else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         if window.transcriber.failures[id] != nil { window.transcriber.retry(id) }
+        return .success(status(of: window))
+    }
+
+    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript only
+    /// with `force`, and after a copy of the transcript went to the Trash, as a file the app opens: the window asks
+    /// the user first, as removing it cannot be undone.
+    func remove(_ interview: String?, in path: String, force: Bool) -> Result<(project: Agent.ProjectStatus, trashed: String?), Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        window.storeEdits()
+        guard let id = interview.flatMap(UUID.init(uuidString:)),
+            let found = window.document.project.interviews.first(where: { $0.id == id })
+        else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
+        var trashed: String?
+        if let transcript = window.document.project.transcripts[id] {
+            guard force else {
+                return .failure(Agent.Failure(message: """
+                    “\(found.title)” has a transcript, and removing it cannot be undone, so the window asks the user \
+                    first. With --force the app removes it, and puts a copy of the transcript in the Trash, which the app \
+                    opens.
+                    """))
+            }
+            do {
+                let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                defer { try? FileManager.default.removeItem(at: folder) }
+                let name = found.title.replacing(/[\/:]/, with: "-")
+                let file = folder.appending(path: "\(name).transcript")
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                try encoder.encode(transcript).write(to: file)
+                var moved: NSURL?
+                try FileManager.default.trashItem(at: file, resultingItemURL: &moved)
+                trashed = moved?.path
+            } catch {
+                return .failure(Agent.Failure(message: """
+                    The transcript of “\(found.title)” could not be put in the Trash (\(error.localizedDescription)), so \
+                    the interview stays.
+                    """))
+            }
+        }
+        window.remove(id)
+        return .success((status(of: window), trashed))
+    }
+
+    /// Says whether clear dictionary matches replace the words when the project's interviews are checked, as the
+    /// switch in the window's Dictionary panel does.
+    func setClearMatches(_ applies: Bool, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        if window.document.project.appliesClearMatches != applies {
+            window.document.setAppliesClearMatches(applies, undoManager: window.transcriber.undoManager)
+        }
+        return .success(status(of: window))
+    }
+
+    /// Shows an interview in its window, at a place if given, and brings the window to the front.
+    func show(_ interview: String?, words: Range<Int>?, mark: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
+        else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
+        window.reveal(id, words, mark)
+        document(of: window)?.windowControllers.first?.window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
         return .success(status(of: window))
     }
 
@@ -470,6 +572,13 @@ enum AgentServer {
             DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
         }
         guard request.kind != .status else { return onMain { Agent.Reply(status: OpenProjects.shared.status()) } }
+        if request.kind == .setting {
+            guard let name = request.setting, let value = request.value,
+                Agent.settings.contains(where: { $0.name == name && $0.values.contains(value) })
+            else { return Agent.Reply(error: "There is no such setting or value.") }
+            onMain { Agent.store(name, value) }
+            return Agent.Reply()
+        }
         guard let path = request.path else { return Agent.Reply(error: "The request names no project.") }
         if request.kind == .snapshot { return onMain { OpenProjects.shared.snapshot(of: path) } }
         // A history lives in a project's window while it is open; opening one gives an empty one.
@@ -535,6 +644,21 @@ enum AgentServer {
             switch onMain({ OpenProjects.shared.history(of: request.interview, in: path) }) {
             case .failure(let failure): return Agent.Reply(error: failure.message)
             case .success(let steps): return Agent.Reply(history: steps)
+            }
+        case .remove:
+            switch onMain({ OpenProjects.shared.remove(request.interview, in: path, force: request.force ?? false) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let removed): return Agent.Reply(project: removed.project, trashed: removed.trashed)
+            }
+        case .clearMatches:
+            switch onMain({ OpenProjects.shared.setClearMatches(request.value == "on", in: path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let project): return Agent.Reply(project: project)
+            }
+        case .open where request.interview != nil:
+            switch onMain({ OpenProjects.shared.show(request.interview, words: request.words, mark: request.mark, in: path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let project): return Agent.Reply(project: project)
             }
         default:
             return Agent.Reply(project: project)

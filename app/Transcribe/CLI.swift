@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import Synchronization
 import TranscribeKit
@@ -57,7 +58,23 @@ enum CLI {
     static let commands: [Command] = [
         Command(name: "help", arguments: [], options: [json], summary: "Lists the commands; with --json, also their options and the exit codes.", run: help),
         Command(name: "guide", arguments: [], options: [], summary: "Explains the app: what the user sees, where, and how the commands fit in. Read it first.", run: guide),
-        Command(name: "version", arguments: [], options: [json], summary: "The app's version and where it is.", run: version),
+        Command(
+            name: "version", arguments: [],
+            options: [
+                Option(name: "--check", value: nil, summary: "Also ask GitHub whether a newer version is out, as the app does when the user opens it."),
+                json,
+            ],
+            summary: "The app's version and where it is.", run: version),
+        Command(
+            name: "models", arguments: [], options: [json],
+            summary: "Which speech models are on this Mac, and which the app downloads the first time it needs them.", run: models),
+        Command(
+            name: "settings", arguments: [], options: [json],
+            summary: "The app's settings: Cohere Transcribe for unclear passages, and how far the player goes back when it resumes.",
+            run: showSettings),
+        Command(
+            name: "settings set", arguments: ["setting", "value"], options: [json],
+            summary: "Changes a setting: cohere on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check and dictionary.", run: showProject),
         Command(
@@ -90,9 +107,18 @@ enum CLI {
             name: "project create", arguments: ["project"], options: [json],
             summary: "Creates an empty project, a file ending in .transcribe.", run: createProject),
         Command(
-            name: "project open", arguments: ["project"], options: [json],
+            name: "project open", arguments: ["project"],
+            options: [
+                Option(name: "--interview", value: "interview", summary: "Show the user this interview: the window comes to the front."),
+                Option(name: "--at", value: "place", summary: "And in its transcript this paragraph (p40-59), these words (w24-26) or this mark (u24)."),
+                json,
+            ],
             summary: "Opens a project in the app, starting it in the background if needed. Interviews waiting to be transcribed resume.",
             run: openProject),
+        Command(
+            name: "project clear-matches", arguments: ["project", "on|off"], options: [json],
+            summary: "Whether clear matches of dictionary terms replace the words when interviews are checked, as the Dictionary panel's switch says.",
+            run: setClearMatches),
         Command(
             name: "add", arguments: ["project", "recording..."], options: [wait, timeout, json],
             summary: "Adds recordings to a project in the app, which opens it and transcribes them one after another, the first added first.",
@@ -156,6 +182,22 @@ enum CLI {
         Command(
             name: "interview rename", arguments: ["project", "interview", "name"], options: [dryRun, json],
             summary: "Renames an interview.", run: renameInterview),
+        Command(
+            name: "interview remove", arguments: ["project", "interview"],
+            options: [
+                Option(name: "--force", value: nil, summary: "Also an interview with a transcript, a copy of which goes to the Trash."),
+                json,
+            ],
+            summary: "Removes an interview, as the sidebar's Remove does; one being transcribed or waiting stops.", run: removeInterview),
+        Command(
+            name: "clip", arguments: ["project", "interview", "place", "file"],
+            options: [
+                Option(name: "--context", value: "seconds", summary: "Recording before and after the place; half a second by default."),
+                Option(name: "--replace", value: nil, summary: "Replace the file if it exists."),
+                json,
+            ],
+            summary: "Writes the recording of a paragraph (p40-59), words (w24-26) or a mark (u24) to an audio file (.m4a or .wav).",
+            run: clip),
         Command(
             name: "history", arguments: ["project", "interview"], options: [json],
             summary: "An interview's changes since its project opened in the app, the newest first, and who made each.",
@@ -469,15 +511,135 @@ enum CLI {
     private static func version(_ invocation: Invocation) throws {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "?", build = info["CFBundleVersion"] as? String ?? "?"
+        // "newer", "latest", or "none" while GitHub has no release; nil without --check.
+        var update: String?
+        var latest: (version: String, page: URL)?
+        if invocation.flags.contains("--check") {
+            final class Outcome: Sendable {
+                let result = Mutex<Result<(version: String, page: URL)?, any Error>?>(nil)
+            }
+            let outcome = Outcome(), done = DispatchSemaphore(value: 0)
+            // Off the main thread, which waits.
+            Task.detached {
+                let result: Result<(version: String, page: URL)?, any Error>
+                do { result = .success(try await latestRelease()) } catch { result = .failure(error) }
+                outcome.result.withLock { $0 = result }
+                done.signal()
+            }
+            done.wait()
+            switch outcome.result.withLock({ $0 })! {
+            case .failure(let error):
+                throw Failure(code: 1, message: "GitHub could not be asked for the latest version: \(error.localizedDescription)")
+            case .success(let release):
+                latest = release
+                update = release.map { $0.version.compare(version, options: .numeric) == .orderedDescending ? "newer" : "latest" } ?? "none"
+            }
+        }
         if invocation.json {
             struct Output: Encodable {
                 var schema = 1
                 var version, build, app: String
                 var `protocol` = Agent.protocolVersion
+                var update, latest: String?
+                var page: URL?
             }
-            try printJSON(Output(version: version, build: build, app: Bundle.main.bundlePath))
+            try printJSON(Output(
+                version: version, build: build, app: Bundle.main.bundlePath, update: update, latest: latest?.version, page: latest?.page))
         } else {
             print("Transcribe \(version) (\(build)), \(Bundle.main.bundlePath)")
+            switch update {
+            case "newer":
+                print("Transcribe \(latest!.version) is out: \(latest!.page). The user downloads it there and replaces the app with it.")
+            case "latest": print("This is the latest version.")
+            case "none": print("GitHub has no release of Transcribe yet, so none is newer.")
+            default: break
+            }
+        }
+    }
+
+    private static func models(_ invocation: Invocation) throws {
+        struct Model: Encodable {
+            var name: String
+            var downloaded: Bool
+            var size: String
+            /// When the app downloads it.
+            var needed: String
+        }
+        let models = [
+            Model(
+                name: "Parakeet, the speech model", downloaded: Pipeline.speechModelIsDownloaded, size: "460 MB",
+                needed: "with the first transcription"),
+            Model(
+                name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded, size: "190 MB",
+                needed: "with the first transcription"),
+            Model(
+                name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "72 MB",
+                needed: "with the first transcription, or the first dictionary check"),
+            Model(
+                name: "Cohere Transcribe", downloaded: Pipeline.cohereIsDownloaded, size: "2.4 GB",
+                needed: "with the first transcription while the cohere setting is on (it is \(Agent.setting("cohere")))"),
+        ]
+        let note = "Apple's speech recognizer, the second opinion, is macOS's: it downloads it for each language the first time. "
+            + "Laughter is heard by macOS's sound classifier, which needs no download."
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var models: [Model]
+                var note: String
+            }
+            try printJSON(Output(models: models, note: note))
+        } else {
+            for model in models {
+                print("- \(model.name): " + (model.downloaded ? "downloaded" : "downloads \(model.needed), \(model.size)"))
+            }
+            print(note)
+        }
+    }
+
+    private static func showSettings(_ invocation: Invocation) throws {
+        let note = "Each project also says whether clear matches of dictionary terms replace the words: "
+            + "`transcribe project show` lists it, `transcribe project clear-matches` changes it."
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var settings: [String: String]
+                var note: String
+            }
+            try printJSON(Output(settings: Dictionary(uniqueKeysWithValues: Agent.settings.map { ($0.name, Agent.setting($0.name)) }), note: note))
+        } else {
+            print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with Cohere Transcribe (Settings), for fewer wrong "
+                + "words where the audio is hard: 2.4 GB to download once, about 4 GB of memory while it runs; for recordings transcribed from then on.")
+            print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
+            print(note)
+        }
+    }
+
+    private static func changeSetting(_ invocation: Invocation) throws {
+        let name = invocation.arguments[0], value = invocation.arguments[1]
+        guard let setting = Agent.settings.first(where: { $0.name == name }) else {
+            throw Failure.usage("There is no setting “\(name)”; there are " + Agent.settings.map(\.name).joined(separator: " and ") + ".")
+        }
+        guard setting.values.contains(value) else {
+            throw Failure.usage("\(name) is " + setting.values.joined(separator: ", ") + ", not “\(value)”.")
+        }
+        // The running app stores it, so its Settings window and its next transcription have it; otherwise its defaults
+        // here are the app's.
+        switch ask(Agent.Request(kind: .setting, setting: name, value: value)) {
+        case .reply: break
+        case .absent:
+            Agent.store(name, value)
+            UserDefaults.standard.synchronize()
+        case .unreachable(let reason): throw Failure(code: 4, message: reason)
+        case .failed(let reason): throw Failure(code: 1, message: reason)
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var setting, value: String
+            }
+            try printJSON(Output(setting: name, value: value))
+        } else {
+            print("\(name) is \(value) now." + (name == "cohere" ? " A transcription under way goes on as it started." : ""))
         }
     }
 
@@ -569,6 +731,7 @@ enum CLI {
         print(
             "\(loaded.url.deletingPathExtension().lastPathComponent): \(interviews.count) interview\(interviews.count == 1 ? "" : "s")"
                 + (loaded.edited == true ? ", unsaved changes in the app" : ""))
+        print("Clear matches of dictionary terms " + (project.appliesClearMatches ? "replace the words." : "wait in Review."))
         for interview in interviews {
             var line = "- \(interview.title) (\(interview.id)): \(interview.state), \(Style.clock(interview.duration, duration: interview.duration))"
             if let speakers = interview.speakers { line += ", \(speakers.joined(separator: " and "))" }
@@ -789,9 +952,61 @@ enum CLI {
 
     private static func openProject(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
-        let reply = try change(Agent.Request(kind: .open, path: url.canonicalPath), of: url)
-        if !invocation.json { print("The project is open in the app.") }
+        var request = Agent.Request(kind: .open, path: url.canonicalPath)
+        var shown: String?
+        if let name = invocation.values["--interview"] {
+            let project = try load(url.path).project
+            let interview = try interview(name, in: project)
+            request.interview = interview.id.uuidString
+            shown = "“\(interview.title)”"
+            if let address = invocation.values["--at"] {
+                let found = try place(address, in: try transcript(of: interview, in: project))
+                (request.words, request.mark) = (found.words, found.mark)
+                shown = "\(address) of “\(interview.title)”"
+            }
+        } else if invocation.values["--at"] != nil {
+            throw Failure.usage("--at needs --interview: a place is in an interview's transcript.")
+        }
+        let reply = try change(request, of: url)
+        if let shown {
+            // macOS lets an app come in front of the one the user works in when it is opened, as from the Dock, and not
+            // when it asks itself.
+            final class Outcome: Sendable {
+                let error = Mutex<String?>(nil)
+            }
+            let outcome = Outcome(), opened = DispatchSemaphore(value: 0)
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
+                if let error { outcome.error.withLock { $0 = error.localizedDescription } }
+                opened.signal()
+            }
+            let failure = opened.wait(timeout: .now() + 10) == .timedOut ? "macOS did not answer." : outcome.error.withLock { $0 }
+            if let failure {
+                warn(
+                    "The window shows \(shown), but it could not come to the front: \(failure) An agent's sandbox blocks it, most "
+                        + "likely. Ask the user to look at Transcribe's window.")
+            } else if !invocation.json {
+                print("The project's window shows the user \(shown), in front.")
+            }
+        } else if !invocation.json {
+            print("The project is open in the app.")
+        }
         // Opening it went well, whatever happened to its interviews before.
+        try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
+    }
+
+    private static func setClearMatches(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        try refuseOldTranscript(url)
+        let value = invocation.arguments[1]
+        guard ["on", "off"].contains(value) else { throw Failure.usage("Give on or off, not “\(value)”.") }
+        let reply = try change(Agent.Request(kind: .clearMatches, path: url.canonicalPath, value: value), of: url)
+        if !invocation.json {
+            print(value == "on"
+                ? "Clear matches of dictionary terms replace the words when interviews are checked; likely ones wait in Review."
+                : "Matches of dictionary terms wait in Review when interviews are checked, clear ones too.")
+        }
         try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
     }
 
@@ -1004,6 +1219,22 @@ enum CLI {
         throw Failure.usage("A place is a paragraph, such as p40-59, or words, such as w24 or w24-26, not “\(place)”.")
     }
 
+    /// A place in a transcript, by a paragraph's address, its recognized words' or a mark's, and when it is in the
+    /// recording.
+    private static func place(_ address: String, in transcript: Transcript) throws -> (
+        words: Range<Int>?, mark: String?, start: TimeInterval, end: TimeInterval
+    ) {
+        if address.first == "p" || address.first == "w" {
+            let words = try words(at: address, in: transcript).words
+            return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
+        }
+        guard let (_, mark, tokens) = transcript.mark(at: address) else {
+            throw Failure.notFound(
+                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `transcribe review list` (u24).")
+        }
+        return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
+    }
+
     /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
     private static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {
         let count = transcript.speakerCount
@@ -1140,6 +1371,29 @@ enum CLI {
         try make(.title(invocation.arguments[2]), of: interview, in: loaded, invocation)
     }
 
+    private static func removeInterview(_ invocation: Invocation) throws {
+        let url = try existingProject(invocation.arguments[0])
+        try refuseOldTranscript(url)
+        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
+        let reply = try change(
+            Agent.Request(
+                kind: .remove, path: url.canonicalPath, interview: interview.id.uuidString, force: invocation.flags.contains("--force")),
+            of: url)
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var removed, title: String
+                var trashed: String?
+                var interviews: [Agent.InterviewStatus]
+            }
+            try printJSON(Output(
+                removed: interview.id.uuidString, title: interview.title, trashed: reply.trashed, interviews: reply.project?.interviews ?? []))
+            return
+        }
+        print("Removed “\(interview.title)”." + (reply.trashed.map { " A copy of its transcript is in the Trash, which the app opens: \($0)" } ?? ""))
+        try report(reply.project?.interviews ?? [], of: url, json: false, failedIsError: false)
+    }
+
     /// Asks the app about a project its window has open, without starting it: a history lives in the window.
     private static func askOpen(_ request: Agent.Request) throws -> Agent.Reply {
         switch ask(request) {
@@ -1184,6 +1438,94 @@ enum CLI {
         let reply = try askOpen(Agent.Request(kind: .undo, path: url.canonicalPath, interview: interview.id.uuidString))
         guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it took back.") }
         try report(changed, of: interview, json: invocation.json, undo: true)
+    }
+
+    private static func clip(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let transcript = try transcript(of: interview, in: loaded.project)
+        let address = invocation.arguments[2]
+        let found = try place(address, in: transcript)
+        var context = 0.5
+        if let given = invocation.values["--context"] {
+            guard let seconds = TimeInterval(given), seconds >= 0 else {
+                throw Failure.usage("--context is seconds, such as 2 or 0.5, not “\(given)”.")
+            }
+            context = seconds
+        }
+        let url = URL(fileURLWithPath: (invocation.arguments[3] as NSString).expandingTildeInPath).standardizedFileURL
+        let format: AudioFormatID
+        switch url.pathExtension.lowercased() {
+        case "m4a": format = kAudioFormatMPEG4AAC
+        case "wav": format = kAudioFormatLinearPCM
+        default: throw Failure.usage("A clip is an .m4a or a .wav file, not “\(url.lastPathComponent)”.")
+        }
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        if exists, !invocation.flags.contains("--replace") {
+            throw Failure(code: 1, message: "\(url.path) exists; add --replace to replace it.")
+        }
+        var stale = false
+        guard let bookmark = transcript.recordingBookmark,
+            let recording = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
+            FileManager.default.isReadableFile(atPath: recording.path)
+        else {
+            throw Failure(
+                code: 1,
+                message: "The recording of “\(interview.title)” was moved or deleted. The user finds it with Locate… below its "
+                    + "transcript in the app.")
+        }
+        let start = max(0, found.start - context)
+        var end = found.end + context
+        do {
+            let source = try AVAudioFile(forReading: recording)
+            let rate = source.processingFormat.sampleRate
+            source.framePosition = AVAudioFramePosition(start * rate)
+            let count = AVAudioFrameCount(max(0, min(source.length, AVAudioFramePosition(end * rate)) - source.framePosition))
+            guard count > 0 else {
+                throw Failure.usage("\(address) takes no time in the recording; give --context, such as 1, to hear around it.")
+            }
+            let buffer = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: count)!
+            // AVAudioFile's length is an estimate for AAC and MP3, so reading the last frames can fail.
+            do { try source.read(into: buffer, frameCount: count) } catch { if buffer.frameLength == 0 { throw error } }
+            end = start + Double(buffer.frameLength) / rate
+            // Written beside the file, then put in its place, so a failure leaves a file to replace as it was.
+            let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let written = folder.appending(path: url.lastPathComponent)
+            var settings: [String: Any] = [
+                AVFormatIDKey: format, AVSampleRateKey: rate, AVNumberOfChannelsKey: source.processingFormat.channelCount,
+            ]
+            if format == kAudioFormatLinearPCM {
+                settings[AVLinearPCMBitDepthKey] = 16
+                settings[AVLinearPCMIsFloatKey] = false
+                settings[AVLinearPCMIsBigEndianKey] = false
+            }
+            let file = try AVAudioFile(
+                forWriting: written, settings: settings, commonFormat: source.processingFormat.commonFormat,
+                interleaved: source.processingFormat.isInterleaved)
+            try file.write(from: buffer)
+            file.close()
+            if exists {
+                _ = try FileManager.default.replaceItemAt(url, withItemAt: written)
+            } else {
+                try FileManager.default.moveItem(at: written, to: url)
+            }
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure(code: 1, message: "The clip could not be written: \(error.localizedDescription)")
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source, file: String
+                var start, end: TimeInterval
+            }
+            try printJSON(Output(source: loaded.source, file: url.path, start: start, end: end))
+        } else {
+            print("Wrote \(address) of “\(interview.title)”, the recording from " + String(format: "%.1f s to %.1f s", start, end)
+                + ", to \(url.path).")
+        }
     }
 
     private static func export(_ invocation: Invocation) throws {

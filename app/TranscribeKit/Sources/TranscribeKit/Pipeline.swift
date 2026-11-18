@@ -308,6 +308,14 @@ public enum Pipeline {
         return result
     }
 
+    /// Whether each model the app downloads the first time it needs it is on this Mac, by its files.
+    public static var speechModelIsDownloaded: Bool {
+        AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v3), version: .v3)
+    }
+    public static var speakerModelIsDownloaded: Bool { speakerModelIsCached() }
+    public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }
+    public static var cohereIsDownloaded: Bool { CohereFiles.areDownloaded }
+
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
     /// compiled model.
     static func speakerModelIsCached() -> Bool {

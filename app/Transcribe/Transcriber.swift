@@ -33,9 +33,9 @@ final class Transcriber {
 
     /// The setting for Cohere Transcribe (`Cohere` in TranscribeKit). It takes about 4 GB of memory while it runs, so it
     /// is on by default only with more than 8 GB, and it downloads only when on.
-    static let cohereKey = "cohere"
-    static let cohereByDefault = ProcessInfo.processInfo.physicalMemory > 8 << 30
-    static var cohere: Bool { UserDefaults.standard.object(forKey: cohereKey) as? Bool ?? cohereByDefault }
+    nonisolated static let cohereKey = "cohere"
+    nonisolated static let cohereByDefault = ProcessInfo.processInfo.physicalMemory > 8 << 30
+    nonisolated static var cohere: Bool { UserDefaults.standard.object(forKey: cohereKey) as? Bool ?? cohereByDefault }
 
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
@@ -46,6 +46,8 @@ final class Transcriber {
     /// Interviews whose recording could not be listened to for laughter, left alone while the window is open.
     private var unheard: Set<UUID> = []
     private var task: Task<Void, Never>?
+    /// The queue's job under way, which removing its interview cancels, and not the queue.
+    private var current: Task<Void, Never>?
     private var stopped = false
 
     weak var document: ProjectDocument?
@@ -61,15 +63,19 @@ final class Transcriber {
         guard task == nil else { return }
         task = Task {
             while !stopped {
+                let job: Task<Void, Never>
                 if let next = next() {
-                    await transcribe(next)
+                    job = Task { await transcribe(next) }
                 } else if let (id, terms) = nextCheck() {
-                    await check(id, for: terms)
+                    job = Task { await check(id, for: terms) }
                 } else if let id = nextLaughter() {
-                    await listen(id)
+                    job = Task { await listen(id) }
                 } else {
                     break
                 }
+                current = job
+                await job.value
+                current = nil
             }
             task = nil
         }
@@ -84,12 +90,12 @@ final class Transcriber {
     /// Stops when the window closes; the current recording starts over next time.
     func stop() {
         stopped = true
-        task?.cancel()
+        current?.cancel()
     }
 
     /// Removes an interview, stopping its transcription if it is running.
     func remove(_ id: UUID) {
-        if running?.id == id { task?.cancel() }
+        if running?.id == id { current?.cancel() }
         failures[id] = nil
         document?.remove(id, undoManager: undoManager)
     }

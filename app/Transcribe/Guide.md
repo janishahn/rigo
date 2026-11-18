@@ -68,9 +68,9 @@ macOS asks the user, not you, at these moments; tell them what to expect:
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Transcribe may.
 - At the first transcription, macOS asks whether Transcribe may send notifications; it says so when a transcription ends.
-- The first transcription downloads the speech models, about 1 GB, and needs a connection; Cohere Transcribe, an option in Settings for unclear passages, another 2.4 GB.
-- When a newer version is out, the app says so once when it starts.
-- Removing an interview asks first: it cannot be undone.
+- The first transcription downloads the speech models, about 700 MB, and needs a connection; Cohere Transcribe, an option in Settings for unclear passages, another 2.4 GB. `transcribe models` tells which are on this Mac.
+- When a newer version is out, the app says so once when it starts; `transcribe version --check` asks GitHub too. The user downloads it and replaces the app.
+- Removing an interview with a transcript asks first: it cannot be undone.
 - Installing the app for agents in Settings: macOS may ask for their password, when the folder for commands (/usr/local/bin) is protected.
 - A new project is "Untitled" (Ohne Titel) until the user saves it with File > Save and picks a place. Saved projects are saved by themselves shortly after each change, as in other Mac apps.
 
@@ -82,13 +82,19 @@ When a project is open in the app, commands read it from its window, including w
 
 ## How the command line changes projects
 
-`project create` writes a new, empty project. `project open`, `add` and `retry` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, it may come to the front. Tell the user about the window when they should look at it.
+`project create` writes a new, empty project. `project open`, `add`, `retry`, `interview remove` and `project clear-matches` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, it may come to the front. Tell the user about the window when they should look at it.
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar: "Waiting" (Wartet), then the steps of the transcription with their progress; macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
 Only the project's window transcribes. When the user closes it or quits the app, its interviews wait until `transcribe project open` resumes them.
 
 `add --wait` and `wait` wait until the interviews are transcribed, telling on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on; `transcribe wait` waits again.
+
+`interview remove` removes an interview as the sidebar's "Remove…" (Entfernen …) does; one being transcribed or waiting stops. An interview with a transcript it removes only with `--force`, as the window asks the user first: ask them too. It puts a copy of the transcript in the Trash, a file the app opens.
+
+`project open --interview` shows the user an interview, and with `--at` a place in its transcript: a paragraph, words, or a mark from `review list`. The window comes to the front with the caret there, briefly highlighted. Use it when the user asks where something is, or should look at it.
+
+`project clear-matches` says whether clear matches of dictionary terms replace the words when interviews are checked, as "Apply clear matches automatically" (Eindeutige Treffer automatisch übernehmen) in the Dictionary panel does; otherwise they wait in Review with the likely ones. `transcribe settings` reads the app's settings, and `settings set` changes them: `cohere`, the switch in Settings, and `rewind`, the seconds the player goes back when it resumes, "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
 When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording. After that, once the user answered, the app may still do what the command asked: check with `transcribe project show` before running it again.
 
@@ -108,6 +114,8 @@ Every change prints the paragraphs it changed, before and after, as they read wi
 `edit --fix-later` does what the window does when the user leaves a paragraph they corrected: where they replaced a made-up word, one the spell checker knows in neither the transcript's language nor English, with a name or another word, the same made-up word further on is corrected the same way, unless someone changed it or said it is right. The command lists those words; with `--dry-run`, before anything changes.
 
 A change refuses when its address no longer fits, because the user or another change altered the transcript in between: read it again, then change it again.
+
+`clip` writes the recording of a paragraph, words or a mark to an .m4a or .wav file, with half a second before and after (`--context`): to listen to a passage with another tool, or to hand it to the user.
 
 ### Undo and history
 

@@ -167,7 +167,18 @@ struct ProjectView: View {
             view: { [selection = $selection, showsInspector = $showsInspector, tab = $inspectorTab, exporting = $exporting] in
                 (selection.wrappedValue, showsInspector.wrappedValue ? tab.wrappedValue : nil, exporting.wrappedValue)
             },
-            storeEdits: { editor.transcriptView?.storeEdits() })
+            storeEdits: { editor.transcriptView?.storeEdits() },
+            reveal: { [selection = $selection] id, words, mark in
+                selection.wrappedValue = .interview(id)
+                guard words != nil || mark != nil else { return }
+                editor.reveal = (id, words, mark)
+                // A transcript already on screen shows it now; one that opens, once it is laid out.
+                if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
+            },
+            remove: { [selection = $selection, transcriber] id in
+                if selection.wrappedValue == .interview(id) { selection.wrappedValue = .project }
+                transcriber.remove(id)
+            })
     }
 
     /// Stores what was typed last, then asks how to export.

@@ -70,6 +70,8 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.showsOriginal = showsOriginal
         coordinator.render()
         editor.transcriptView = coordinator
+        // Once the view has its size.
+        DispatchQueue.main.async { coordinator.revealPending() }
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
@@ -704,6 +706,32 @@ struct TranscriptView: NSViewRepresentable {
                 }
             }
             visit = (paragraphs[p].words, transcript.wordCorrections(in: paragraphs[p]))
+        }
+
+        /// Shows the place the command line asked for (`EditorModel.reveal`), if it is in this transcript: the caret
+        /// goes to its start, and the find indicator marks it, without selecting it, so typing does not replace it.
+        func revealPending() {
+            guard let pending = editor.reveal, pending.id == id, let textView else { return }
+            editor.reveal = nil
+            var range: NSRange?
+            if let address = pending.mark, let (paragraph, mark, _) = transcript.mark(at: address),
+                let p = paragraphs.firstIndex(where: { $0.words == paragraph.words })
+            {
+                range = self.range(ofTokens: mark.tokens, inParagraph: p)
+            } else if let words = pending.words {
+                for p in paragraphs.indices where paragraphs[p].words.overlaps(words) {
+                    let touched = tokens[p].indices.filter { tokens[p][$0].recognized.overlaps(words) }
+                    guard let first = touched.first, let last = touched.last,
+                        let found = self.range(ofTokens: first..<last + 1, inParagraph: p)
+                    else { continue }
+                    range = range.map { NSUnionRange($0, found) } ?? found
+                }
+            }
+            guard let range else { return }
+            textView.window?.makeFirstResponder(textView)
+            textView.setSelectedRange(NSRange(location: range.location, length: 0))
+            center(range)
+            textView.showFindIndicator(for: range)
         }
 
         // MARK: Actions on marks

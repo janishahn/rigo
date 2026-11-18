@@ -69,18 +69,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Asks GitHub for the latest release and says once when one is newer than this version. Without a connection,
     /// or while the repository has no public release, it says nothing.
     private func announceUpdate() async {
-        struct Release: Decodable {
-            let tagName: String
-            let htmlUrl: URL
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let (data, response) = try? await URLSession.shared.data(
-            from: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!),
-            (response as? HTTPURLResponse)?.statusCode == 200,
-            let release = try? decoder.decode(Release.self, from: data)
-        else { return }
-        let latest = String(release.tagName.trimmingPrefix("v"))
+        guard let release = try? await latestRelease() else { return }
+        let latest = release.version
         let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         guard latest.compare(current, options: .numeric) == .orderedDescending,
             UserDefaults.standard.string(forKey: "announcedVersion") != latest
@@ -91,7 +81,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = String(localized: "You have version \(current).")
         alert.addButton(withTitle: String(localized: "Download"))
         alert.addButton(withTitle: String(localized: "Not Now"))
-        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.htmlUrl) }
+        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.page) }
+    }
+}
+
+/// The latest release on GitHub: its version and its page; nil while the repository has no public release.
+func latestRelease() async throws -> (version: String, page: URL)? {
+    struct Release: Decodable {
+        let tagName: String
+        let htmlUrl: URL
+    }
+    let (data, response) = try await URLSession.shared.data(
+        from: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200:
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let release = try decoder.decode(Release.self, from: data)
+        return (String(release.tagName.trimmingPrefix("v")), release.htmlUrl)
+    case 404: return nil
+    case let status: throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "GitHub answered \(status.map(String.init) ?? "nothing usable")."])
     }
 }
 
