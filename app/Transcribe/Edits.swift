@@ -121,30 +121,49 @@ extension InterviewState {
         var out = self
         if before.interview.title != after.interview.title { out.interview.title = before.interview.title }
         if before.interview.dictionary != after.interview.dictionary { out.interview.dictionary = before.interview.dictionary }
-        guard var now = transcript, let old = before.transcript, let new = after.transcript else { return out }
-        // Corrections, as a paragraph's text: those the change made go, and those it replaced come back, in place of
-        // any of the same paragraph. A paragraph that changed since, as an accepted dictionary term changes it, gets
-        // back only the words the change wrote over, and keeps the later change's.
-        let gone = Self.difference(new.edits, old.edits), back = Self.difference(old.edits, new.edits)
-        var merged: Set<Range<Int>> = []
-        for range in Set((gone + back).map(\.words)) {
-            guard let i = now.edits.firstIndex(where: { $0.words == range }), !gone.contains(now.edits[i]),
-                // A paragraph the change split or joined goes back whole.
-                !(gone + back).contains(where: { $0.words != range && $0.words.overlaps(range) })
-            else { continue }
-            let recognized = now.words[range].map(\.text).joined(separator: " ")
-            let text = Self.merge(
-                gone.first { $0.words == range }?.text ?? recognized, now: now.edits[i].text,
-                back: back.first { $0.words == range }?.text ?? recognized)
-            if text == recognized { now.edits.remove(at: i) } else { now.edits[i].text = text }
-            merged.insert(range)
+        // Terms the dictionary loses again lose what was found for them since, also when the interview was waiting
+        // to be transcribed then.
+        let lost = Set(interview.dictionary).subtracting(out.interview.dictionary)
+        guard var now = transcript, let old = before.transcript, let new = after.transcript else {
+            out.transcript?.forget(lost)
+            return out
         }
-        for edit in gone where !merged.contains(edit.words) {
-            if let i = now.edits.firstIndex(of: edit) { now.edits.remove(at: i) }
+        // A change of speakers only moved text between paragraphs. When something changed that text since, as an
+        // accepted dictionary term does, the text as it reads now goes into the paragraphs as they were.
+        let moved = Set(old.paragraphs.map(\.words)).symmetricDifference(new.paragraphs.map(\.words))
+        let inMoved = { (t: Transcript) in
+            t.edits.filter { edit in moved.contains { $0.overlaps(edit.words) } }.sorted { $0.words.lowerBound < $1.words.lowerBound }
         }
-        for edit in back where !merged.contains(edit.words) {
-            now.edits.removeAll { $0.words.overlaps(edit.words) }
-            now.edits.append(edit)
+        if old.speakerChanges != new.speakerChanges, inMoved(now) != inMoved(new) {
+            let shown = now.paragraphs
+            now.speakerChanges = old.speakerChanges
+            now.regroup(from: shown)
+        } else {
+            if old.speakerChanges != new.speakerChanges { now.speakerChanges = old.speakerChanges }
+            // Corrections, as a paragraph's text: those the change made go, and those it replaced come back, in place
+            // of any of the same paragraph. A paragraph that changed since, as an accepted dictionary term changes it,
+            // gets back only the words the change wrote over, and keeps the later change's.
+            let gone = Self.difference(new.edits, old.edits), back = Self.difference(old.edits, new.edits)
+            var merged: Set<Range<Int>> = []
+            for range in Set((gone + back).map(\.words)) {
+                guard let i = now.edits.firstIndex(where: { $0.words == range }), !gone.contains(now.edits[i]),
+                    // A paragraph the change split or joined goes back whole.
+                    !(gone + back).contains(where: { $0.words != range && $0.words.overlaps(range) })
+                else { continue }
+                let recognized = now.words[range].map(\.text).joined(separator: " ")
+                let text = Self.merge(
+                    gone.first { $0.words == range }?.text ?? recognized, now: now.edits[i].text,
+                    back: back.first { $0.words == range }?.text ?? recognized)
+                if text == recognized { now.edits.remove(at: i) } else { now.edits[i].text = text }
+                merged.insert(range)
+            }
+            for edit in gone where !merged.contains(edit.words) {
+                if let i = now.edits.firstIndex(of: edit) { now.edits.remove(at: i) }
+            }
+            for edit in back where !merged.contains(edit.words) {
+                now.edits.removeAll { $0.words.overlaps(edit.words) }
+                now.edits.append(edit)
+            }
         }
         now.confirmed.subtract(new.confirmed.subtracting(old.confirmed))
         now.confirmed.formUnion(old.confirmed.subtracting(new.confirmed))
@@ -168,11 +187,9 @@ extension InterviewState {
             for i in o.indices where o[i].state != n[i].state { now.alternatives![i].state = o[i].state }
         }
         now.judgedTerms = Self.reverting(now.judgedTerms, from: new.judgedTerms, to: old.judgedTerms)
-        // Terms the dictionary loses again lose what was found for them since.
-        now.forget(Set(interview.dictionary).subtracting(out.interview.dictionary))
+        now.forget(lost)
         if old.speakerNames != new.speakerNames { now.speakerNames = old.speakerNames }
         if old.speakerColors != new.speakerColors { now.speakerColors = old.speakerColors }
-        if old.speakerChanges != new.speakerChanges { now.speakerChanges = old.speakerChanges }
         if old.recording != new.recording { now.recording = old.recording }
         if old.recordingBookmark != new.recordingBookmark { now.recordingBookmark = old.recordingBookmark }
         out.transcript = now
@@ -185,8 +202,10 @@ extension InterviewState {
         let a = spacedWords(base).map(\.word), b = spacedWords(back)
         var c = spacedWords(now)
         let later = hunks(a, c.map(\.word))
+        // Changes clash where they change the same words, or add words at the same place; words added next to
+        // changed ones do not.
         let clash = { (x: Range<Int>, y: Range<Int>) in
-            x.isEmpty || y.isEmpty ? x.lowerBound <= y.upperBound && y.lowerBound <= x.upperBound : x.overlaps(y)
+            x.isEmpty && y.isEmpty ? x == y : x.lowerBound < y.upperBound && y.lowerBound < x.upperBound
         }
         // From the end, so the places of the words before stay as they are.
         for undo in hunks(a, b.map(\.word)).reversed() where !later.contains(where: { clash($0.x, undo.x) }) {
@@ -224,13 +243,15 @@ extension InterviewState {
         return out
     }
 
-    /// `current` without what came between `old` and `new`, and with what went.
+    /// `current` without what came between `old` and `new`, and with what went: in the place of what came, while
+    /// there is, so the order of the rest stays.
     private static func reverting<T: Equatable>(_ current: [T], from new: [T], to old: [T]) -> [T] {
-        var out = current
+        var out = current, went = difference(old, new)
         for x in difference(new, old) {
-            if let i = out.firstIndex(of: x) { out.remove(at: i) }
+            guard let i = out.firstIndex(of: x) else { continue }
+            if went.isEmpty { out.remove(at: i) } else { out[i] = went.removeFirst() }
         }
-        return out + difference(old, new)
+        return out + went
     }
 }
 
@@ -294,9 +315,11 @@ extension Transcript {
             var laughs = laughs ?? []
             if let old {
                 guard let i = laughs.firstIndex(of: old) else { throw Refusal(message: "That laugh is not there any more.") }
-                laughs.remove(at: i)
+                // In its place, so laughs that start at the same moment keep their order, and their addresses.
+                if let new { laughs[i] = new } else { laughs.remove(at: i) }
+            } else if let new {
+                laughs.append(new)
             }
-            if let new { laughs.append(new) }
             self.laughs = laughs.sorted { $0.start < $1.start }
         case .laterCorrections(let corrections):
             for correction in corrections { try replace(correction.words, with: correction.text) }
@@ -314,11 +337,7 @@ extension Transcript {
         guard let paragraph = paragraphs.first(where: { $0.words == new.words }) else { throw Self.notAsItWas(new.words) }
         // One line, as pasting makes it: a line break starts a paragraph in the window.
         let text = new.text.contains(where: \.isNewline) ? new.text.split(whereSeparator: \.isNewline).joined(separator: " ") : new.text
-        // Corrections of paragraphs the words were in before a change of speakers go too.
-        edits.removeAll { $0.words.overlaps(paragraph.words) }
-        if text != words[paragraph.words].map(\.text).joined(separator: " ") {
-            edits.append(Edit(words: paragraph.words, text: text))
-        }
+        store(text, in: paragraph.words)
         guard !new.removed.isEmpty || !new.added.isEmpty else { return }
         var laughs = laughs ?? []
         for laugh in new.removed {
@@ -327,9 +346,17 @@ extension Transcript {
         self.laughs = (laughs + new.added).sorted { $0.start < $1.start }
     }
 
+    /// Stores the text of the paragraph of recognized words `paragraph`, as a correction unless it is the recognized
+    /// text.
+    private mutating func store(_ text: String, in paragraph: Range<Int>) {
+        // Corrections of paragraphs the words were in before a change of speakers go too.
+        edits.removeAll { $0.words.overlaps(paragraph) }
+        if text != words[paragraph].map(\.text).joined(separator: " ") { edits.append(Edit(words: paragraph, text: text)) }
+    }
+
     private static func notAsItWas(_ paragraph: Range<Int>) -> Refusal {
         Refusal(message: """
-            The paragraph p\(paragraph.lowerBound) is not as it was: words were given to another speaker. Read the \
+            The paragraph p\(paragraph.lowerBound)-\(paragraph.upperBound - 1) is not as it was: words were given to another speaker. Read the \
             transcript again.
             """)
     }
@@ -388,7 +415,7 @@ extension Transcript {
         guard let first = touching.first, let last = touching.last, covered == range else {
             throw Refusal(message: """
                 \(name) is part of a correction of the words w\(covered.lowerBound)-\(covered.upperBound - 1); change \
-                those together, or the paragraph p\(paragraph.words.lowerBound).
+                those together, or the paragraph \(Self.address(of: paragraph)).
                 """)
         }
         try replace(tokens: first..<last + 1, of: paragraph, with: text)
@@ -442,9 +469,34 @@ extension Transcript {
         }
         guard speaker >= 0, speaker <= speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
         guard speakers[range].contains(where: { $0 != speaker }) else { return }
+        // Words corrected together stay together, as words can only be changed together.
+        for paragraph in paragraphs where paragraph.words.overlaps(range) {
+            let covered = tokens(of: paragraph).map(\.recognized).filter { $0.overlaps(range) }.reduce(range) {
+                min($0.lowerBound, $1.lowerBound)..<max($0.upperBound, $1.upperBound)
+            }
+            guard covered == range else {
+                let name = range.count == 1 ? "w\(range.lowerBound)" : "w\(range.lowerBound)-\(range.upperBound - 1)"
+                throw Refusal(message: """
+                    \(name) cuts through words corrected together; give w\(covered.lowerBound)-\(covered.upperBound - 1) to \
+                    the speaker, or the paragraph \(Self.address(of: paragraph)).
+                    """)
+            }
+        }
         let old = paragraphs
-        // Each word as it reads, in order, with the white space before it and the recognized word it starts at; added
-        // words go with the word before, or at the start of a paragraph with its first.
+        // A new speaker gets a colour nobody has.
+        if speaker == speakerCount {
+            let used = Set((0..<speaker).map { colorIndex(of: $0) })
+            while speakerColors.count <= speaker { speakerColors.append(nil) }
+            speakerColors[speaker] = Palette.speakers.indices.first { !used.contains($0) }
+        }
+        speakerChanges.append(SpeakerChange(words: range, speaker: speaker))
+        regroup(from: old)
+    }
+
+    /// Puts the text of `old`, the paragraphs before their speakers changed, into the paragraphs as they are now:
+    /// each word with the recognized word it starts at, and with the white space before it. Added words go with the
+    /// word before, or at the start of a paragraph with its first.
+    mutating func regroup(from old: [Paragraph]) {
         var reading: [(space: Substring, word: Substring, recognized: Int?)] = []
         for paragraph in old {
             var first: Int? = paragraph.words.lowerBound
@@ -455,13 +507,6 @@ extension Transcript {
                 if !token.recognized.isEmpty { first = nil }
             }
         }
-        // A new speaker gets a colour nobody has.
-        if speaker == speakerCount {
-            let used = Set((0..<speaker).map { colorIndex(of: $0) })
-            while speakerColors.count <= speaker { speakerColors.append(nil) }
-            speakerColors[speaker] = Palette.speakers.indices.first { !used.contains($0) }
-        }
-        speakerChanges.append(SpeakerChange(words: range, speaker: speaker))
         let new = paragraphs, kept = Set(old.map(\.words))
         var texts = Array(repeating: [(space: Substring, word: Substring)](), count: new.count)
         var q = 0
@@ -469,9 +514,7 @@ extension Transcript {
             if let recognized { q = new.firstIndex { $0.words.contains(recognized) } ?? q }
             texts[q].append((space, word))
         }
-        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) {
-            try setText(Change.ParagraphText(words: paragraph.words, text: joined(texts[q])))
-        }
+        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) { store(joined(texts[q]), in: paragraph.words) }
     }
 
     /// The mark at an address, with its paragraph and the paragraph's tokens.
@@ -500,9 +543,10 @@ extension Transcript {
 // MARK: Addresses
 
 extension Transcript {
-    /// A paragraph's address: `p` and the number of its first recognized word.
+    /// A paragraph's address: `p` and the numbers of its first and last recognized words, so a paragraph that other
+    /// words joined, or that lost some, does not pass for the one that was read.
     static func address(of paragraph: Paragraph) -> String {
-        "p\(paragraph.words.lowerBound)"
+        "p\(paragraph.words.lowerBound)-\(paragraph.words.upperBound - 1)"
     }
 
     /// A mark's address: its kind's letter and the recognized words it is on, which stay the same while the text

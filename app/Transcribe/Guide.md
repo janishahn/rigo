@@ -14,11 +14,11 @@ Address things like this:
 
 - A project: its path.
 - An interview: its id, the first characters of its id (at least four), or its title.
-- A paragraph: `p` and the number of its first word, such as `p40`.
+- A paragraph: `p` and the numbers of its first and last words, such as `p40-59`. A change refuses when the paragraph no longer ends there; `p40` alone names whichever paragraph starts at word 40 now.
 - Words: `w` and their numbers, such as `w24` or `w24-26`. `transcribe transcript show --words` gives each word's.
 - A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` is words added after word 47, `c+48` words added at the start of the paragraph that begins with word 48.
 - Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`. Laughs that start at the same moment are `l9.0-1`, `l9.0-2` and so on, and `l9.0` then names none of them. `transcript show` lists laughter under its paragraph.
-- A speaker: their number, from 1, or their name.
+- A speaker: their number, from 1, or their name, unless two have it.
 
 Word numbers count the words as the speech recognizer wrote them, from 0. They stay the same while the user corrects the text around them, so addresses stay valid.
 
@@ -96,9 +96,9 @@ When a project or recording lies in Documents, Desktop or Downloads, macOS may f
 
 These commands change an interview as the user would in its window, through the app, which they start like `add`:
 
-- `edit` writes a paragraph (`p40`) or words (`w24-26`) anew. Give the text without laughter tags: "(lacht)", "(Lachen)" or "(laughs)" in `transcript show` are laughter, which stays where it is; the `laugh` commands change it. Words that a correction replaced together are changed together; the error names them.
+- `edit` writes a paragraph (`p40-59`) or words (`w24-26`) anew. Give the text without laughter tags: "(lacht)", "(Lachen)" or "(laughs)" in `transcript show` are laughter, which stays where it is; the `laugh` commands change it. Words that a correction replaced together are changed together; the error names them.
 - `review confirm`, `accept`, `dismiss` and `revert` do what a mark offers, by its address from `review list`: `confirm` says uncertain words (`u`) are right, as "Looks Right" (Stimmt) does; `accept` puts in what a suggestion (`s`) or the second opinion (`h`) proposes, and `dismiss` keeps the words; `revert` puts back what a correction (`c`) replaced. `review revert-all` puts back the recognized text everywhere.
-- `speaker set` names a speaker or gives them another colour; `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`). Paragraphs then split or join, so their addresses change: read the transcript again.
+- `speaker set` names a speaker or gives them another colour; `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`); words a correction replaced together go together. Paragraphs then split or join, so their addresses change: read the transcript again.
 - `laugh add` puts laughter after a word, by its paragraph's speaker unless `--who` says otherwise; `laugh set --who` says who laughed; `laugh remove` removes it.
 - `dictionary add` and `remove` change an interview's dictionary. The app then looks for the new terms in the recording, which takes a few seconds per ten minutes; `review list --kind suggestions` lists what it found.
 - `interview rename` renames an interview.
@@ -121,7 +121,7 @@ The transcript does not record who changed what. When the window closes, its his
 
 - 0: done.
 - 1: failed; the message says why.
-- 2: used wrongly, or a name fits more than one interview.
+- 2: used wrongly, or a name fits more than one interview or speaker.
 - 3: not found.
 - 4: the app could not be reached or started. An agent's sandbox blocks its socket, most likely; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. A sandbox that allows the socket still keeps the command from starting the app: ask the user to open Transcribe first.
 - 5: the wait ended before the transcriptions did; they go on in the app.

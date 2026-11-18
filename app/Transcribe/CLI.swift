@@ -18,7 +18,7 @@ enum CLI {
     static let exitCodes: [(code: Int32, meaning: String)] = [
         (0, "Done."),
         (1, "Failed; the message says why."),
-        (2, "Used wrongly: an unknown command, option or value, or a name that fits more than one interview."),
+        (2, "Used wrongly: an unknown command, option or value, or a name that fits more than one interview or speaker."),
         (3, "Not found: the project, the interview, or its transcript."),
         (4, "The app could not be reached or started, most likely because the agent's sandbox blocks its socket; the message says what to allow."),
         (5, "The wait ended before the transcriptions did; they go on in the app."),
@@ -106,7 +106,7 @@ enum CLI {
             summary: "Transcribes an interview again whose transcription failed, as its Try Again does.", run: retry),
         Command(
             name: "edit", arguments: ["project", "interview", "place", "text"], options: [fixLater, dryRun, json],
-            summary: "Writes a paragraph (p40) or words (w24, w24-26) anew, as the user would type them; laughter stays where it is.",
+            summary: "Writes a paragraph (p40-59) or words (w24, w24-26) anew, as the user would type them; laughter stays where it is.",
             run: edit),
         Command(
             name: "review confirm", arguments: ["project", "interview", "mark"], options: [dryRun, json],
@@ -134,7 +134,7 @@ enum CLI {
             summary: "Names a speaker (by number or name), or gives them another colour.", run: setSpeaker),
         Command(
             name: "speaker assign", arguments: ["project", "interview", "place", "speaker"], options: [dryRun, json],
-            summary: "Gives a paragraph (p40) or words (w24-30) to another speaker, by number or name, or to a new one (new).",
+            summary: "Gives a paragraph (p40-59) or words (w24-30) to another speaker, by number or name, or to a new one (new).",
             run: assignSpeaker),
         Command(
             name: "laugh add", arguments: ["project", "interview", "word"], options: [who, dryRun, json],
@@ -980,12 +980,18 @@ enum CLI {
         }
     }
 
-    /// Recognized words by a paragraph's address (p40), or their own (w24, w24-26).
+    /// Recognized words by a paragraph's address (p40-59, or p40 for the paragraph that starts there now), or their
+    /// own (w24, w24-26).
     private static func words(at place: String, in transcript: Transcript) throws -> (words: Range<Int>, paragraph: Bool) {
         let numbers = place.dropFirst().split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-        if place.first == "p", numbers.count == 1, let first = numbers[0] {
+        if place.first == "p", numbers.count <= 2, let first = numbers[0], let last = numbers[numbers.count - 1] {
             guard let paragraph = transcript.paragraphs.first(where: { $0.words.lowerBound == first }) else {
                 throw Failure.notFound("There is no paragraph \(place); `transcribe transcript show` lists the paragraphs now.")
+            }
+            guard numbers.count == 1 || paragraph.words.upperBound - 1 == last else {
+                throw Failure.notFound(
+                    "The paragraph \(place) is \(Transcript.address(of: paragraph)) now: words were given to another speaker. "
+                        + "Read the transcript again.")
             }
             return (paragraph.words, true)
         }
@@ -995,7 +1001,7 @@ enum CLI {
             }
             return (first..<last + 1, false)
         }
-        throw Failure.usage("A place is a paragraph, such as p40, or words, such as w24 or w24-26, not “\(place)”.")
+        throw Failure.usage("A place is a paragraph, such as p40-59, or words, such as w24 or w24-26, not “\(place)”.")
     }
 
     /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
@@ -1003,9 +1009,12 @@ enum CLI {
         let count = transcript.speakerCount
         if new, name == "new" { return count }
         if let number = Int(name), number >= 1, number <= count { return number - 1 }
-        if let found = (0..<count).first(where: { transcript.speakerName($0).localizedCaseInsensitiveCompare(name) == .orderedSame }) {
-            return found
+        let named = (0..<count).filter { transcript.speakerName($0).localizedCaseInsensitiveCompare(name) == .orderedSame }
+        if named.count > 1 {
+            throw Failure.usage(
+                "Speakers " + named.map { "\($0 + 1)" }.joined(separator: " and ") + " are both called “\(name)”; give the number.")
         }
+        if let found = named.first { return found }
         throw Failure.usage(
             "No speaker “\(name)”; there are " + (0..<count).map { "\($0 + 1) (\(transcript.speakerName($0)))" }.joined(separator: ", ")
                 + (new ? ", and new for a new speaker." : "."))

@@ -438,9 +438,10 @@ enum AgentServer {
                 // Each on a thread of its own: opening a project waits for its window, and reading a recording may wait
                 // for the user to let the app into a folder, while other commands go on.
                 Thread.detachNewThread {
-                    // A client that hung up, or sends nothing for a while, gets no answer.
+                    // A client that hung up, or sends or reads nothing for a while, gets no answer.
                     var timeout = timeval(tv_sec: 10, tv_usec: 0)
                     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+                    setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
                     if let line = Socket.readLine(client) {
                         Socket.write((try? JSONEncoder().encode(reply(to: line))) ?? Data(), to: client)
                     }
