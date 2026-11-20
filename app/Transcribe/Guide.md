@@ -45,7 +45,7 @@ Marks are where the transcript may be wrong, and where the user changed it.
 - **Suggestion** (`s`), a dotted line in the accent colour as well: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
 - **Correction** (`c`), a thin pencil line: words the user, or an accepted dictionary term, changed. The original stays, so a correction can be reverted (Zurücknehmen).
 
-All but corrections count as left to check. Review shows them all; "Show" picks one kind, such as "Uncertain words" (Unsichere Wörter). Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
+All but corrections count as left to check. Review shows them all; "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently among them, corrections (Korrekturen), or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
 
 ### Menus and keys
 

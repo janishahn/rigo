@@ -162,12 +162,15 @@ extension Transcript {
 /// Which marks Review lists, and ⌘U steps through while Review is on screen.
 enum ReviewFilter: Hashable {
     case everything, uncertain, heard, suggestions, names, corrections
+    /// Every mark that proposes other words: suggestions and words heard differently, as Review's menu puts them.
+    case proposals
     /// A dictionary term's suggestions and the corrections it made.
     case term(String)
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
         switch (self, mark.kind) {
         case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.corrections, .correction): true
+        case (.proposals, _): mark.proposes
         case (.suggestions, .suggestion(let m)): transcript.matches[m].source == .dictionary
         case (.names, .suggestion(let m)): transcript.matches[m].source == .name
         case (.term(let term), .suggestion(let m)):

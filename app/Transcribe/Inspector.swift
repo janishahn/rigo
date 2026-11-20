@@ -131,19 +131,17 @@ struct ReviewPanel: View {
         .onDisappear { editor.reviewShown = false }
     }
 
-    /// Every mark, each kind of mark, and each dictionary term found here, with their numbers.
+    /// Every mark, uncertain words, suggestions, corrections, and each dictionary term found here, with their numbers.
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
         Text("All marks (\(items.count))").tag(ReviewFilter.everything)
-        ForEach([ReviewFilter.uncertain, .heard, .suggestions, .names, .corrections], id: \.self) { filter in
+        ForEach([ReviewFilter.uncertain, .proposals, .corrections], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
                 switch filter {
                 case .uncertain: Text("Uncertain words (\(n))").tag(filter)
-                case .heard: Text("Heard differently (\(n))").tag(filter)
-                case .suggestions: Text("Dictionary suggestions (\(n))").tag(filter)
-                case .names: Text("Name suggestions (\(n))").tag(filter)
+                case .proposals: Text("Suggestions (\(n))").tag(filter)
                 default: Text("Corrections (\(n))").tag(filter)
                 }
             }

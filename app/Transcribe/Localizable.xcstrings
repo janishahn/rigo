@@ -894,16 +894,6 @@
         }
       }
     },
-    "Dictionary suggestions (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wörterbuchvorschläge (%lld)"
-          }
-        }
-      }
-    },
     "Dictionary · clear match": {
       "localizations": {
         "de": {
@@ -1244,16 +1234,6 @@
         }
       }
     },
-    "Heard differently (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anders gehört (%lld)"
-          }
-        }
-      }
-    },
     "Heard differently: “%@” · click to review": {
       "localizations": {
         "de": {
@@ -1532,16 +1512,6 @@
     },
     "Name": {
       "shouldTranslate": false
-    },
-    "Name suggestions (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Namensvorschläge (%lld)"
-          }
-        }
-      }
     },
     "Name used elsewhere in this interview": {
       "localizations": {
@@ -2365,6 +2335,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Untertitel"
+          }
+        }
+      }
+    },
+    "Suggestions (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschläge (%lld)"
           }
         }
       }
