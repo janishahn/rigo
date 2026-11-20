@@ -206,18 +206,6 @@ struct DictionaryPanel: View {
                     description: Text("Each interview has its own dictionary. Select an interview to see or add its terms."))
                 .frame(maxHeight: .infinity)
             }
-            Toggle(isOn: Binding(
-                get: { document.project.appliesClearMatches },
-                set: { document.setAppliesClearMatches($0, undoManager: undoManager) }
-            )) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Apply clear matches automatically")
-                    Text("When an interview is checked, clear matches replace the words; likely ones wait in Review.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
         }
     }
 

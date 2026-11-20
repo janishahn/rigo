@@ -614,16 +614,6 @@
         }
       }
     },
-    "Apply clear matches automatically": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eindeutige Treffer automatisch übernehmen"
-          }
-        }
-      }
-    },
     "As named": {
       "localizations": {
         "de": {
@@ -2708,16 +2698,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Willkommen bei Transcribe"
-          }
-        }
-      }
-    },
-    "When an interview is checked, clear matches replace the words; likely ones wait in Review.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beim Prüfen eines Interviews ersetzen eindeutige Treffer die Wörter; wahrscheinliche warten unter „Prüfen“."
           }
         }
       }

@@ -116,10 +116,6 @@ enum CLI {
             summary: "Opens a project in the app, starting it in the background if needed. Interviews waiting to be transcribed resume.",
             run: openProject),
         Command(
-            name: "project clear-matches", arguments: ["project", "on|off"], options: [json],
-            summary: "Whether clear matches of dictionary terms replace the words when interviews are checked, as the Dictionary panel's switch says.",
-            run: setClearMatches),
-        Command(
             name: "add", arguments: ["project", "recording..."], options: [wait, timeout, json],
             summary: "Adds recordings to a project in the app, which opens it and transcribes them one after another, the first added first.",
             run: add),
@@ -345,7 +341,7 @@ enum CLI {
         switch ask(Agent.Request(kind: .snapshot, path: url.canonicalPath)) {
         case .reply(let reply):
             if let snapshot = reply.snapshot {
-                var project = Project(interviews: snapshot.interviews, appliesClearMatches: snapshot.appliesClearMatches)
+                var project = Project(interviews: snapshot.interviews)
                 for (id, transcript) in snapshot.transcripts {
                     if let id = UUID(uuidString: id) { project.transcripts[id] = transcript }
                 }
@@ -597,20 +593,16 @@ enum CLI {
     }
 
     private static func showSettings(_ invocation: Invocation) throws {
-        let note = "Each project also says whether clear matches of dictionary terms replace the words: "
-            + "`transcribe project show` lists it, `transcribe project clear-matches` changes it."
         if invocation.json {
             struct Output: Encodable {
                 var schema = 1
                 var settings: [String: String]
-                var note: String
             }
-            try printJSON(Output(settings: Dictionary(uniqueKeysWithValues: Agent.settings.map { ($0.name, Agent.setting($0.name)) }), note: note))
+            try printJSON(Output(settings: Dictionary(uniqueKeysWithValues: Agent.settings.map { ($0.name, Agent.setting($0.name)) })))
         } else {
             print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with Cohere Transcribe (Settings), for fewer wrong "
                 + "words where the audio is hard: 2.4 GB to download once, about 4 GB of memory while it runs; for recordings transcribed from then on.")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
-            print(note)
         }
     }
 
@@ -720,18 +712,16 @@ enum CLI {
                 var schema = 1
                 var source, path, name: String
                 var edited: Bool?
-                var appliesClearMatches: Bool
                 var interviews: [Interview]
             }
             try printJSON(Output(
                 source: loaded.source, path: loaded.url.canonicalPath, name: loaded.url.deletingPathExtension().lastPathComponent,
-                edited: loaded.edited, appliesClearMatches: project.appliesClearMatches, interviews: interviews))
+                edited: loaded.edited, interviews: interviews))
             return
         }
         print(
             "\(loaded.url.deletingPathExtension().lastPathComponent): \(interviews.count) interview\(interviews.count == 1 ? "" : "s")"
                 + (loaded.edited == true ? ", unsaved changes in the app" : ""))
-        print("Clear matches of dictionary terms " + (project.appliesClearMatches ? "replace the words." : "wait in Review."))
         for interview in interviews {
             var line = "- \(interview.title) (\(interview.id)): \(interview.state), \(Style.clock(interview.duration, duration: interview.duration))"
             if let speakers = interview.speakers { line += ", \(speakers.joined(separator: " and "))" }
@@ -993,20 +983,6 @@ enum CLI {
             print("The project is open in the app.")
         }
         // Opening it went well, whatever happened to its interviews before.
-        try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
-    }
-
-    private static func setClearMatches(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        try refuseOldTranscript(url)
-        let value = invocation.arguments[1]
-        guard ["on", "off"].contains(value) else { throw Failure.usage("Give on or off, not “\(value)”.") }
-        let reply = try change(Agent.Request(kind: .clearMatches, path: url.canonicalPath, value: value), of: url)
-        if !invocation.json {
-            print(value == "on"
-                ? "Clear matches of dictionary terms replace the words when interviews are checked; likely ones wait in Review."
-                : "Matches of dictionary terms wait in Review when interviews are checked, clear ones too.")
-        }
         try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
     }
 
@@ -1361,7 +1337,7 @@ enum CLI {
         let changed = try make(
             adding ? .dictionary(add: terms, remove: []) : .dictionary(add: [], remove: terms), of: interview, in: loaded, invocation)
         if adding, !invocation.json, !changed.dryRun, !changed.name.isEmpty {
-            print("The app now looks for the new terms in the recording; `transcribe review list --kind suggestions` lists what it finds.")
+            print("The app now looks for the new terms in the recording. Clear matches replace the words; `transcribe review list --kind suggestions` lists the likely ones.")
         }
     }
 

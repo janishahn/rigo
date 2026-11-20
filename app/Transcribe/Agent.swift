@@ -7,7 +7,7 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 5
+    static let protocolVersion = 6
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Transcribe/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
@@ -42,9 +42,8 @@ enum Agent {
             case add, retry
             /// Removes an interview, stopping its transcription.
             case remove
-            /// Changes a setting of the app (`Agent.settings`), or of a project whether clear dictionary matches
-            /// replace the words.
-            case setting, clearMatches
+            /// Changes a setting of the app (`Agent.settings`).
+            case setting
             /// Makes a change of an interview, takes back its newest, or lists its history.
             case change, undo, history
         }
@@ -59,7 +58,7 @@ enum Agent {
         /// For open: the place to show, as recognized words (a paragraph or words) or a mark's address.
         var words: Range<Int>?
         var mark: String?
-        /// For setting: its name and value; for clearMatches, "on" or "off".
+        /// For setting: its name and value.
         var setting: String?
         var value: String?
         /// For remove: also an interview with a transcript.
@@ -175,7 +174,6 @@ enum Agent {
     /// A project's contents as a window has them, with what was typed last.
     struct Snapshot: Codable {
         var interviews: [Interview]
-        var appliesClearMatches: Bool
         var transcripts: [String: Transcript]
         var edited: Bool?
     }
@@ -267,7 +265,7 @@ final class OpenProjects {
         window.storeEdits()
         let project = window.document.project
         return Agent.Reply(snapshot: Agent.Snapshot(
-            interviews: project.interviews, appliesClearMatches: project.appliesClearMatches,
+            interviews: project.interviews,
             transcripts: Dictionary(uniqueKeysWithValues: project.transcripts.map { ($0.uuidString, $1) }),
             edited: document(of: window)?.isDocumentEdited))
     }
@@ -359,16 +357,6 @@ final class OpenProjects {
         }
         window.remove(id)
         return .success((status(of: window), trashed))
-    }
-
-    /// Says whether clear dictionary matches replace the words when the project's interviews are checked, as the
-    /// switch in the window's Dictionary panel does.
-    func setClearMatches(_ applies: Bool, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
-        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
-        if window.document.project.appliesClearMatches != applies {
-            window.document.setAppliesClearMatches(applies, undoManager: window.transcriber.undoManager)
-        }
-        return .success(status(of: window))
     }
 
     /// Shows an interview in its window, at a place if given, and brings the window to the front.
@@ -649,11 +637,6 @@ enum AgentServer {
             switch onMain({ OpenProjects.shared.remove(request.interview, in: path, force: request.force ?? false) }) {
             case .failure(let failure): return Agent.Reply(error: failure.message)
             case .success(let removed): return Agent.Reply(project: removed.project, trashed: removed.trashed)
-            }
-        case .clearMatches:
-            switch onMain({ OpenProjects.shared.setClearMatches(request.value == "on", in: path) }) {
-            case .failure(let failure): return Agent.Reply(error: failure.message)
-            case .success(let project): return Agent.Reply(project: project)
             }
         case .open where request.interview != nil:
             switch onMain({ OpenProjects.shared.show(request.interview, words: request.words, mark: request.mark, in: path) }) {

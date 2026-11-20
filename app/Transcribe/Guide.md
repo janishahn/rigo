@@ -82,7 +82,7 @@ When a project is open in the app, commands read it from its window, including w
 
 ## How the command line changes projects
 
-`project create` writes a new, empty project. `project open`, `add`, `retry`, `interview remove` and `project clear-matches` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, it may come to the front. Tell the user about the window when they should look at it.
+`project create` writes a new, empty project. `project open`, `add`, `retry` and `interview remove` work through the app: when it does not run, they start it with the project, in the background. Its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, it may come to the front. Tell the user about the window when they should look at it.
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar: "Waiting" (Wartet), then the steps of the transcription with their progress; macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
@@ -94,7 +94,7 @@ Only the project's window transcribes. When the user closes it or quits the app,
 
 `project open --interview` shows the user an interview, and with `--at` a place in its transcript: a paragraph, words, or a mark from `review list`. The window comes to the front with the caret there, briefly highlighted. Use it when the user asks where something is, or should look at it.
 
-`project clear-matches` says whether clear matches of dictionary terms replace the words when interviews are checked, as "Apply clear matches automatically" (Eindeutige Treffer automatisch übernehmen) in the Dictionary panel does; otherwise they wait in Review with the likely ones. `transcribe settings` reads the app's settings, and `settings set` changes them: `cohere`, the switch in Settings, and `rewind`, the seconds the player goes back when it resumes, "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
+`transcribe settings` reads the app's settings, and `settings set` changes them: `cohere`, the switch in Settings, and `rewind`, the seconds the player goes back when it resumes, "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
 When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording. After that, once the user answered, the app may still do what the command asked: check with `transcribe project show` before running it again.
 
@@ -106,7 +106,7 @@ These commands change an interview as the user would in its window, through the 
 - `review confirm`, `accept`, `dismiss` and `revert` do what a mark offers, by its address from `review list`: `confirm` says uncertain words (`u`) are right, as "Looks Right" (Stimmt) does; `accept` puts in what a suggestion (`s`) or the second opinion (`h`) proposes, and `dismiss` keeps the words; `revert` puts back what a correction (`c`) replaced. `review revert-all` puts back the recognized text everywhere.
 - `speaker set` names a speaker or gives them another colour; `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`); words a correction replaced together go together. Paragraphs then split or join, so their addresses change: read the transcript again.
 - `laugh add` puts laughter after a word, by its paragraph's speaker unless `--who` says otherwise; `laugh set --who` says who laughed; `laugh remove` removes it.
-- `dictionary add` and `remove` change an interview's dictionary. The app then looks for the new terms in the recording, which takes a few seconds per ten minutes; `review list --kind suggestions` lists what it found.
+- `dictionary add` and `remove` change an interview's dictionary. The app then looks for the new terms in the recording, which takes a few seconds per ten minutes. Clear matches replace the words at once, as corrections that `revert` puts back; `review list --kind suggestions` lists the likely ones.
 - `interview rename` renames an interview.
 
 Every change prints the paragraphs it changed, before and after, as they read with their laughter tags, and whether the user sees it now: only while the window shows that interview's transcript. `--dry-run` prints the same and makes no change; like a change, it opens the project in the app, which goes on transcribing any interviews waiting there.

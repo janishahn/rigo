@@ -56,15 +56,12 @@ extension Recording {
 struct Project: Sendable {
     var interviews: [Interview] = []
     var transcripts: [UUID: Transcript] = [:]
-    /// Whether dictionary terms the judge is sure of replace the recognized words without asking.
-    var appliesClearMatches = true
     /// Counts the changes of each transcript, so saving writes only the transcripts that changed.
     var revisions: [UUID: Int] = [:]
 
     /// What `Project.json` holds; the transcripts are files of their own.
     struct Index: Codable {
         var interviews: [Interview]
-        var appliesClearMatches: Bool
     }
 }
 
@@ -96,14 +93,14 @@ extension Project {
             }
             transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
         }
-        self.init(interviews: read.interviews, transcripts: transcripts, appliesClearMatches: read.appliesClearMatches)
+        self.init(interviews: read.interviews, transcripts: transcripts)
     }
 
     /// A project's package: its index, the transcripts' files, and a README.
     static func package(of project: Project, transcripts: [String: FileWrapper]) throws -> FileWrapper {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let index = Index(interviews: project.interviews, appliesClearMatches: project.appliesClearMatches)
+        let index = Index(interviews: project.interviews)
         return FileWrapper(directoryWithFileWrappers: [
             "Project.json": FileWrapper(regularFileWithContents: try encoder.encode(index)),
             "Transcripts": FileWrapper(directoryWithFileWrappers: transcripts),
@@ -243,8 +240,7 @@ final class ProjectDocument: ReferenceFileDocument {
         return interview.id
     }
 
-    /// Stores a finished transcription. Clear dictionary matches replace their words right away when the project
-    /// allows it.
+    /// Stores a finished transcription. Clear dictionary matches replace their words right away.
     @MainActor
     func finish(_ id: UUID, with transcript: Transcript, undoManager: UndoManager?) {
         var transcript = transcript
@@ -252,7 +248,7 @@ final class ProjectDocument: ReferenceFileDocument {
         let dictionary = dictionary(of: id)
         transcript.matches.removeAll { $0.source == .dictionary && !dictionary.contains($0.term) }
         transcript.judgedTerms.removeAll { !dictionary.contains($0) }
-        if project.appliesClearMatches { transcript.acceptClearMatches() }
+        transcript.acceptClearMatches()
         if transcript.speakerColors.isEmpty { transcript.speakerColors = Palette.colors(for: transcript.speakerCount) }
         edits.closeTyping(id)
         change { project in
@@ -348,10 +344,9 @@ final class ProjectDocument: ReferenceFileDocument {
     }
 
     /// Stores what the judge found for terms added after the transcription. Words that already have a match keep
-    /// it; clear matches replace their words right away when the project allows it.
+    /// it; clear matches replace their words right away.
     @MainActor
     func addMatches(_ matches: [Transcript.Match], checked terms: [String], to id: UUID, undoManager: UndoManager?) {
-        let applies = project.appliesClearMatches
         // Terms removed while they were checked are left out.
         let terms = terms.filter(dictionary(of: id).contains)
         let matches = matches.filter { terms.contains($0.term) }
@@ -361,14 +356,8 @@ final class ProjectDocument: ReferenceFileDocument {
                 transcript.matches.append(match)
             }
             transcript.judgedTerms += terms.filter { !transcript.judgedTerms.contains($0) }
-            if applies { transcript.acceptClearMatches() }
+            transcript.acceptClearMatches()
         }
-        markEdited(undoManager)
-    }
-
-    @MainActor
-    func setAppliesClearMatches(_ applies: Bool, undoManager: UndoManager?) {
-        change { $0.appliesClearMatches = applies }
         markEdited(undoManager)
     }
 }
