@@ -11,6 +11,7 @@ enum Palette {
     static let attention = NSColor(light: 0xB27A12, dark: 0xE0A83A)
     /// Speaker colours: terracotta, moss, plum, teal, rose and olive. Blue is left to the accent, so a speaker never
     /// looks like a control.
+    /// As many as `Transcript.colorCount`.
     static let speakers: [NSColor] = [
         NSColor(light: 0xB5622B, dark: 0xE0925A), NSColor(light: 0x4A8A63, dark: 0x7DBB8C),
         NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2E8585, dark: 0x5DBABA),
