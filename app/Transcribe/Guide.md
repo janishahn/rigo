@@ -54,7 +54,7 @@ All but corrections count as left to check. Review shows them all; "Show" picks 
 - Playback (Wiedergabe): Play or Pause (⌘K), Play from Caret (⌘↩), back and forward 3 seconds (⌘J, ⌘L), Slower and Faster.
 - View: the sidebar, and the panel on the right (⌃⌘I).
 
-Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles), which paragraphs get their time (each, each turn's first, or none), speakers by name or as Speaker 1, 2, and whether to export all transcribed interviews.
+Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles), which paragraphs get their time (each, each turn's first, or none; not for subtitles, which have their own), speakers by name or as Speaker 1, 2, and whether to export all transcribed interviews.
 
 ### Settings (Einstellungen; Transcribe > Settings…, ⌘,)
 

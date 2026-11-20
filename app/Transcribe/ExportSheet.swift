@@ -36,12 +36,15 @@ struct ExportSheet: View {
                 .frame(width: 180, height: 250)
                 VStack(alignment: .leading, spacing: 14) {
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
-                        GridRow {
-                            Text("Timestamps").foregroundStyle(.secondary)
-                            Picker("Timestamps", selection: $timestamps) {
-                                Text("Paragraph").tag(Export.Timestamps.paragraph)
-                                Text("Turn").tag(Export.Timestamps.turn)
-                                Text("None").tag(Export.Timestamps.none)
+                        // Subtitles carry their own times.
+                        if format != .subtitles {
+                            GridRow {
+                                Text("Timestamps").foregroundStyle(.secondary)
+                                Picker("Timestamps", selection: $timestamps) {
+                                    Text("Paragraph").tag(Export.Timestamps.paragraph)
+                                    Text("Turn").tag(Export.Timestamps.turn)
+                                    Text("None").tag(Export.Timestamps.none)
+                                }
                             }
                         }
                         GridRow {

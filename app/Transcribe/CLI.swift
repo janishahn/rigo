@@ -96,7 +96,7 @@ enum CLI {
             name: "export", arguments: ["project", "interview", "file"],
             options: [
                 Option(name: "--format", value: "word|text|subtitles", summary: "Word (.docx, the default), plain text or subtitles (.srt)."),
-                Option(name: "--timestamps", value: "paragraph|turn|none", summary: "Which paragraphs get their time; each, by default."),
+                Option(name: "--timestamps", value: "paragraph|turn|none", summary: "Which paragraphs get their time; each, by default. Not for subtitles, which have their own times."),
                 Option(name: "--labels", value: "named|numbered", summary: "Speakers by their names (the default) or as Speaker 1, 2."),
                 Option(name: "--replace", value: nil, summary: "Replace the file if it exists."),
                 json,
@@ -1552,6 +1552,9 @@ enum CLI {
             return value
         }
         let format = try value("--format", Export.Format.word)
+        if format == .subtitles, invocation.values["--timestamps"] != nil {
+            throw Failure.usage("Subtitles have their own times; leave out --timestamps.")
+        }
         let timestamps = try value("--timestamps", Export.Timestamps.paragraph)
         let labels = try value("--labels", Export.Labels.named)
         let loaded = try load(invocation.arguments[0])
