@@ -220,6 +220,47 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(wait { self.value(of: text) == joined }, value(of: text))
     }
 
+    /// Find in Project lists each place, and ↓ goes on to the next one, as showing a place leaves the keyboard in the
+    /// list. Escape in the field shows the interviews again.
+    @MainActor
+    func testFindInProject() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Suche.transcript")
+        let turns = [
+            (0, "Wie kamen Sie zur Forschung?"), (1, "Über ein Praktikum in der Forschung."), (0, "Und danach?"),
+            (1, "Ich blieb bei der forschung."),
+        ]
+        var words: [[String: Any]] = [], time = 0.0
+        for (speaker, text) in turns {
+            for word in text.split(separator: " ") {
+                words.append(["text": String(word), "start": time, "end": time + 0.4, "confidence": 0.99, "speaker": speaker])
+                time += 0.5
+            }
+            time += 1
+        }
+        let transcript: [String: Any] = [
+            "recording": "Suche.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+        ]
+        try JSONSerialization.data(withJSONObject: transcript).write(to: file)
+
+        let app = launch()
+        open(file, in: app)
+        let interview = app.outlines.staticTexts.matching(identifier: "Suche").element(boundBy: 1)
+        XCTAssert(interview.waitForExistence(timeout: 10), "no interview named Suche")
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        app.typeText("forschung")
+        let places = app.outlines.outlineRows.containing(NSPredicate(format: "value CONTAINS[c] 'forschung'"))
+        XCTAssert(wait { places.count == 3 }, "\(places.count) places")
+        screenshot("found", of: app)
+        places.element(boundBy: 0).staticTexts.firstMatch.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssert(wait { places.element(boundBy: 1).isSelected }, "↓ did not go on to the second place")
+        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssert(wait { places.element(boundBy: 2).isSelected }, "↓ did not go on to the third place")
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssert(interview.waitForExistence(timeout: 5), "the interviews did not come back")
+    }
+
     @MainActor
     func testCancelThenTranscribe() throws {
         // The short recording takes a few seconds, too short to cancel reliably; 30 times it is 10 minutes.

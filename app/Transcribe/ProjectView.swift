@@ -28,6 +28,9 @@ struct ProjectView: View {
     /// The window's entry in `OpenProjects`, for the command line.
     @State private var registration = UUID()
     @State private var hider = WindowHider()
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var query = ""
+    @FocusState private var searching: Bool
 
     var projectName: String {
         fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? String(localized: "Untitled")
@@ -38,10 +41,10 @@ struct ProjectView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             Sidebar(
-                document: document, transcriber: transcriber, name: projectName, selection: $selection,
-                add: { choosing = true })
+                document: document, transcriber: transcriber, name: projectName, selection: $selection, query: query,
+                reveal: revealer(focuses: false), add: { choosing = true })
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             // On the detail column: on the whole split view, the inspector sends the window into an endless layout
@@ -55,6 +58,10 @@ struct ProjectView: View {
                         .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
                 }
         }
+        .searchable(text: $query, placement: .sidebar, prompt: "Find in Project")
+        .searchFocused($searching)
+        // The search reads what the view shows.
+        .onChange(of: query) { editor.transcriptView?.storeEdits() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(action: export) {
@@ -90,6 +97,10 @@ struct ProjectView: View {
         .background(
             HidesWhileTranscribing(hider: hider, transcribing: transcriber.transcribing, failed: !transcriber.failures.isEmpty))
         .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
+        .focusedSceneValue(\.findInProject, FindInProjectAction {
+            columns = .all
+            searching = true
+        })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
         .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })
         .focusedSceneValue(\.review, ReviewActions(showInspector: { tab in
@@ -139,7 +150,7 @@ struct ProjectView: View {
         .onChange(of: selection) { _, new in
             // Where the user left off, unless the command line asked for a place.
             if case .interview(let id) = new, editor.reveal?.id != id, let word = Place[id].word {
-                editor.reveal = (id, word..<word + 1, nil, false)
+                editor.reveal = (id, word..<word + 1, nil, false, true)
                 if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
             }
             showsOriginal = false
@@ -194,17 +205,22 @@ struct ProjectView: View {
             storeEdits: { editor.transcriptView?.storeEdits() },
             show: { [hider] in hider.show() },
             close: { [hider] in hider.close() },
-            reveal: { [selection = $selection] id, words, mark in
-                selection.wrappedValue = .interview(id)
-                guard words != nil || mark != nil else { return }
-                editor.reveal = (id, words, mark, true)
-                // A transcript already on screen shows it now; one that opens, once it is laid out.
-                if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
-            },
+            reveal: revealer(focuses: true),
             remove: { [selection = $selection, transcriber] id in
                 if selection.wrappedValue == .interview(id) { selection.wrappedValue = .project }
                 transcriber.remove(id)
             })
+    }
+
+    /// Shows an interview, and in its transcript recognized words or a mark if given (`EditorModel.reveal`).
+    private func revealer(focuses: Bool) -> @MainActor (UUID, Range<Int>?, String?) -> Void {
+        { [selection = $selection, editor] id, words, mark in
+            selection.wrappedValue = .interview(id)
+            guard words != nil || mark != nil else { return }
+            editor.reveal = (id, words, mark, true, focuses)
+            // A transcript already on screen shows it now; one that opens, once it is laid out.
+            if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
+        }
     }
 
     /// Stores what was typed last, then asks how to export.
@@ -261,10 +277,20 @@ struct Sidebar: View {
     let transcriber: Transcriber
     let name: String
     @Binding var selection: SidebarItem?
+    let query: String
+    let reveal: @MainActor (UUID, Range<Int>?, String?) -> Void
     let add: () -> Void
     @State private var removing: Interview?
 
     var body: some View {
+        if query.count >= Transcript.shortestSearch {
+            SearchResults(document: document, query: query, reveal: reveal)
+        } else {
+            interviews
+        }
+    }
+
+    private var interviews: some View {
         List(selection: $selection) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.headline)

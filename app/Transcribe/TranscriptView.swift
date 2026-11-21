@@ -750,7 +750,7 @@ struct TranscriptView: NSViewRepresentable {
             guard let range else { return }
             // Following the playhead would scroll the place away again, as when the user scrolls.
             if editor.player?.isPlaying == true { editor.following = false }
-            textView.window?.makeFirstResponder(textView)
+            if pending.focuses { textView.window?.makeFirstResponder(textView) }
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
             center(range)
             if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
@@ -1345,14 +1345,15 @@ final class ReadableTextView: NSTextView {
         storage.endEditing()
     }
 
-    /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click.
+    /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click, but
+    /// not when it appears to show a place found in the project search, whose list keeps it.
     /// Spelling and grammar checking start off here, because the window applies the app's settings: speech is not
     /// written language, and the marks would cover the page.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         isContinuousSpellCheckingEnabled = false
         isGrammarCheckingEnabled = false
-        window?.makeFirstResponder(self)
+        if coordinator?.editor.reveal?.focuses != false { window?.makeFirstResponder(self) }
     }
 
     /// Pasted and dropped text arrives as plain text in the paragraph's style.

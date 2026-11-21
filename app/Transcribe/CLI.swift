@@ -93,6 +93,11 @@ enum CLI {
             ],
             summary: "The marks the Review panel lists for an interview, each with its address.", run: listReview),
         Command(
+            name: "search", arguments: ["project", "text"], options: [json],
+            summary: "Finds text in a project's transcripts as they read, ignoring case, as the search in the sidebar does; each place "
+                + "with its address, for `project open --at`.",
+            run: search),
+        Command(
             name: "export", arguments: ["project", "interview", "file"],
             options: [
                 Option(name: "--format", value: "word|text|subtitles", summary: "Word (.docx, the default), plain text or subtitles (.srt)."),
@@ -738,6 +743,55 @@ enum CLI {
             }
             if !interview.dictionary.isEmpty { line += "; dictionary: \(interview.dictionary.joined(separator: ", "))" }
             print(line)
+        }
+    }
+
+    private static func search(_ invocation: Invocation) throws {
+        let query = invocation.arguments[1]
+        guard query.count >= Transcript.shortestSearch else {
+            throw Failure.usage("Search for at least \(Transcript.shortestSearch) characters.")
+        }
+        let loaded = try load(invocation.arguments[0])
+        struct Place: Encodable {
+            var address, speaker, before, text, after: String
+            var time: TimeInterval
+        }
+        struct Interview: Encodable {
+            var id, title: String
+            var found: [Place]
+        }
+        var interviews: [Interview] = []
+        var durations: [TimeInterval] = []
+        for interview in loaded.project.interviews {
+            guard let transcript = loaded.project.transcripts[interview.id] else { continue }
+            let found = transcript.find(query, in: interview.id)
+            guard !found.isEmpty else { continue }
+            interviews.append(Interview(
+                id: interview.id.uuidString, title: interview.title,
+                found: found.map {
+                    Place(
+                        address: $0.address, speaker: $0.speaker, before: $0.before, text: String($0.text[$0.range]), after: $0.after,
+                        time: $0.time)
+                }))
+            durations.append(transcript.duration)
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source, query: String
+                var interviews: [Interview]
+            }
+            try printJSON(Output(source: loaded.source, query: query, interviews: interviews))
+            return
+        }
+        let count = interviews.map(\.found.count).reduce(0, +)
+        print("“\(query)”: \(count) found in \(interviews.count) of \(loaded.project.interviews.count) interviews")
+        for (interview, duration) in zip(interviews, durations) {
+            print("\n\(interview.title) (\(interview.id))")
+            for place in interview.found {
+                print("\(place.address)  \(Style.clock(place.time, duration: duration))  \(place.speaker)")
+                print("    \(place.before)[\(place.text)]\(place.after)")
+            }
         }
     }
 

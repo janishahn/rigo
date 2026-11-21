@@ -96,6 +96,9 @@ the reference transcripts note, and 3 they do not.
 - The sidebar says how much of each recording has played ("1:30 played", then "all played"): the marks find only a
   part of the wrong words, so a careful check means listening to all of it. A project opens on the interview shown
   last, with the caret and the playhead where they were; that place is kept in the app's settings, not the project.
+- Find in Project… (⇧⌘F), the field above the sidebar, finds text in all of the project's transcripts as they read,
+  ignoring case; the sidebar lists the places by interview. Choosing one shows it in its transcript while the keyboard
+  stays in the list, so ↓ goes on to the next, and ⌘↩ plays from it. `transcribe search` finds the same.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Export
@@ -135,8 +138,8 @@ Both tests run the real pipeline end to end:
   pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
   It closes a new project's window while it transcribes a 30-minute version: deleted when asked whether to keep it,
   the project stops; saved, the start window shows it until it is done and closed; Stop and Quit stop it.
-  On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, and gives a word
-  and a paragraph to another speaker.
+  On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, gives a word and
+  a paragraph to another speaker, and finds a word in the project and goes through its places with ↓.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

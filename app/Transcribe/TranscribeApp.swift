@@ -196,6 +196,8 @@ extension FocusedValues {
     @Entry var review: ReviewActions?
     /// The history of the interview the front window shows.
     @Entry var history: HistoryActions?
+    /// Shows the front window's search.
+    @Entry var findInProject: FindInProjectAction?
     /// Set while a text field has the keyboard, whose typing Undo and Redo then take back.
     @Entry var textField: Bool?
 }
@@ -241,6 +243,10 @@ struct ExportAction {
     let run: () -> Void
 }
 
+struct FindInProjectAction {
+    let run: () -> Void
+}
+
 /// What the front window's inspector can be asked to do.
 struct ReviewActions {
     let showInspector: (InspectorTab) -> Void
@@ -278,12 +284,17 @@ struct LocateRecordingButton: View {
 
 /// Find, without Jump to Selection: its Command-J skips back in the recording here.
 struct FindCommands: View {
+    @FocusedValue(\.findInProject) private var findInProject
+
     var body: some View {
         Menu("Find") {
             Button("Find…") { find(.showFindInterface) }
                 .keyboardShortcut("f")
             Button("Find and Replace…") { find(.showReplaceInterface) }
                 .keyboardShortcut("f", modifiers: [.command, .option])
+            Button("Find in Project…") { findInProject?.run() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .disabled(findInProject == nil)
             Button("Find Next") { find(.nextMatch) }
                 .keyboardShortcut("g")
             Button("Find Previous") { find(.previousMatch) }

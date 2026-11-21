@@ -18,9 +18,9 @@ final class EditorModel {
     weak var transcriptView: TranscriptView.Coordinator?
     var locate: (() -> Void)?
     /// A place in an interview's transcript to show: recognized words, or a mark's address, which the command line
-    /// asked for (`project open --at`) and the view highlights, or where the user left off. Its transcript view shows
-    /// it once, when it is on screen.
-    var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool)?
+    /// asked for (`project open --at`) or the search found and the view highlights, or where the user left off. Its
+    /// transcript view shows it once, when it is on screen, and takes the keyboard unless the search keeps it.
+    var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool, focuses: Bool)?
     var addToDictionary: ((String) -> Void)?
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
     var reviewFilter = ReviewFilter.everything

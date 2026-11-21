@@ -1204,6 +1204,26 @@
         }
       }
     },
+    "Find in Project": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Projekt suchen"
+          }
+        }
+      }
+    },
+    "Find in Project…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Projekt suchen …"
+          }
+        }
+      }
+    },
     "Find…": {
       "localizations": {
         "de": {

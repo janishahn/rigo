@@ -30,7 +30,7 @@ It shows when the app starts without a project and when the user closes the last
 
 ### A project window
 
-- **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews), each with a line under its name: "Waiting" (Wartet), the step of a transcription under way with its progress, a problem such as "Recording not found" (Aufnahme nicht gefunden), or the length, the number of speakers and how much of the recording has played in the app, such as "4:14 · 2 speakers · 1:30 played" (1:30 angehört), or "all played" (ganz angehört) once all its speech has. Played says the user heard it, not that they checked it. "Add Recording…" (Aufnahme hinzufügen …) is at the bottom.
+- **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews), each with a line under its name: "Waiting" (Wartet), the step of a transcription under way with its progress, a problem such as "Recording not found" (Aufnahme nicht gefunden), or the length, the number of speakers and how much of the recording has played in the app, such as "4:14 · 2 speakers · 1:30 played" (1:30 angehört), or "all played" (ganz angehört) once all its speech has. Played says the user heard it, not that they checked it. "Add Recording…" (Aufnahme hinzufügen …) is at the bottom. Above it all is a search field, "Find in Project" (Im Projekt suchen): with two characters or more, the sidebar lists in place of the interviews each place their transcripts have the text, ignoring case, by interview, with its time and speaker. Choosing one shows it in its transcript, briefly highlighted, while the keyboard stays in the list; Play from Caret (⌘↩) plays from there.
 - **Middle:** the project overview, with a field to drop recordings on ("Drop a recording here"; Aufnahme hier ablegen); or, while an interview is transcribed, its steps: Loading models (Modelle laden), Transcribing (Transkribieren), Transcribing unclear passages again (Unklare Stellen noch einmal transkribieren), Telling speakers apart (Personen unterscheiden), Checking words (Wörter prüfen), Done (Fertig); or the transcript.
 - **The transcript:** one paragraph per turn, and a new one after a long pause. Left of each paragraph are its speaker's name in their colour and the time it starts. The text is edited like any text. Below is the player: back and forward 3 seconds, play, the time, the recording's waveform, and the speed.
 - **Toolbar, top right:** Export (Exportieren) and Review (Prüfen; a checklist icon with the number of words to check).
@@ -52,7 +52,7 @@ All but corrections count as left to check; with none left, Review says "No mark
 ### Menus and keys
 
 - File: New (⌘N), Open… (⌘O), Add Recording… (⇧⌘I), Locate Recording… (Aufnahme suchen …) for a recording that moved out of reach, Export… (⇧⌘E).
-- Edit: Undo and Redo (⌘Z, ⇧⌘Z), which name the change, such as "Undo Accept Suggestion"; Find… (⌘F), Next and Previous Word to Check (⌘U, ⇧⌘U), Add to Dictionary (⌘D) for the selected words, Rename Speaker… (Person umbenennen …).
+- Edit: Undo and Redo (⌘Z, ⇧⌘Z), which name the change, such as "Undo Accept Suggestion"; Find… (⌘F), Find in Project… (Im Projekt suchen …, ⇧⌘F), Next and Previous Word to Check (⌘U, ⇧⌘U), Add to Dictionary (⌘D) for the selected words, Rename Speaker… (Person umbenennen …).
 - Playback (Wiedergabe): Play or Pause (⌘K), Play from Caret (⌘↩), back and forward 3 seconds (⌘J, ⌘L), Slower and Faster.
 - View: the sidebar, and the panel on the right (⌃⌘I).
 
@@ -81,6 +81,8 @@ macOS asks the user, not you, at these moments; tell them what to expect:
 When a project is open in the app, commands read it from its window, including what the user typed a moment ago; otherwise they read its file. Every result says which: `"source"` is `app`, `file`, or `file-unverified` when the app could not be asked (a warning says why), so the window may show changes the file lacks.
 
 `transcribe status` tells what the app shows right now: which windows are open, which interview each shows and whether as transcript or progress, whether the Review or Dictionary panel is open, the line under each interview in the sidebar, and any dialog or sheet waiting for the user. Use it before you tell the user where to look.
+
+`transcribe search` finds text in all of a project's transcripts as they read, ignoring case, as the search in the sidebar does. Each place comes with the address of its words (`w24-26`), or of its paragraph when the user typed all of its words in, for `project open --at`.
 
 ## How the command line changes projects
 
