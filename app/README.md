@@ -15,11 +15,11 @@ only. Each transcript keeps a bookmark to its recording but does not contain it,
 recognized words unchanged: corrections, speaker names and colours, words given to another speaker, confirmed words,
 dictionary matches and laughter are stored on top of them. Recordings added to a project are transcribed one after another,
 one at a time across projects, with a notification when one is done while the app is in the background. Closing the
-window does not stop them: it hides until the last is done, then closes, or comes back when the project was never
-saved or a recording failed; meanwhile the start window lists the project with its progress and Stop. Quitting asks
-first, and what is left waits in the project until it opens again. A `.transcript` from an
-earlier version opens as a project with one interview,
-which File > Save As… saves as a new project; the `.transcript` itself stays as it was.
+window does not stop them: it hides until the last is done, then closes, or comes back when a recording failed;
+meanwhile the start window lists the project with its progress and Stop. A project never saved is saved first, as
+closing asks whether to keep it. Quitting asks first, and what is left waits in the project until it opens again. A
+`.transcript` from an earlier version opens as a project with one interview, which File > Save As… saves as a new
+project; the `.transcript` itself stays as it was.
 
 The design is a typed page with pencil marks. Uncertain words have a wavy underline,
 corrections a pencil line, suggestions and words heard differently a dotted one; each speaker's turn has a
@@ -133,8 +133,8 @@ Both tests run the real pipeline end to end:
   it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
   and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
   pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
-  It closes a new project's window while it transcribes a 30-minute version and sees the start window show the project
-  until the window comes back, and Stop and Quit ask whether to keep it.
+  It closes a new project's window while it transcribes a 30-minute version: deleted when asked whether to keep it,
+  the project stops; saved, the start window shows it until it is done and closed; Stop and Quit stop it.
   On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, and gives a word
   and a paragraph to another speaker.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for

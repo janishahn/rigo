@@ -73,10 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             localized: "Still transcribing: \(names). What is left is transcribed when you open the project again.")
         alert.addButton(withTitle: String(localized: "Quit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
-        // One never saved shows, as the question whether to save it needs its window.
-        for project in closed where project.url == nil { project.show() }
-        return .terminateNow
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {

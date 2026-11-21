@@ -236,48 +236,68 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "no transcript after cancelling")
     }
 
-    /// A new project, never saved, goes on transcribing after its window closes: the window hides, the start window
-    /// shows the project until it is done, and the window comes back to be saved. Stop and Quit ask whether to keep it.
+    /// A project goes on transcribing after its window closes: the window hides, the start window shows the project
+    /// until it is done, and the window closes. A new project is asked about first: deleted, it stops; saved, it hides.
+    /// Stop and Quit stop it, and its recording waits in the project.
     @MainActor
     func testTranscribeAfterClosing() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // 30 minutes, which takes long enough to close the window and stop.
         let long = try repeated(90)
         let app = launch()
+        let still = app.staticTexts["Still Transcribing"]
+        // The question whether to keep a new document: its "Delete".
+        let delete = app.sheets.buttons["DontSaveButton"]
+
         start(with: long, in: app)
         XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
         app.typeKey("w", modifierFlags: .command)
-        let still = app.staticTexts["Still Transcribing"]
-        XCTAssert(still.waitForExistence(timeout: 10), "the start window does not show the closed project")
-        // The question whether to keep a new document offers "Delete" or "Delete Copy".
-        let delete = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete'")).firstMatch
-        XCTAssertFalse(delete.exists, "closing asked whether to keep the project")
-        screenshot("closed while transcribing", of: app)
-        XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "the project did not come back when done")
-        XCTAssert(still.waitForNonExistence(timeout: 10), "the start window stayed")
+        XCTAssert(delete.waitForExistence(timeout: 10), "closing a new project did not ask whether to keep it")
+        delete.click()
+        XCTAssert(app.staticTexts["Drop recordings here"].waitForExistence(timeout: 10), "no start window")
+        XCTAssertFalse(still.exists, "the deleted project goes on transcribing")
 
-        // Stop closes it now, after asking whether to keep it.
+        start(with: long, in: app)
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
+        app.typeKey("w", modifierFlags: .command)
+        let name = app.sheets.textFields.firstMatch
+        XCTAssert(name.waitForExistence(timeout: 10), "closing a new project did not ask whether to keep it")
+        name.typeKey("a", modifierFlags: .command)
+        name.typeText("Studie")
+        goTo(folder.path, in: app)
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssert(still.waitForExistence(timeout: 10), "the start window does not show the closed project")
+        screenshot("closed while transcribing", of: app)
+        XCTAssert(still.waitForNonExistence(timeout: 900), "the project did not finish")
+        let saved = folder.appending(path: "Studie.transcribe")
+        let transcripts = saved.appending(path: "Transcripts")
+        XCTAssert(wait { (try? FileManager.default.contentsOfDirectory(atPath: transcripts.path))?.count == 1 }, "not saved")
+
+        // Stop closes it now.
+        open(saved, in: app)
         add(long, in: app)
         XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(still.waitForExistence(timeout: 10))
         app.buttons["Stop"].click()
-        XCTAssert(delete.waitForExistence(timeout: 10), "Stop did not ask whether to keep the project")
-        screenshot("stopped", of: app)
-        delete.click()
         XCTAssert(still.waitForNonExistence(timeout: 10), "the project still transcribes")
         XCTAssert(app.staticTexts["Drop recordings here"].exists)
+        let index = try JSONSerialization.jsonObject(with: Data(contentsOf: saved.appending(path: "Project.json"))) as? [String: Any]
+        let interviews = index?["interviews"] as? [[String: Any]] ?? []
+        XCTAssertEqual(interviews.filter { $0["queued"] != nil }.count, 1, "the recording does not wait in the project")
 
-        // Quitting asks first, then whether to keep it.
-        start(with: long, in: app)
-        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
+        // Opened again, it goes on; quitting asks first.
+        open(saved, in: app)
+        XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "the project did not open")
         app.typeKey("w", modifierFlags: .command)
-        XCTAssert(still.waitForExistence(timeout: 10))
+        XCTAssert(still.waitForExistence(timeout: 10), "the project does not go on transcribing")
         app.typeKey("q", modifierFlags: .command)
-        XCTAssert(app.buttons["Quit"].waitForExistence(timeout: 10), "quitting did not ask")
+        // The alert's: the window server keeps a twin of the button off screen.
+        let quit = app.dialogs.buttons["Quit"]
+        XCTAssert(quit.waitForExistence(timeout: 10), "quitting did not ask")
         screenshot("quit", of: app)
-        app.buttons["Quit"].click()
-        XCTAssert(delete.waitForExistence(timeout: 10), "quitting did not ask whether to keep the project")
-        delete.click()
+        quit.click()
         XCTAssert(app.wait(for: .notRunning, timeout: 30), "the app did not quit")
     }
 

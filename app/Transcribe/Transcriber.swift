@@ -173,6 +173,8 @@ final class Transcriber {
             var transcript = try await Pipeline.transcribe(url, terms: terms, cohere: cohere, secondOpinion: true) {
                 reported.yield($0)
             }
+            // Stopped or removed: the pipeline does not always notice, and the recording starts over next time.
+            guard !Task.isCancelled else { return }
             transcript.recordingBookmark = stale ? (try? url.bookmarkData()) : bookmark
             transcript.judgedTerms = terms
             if transcript.words.isEmpty {
@@ -230,6 +232,7 @@ final class Transcriber {
         }
         do {
             let matches = try await Pipeline.judge(url, words: transcript.words, terms: terms) { reported.yield($0) }
+            guard !Task.isCancelled else { return }
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
             if !Task.isCancelled { uncheckable.insert(id) }

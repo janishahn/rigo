@@ -88,9 +88,7 @@ struct ProjectView: View {
             if let id = selectedID { ExportSheet(document: document, id: id) }
         }
         .background(
-            HidesWhileTranscribing(
-                hider: hider, transcribing: transcriber.transcribing, untitled: fileURL == nil,
-                failed: !transcriber.failures.isEmpty))
+            HidesWhileTranscribing(hider: hider, transcribing: transcriber.transcribing, failed: !transcriber.failures.isEmpty))
         .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
         .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })

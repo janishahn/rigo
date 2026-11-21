@@ -3,19 +3,17 @@ import SwiftUI
 
 /// Keeps a project transcribing after the user closes its window: while recordings wait, closing hides the window with
 /// its project and transcriber, and opening the project again shows it. When the last is done, the window closes, which
-/// saves the project; it shows again instead when the project was never saved, to be saved, or a recording failed, to
-/// say why.
+/// saves the project; it shows again instead when a recording failed, to say why. A project never saved is asked
+/// about first, as AppKit asks the document before the window: saved, it hides; deleted, it closes.
 struct HidesWhileTranscribing: NSViewRepresentable {
     let hider: WindowHider
     let transcribing: Bool
-    let untitled: Bool
     let failed: Bool
 
     func makeNSView(context: Context) -> WindowHider { hider }
 
     func updateNSView(_ hider: WindowHider, context: Context) {
         hider.transcribing = transcribing
-        hider.untitled = untitled
         hider.failed = failed
         // Not during the update: closing or showing the window changes what the views show.
         Task { hider.closeIfDone() }
@@ -25,7 +23,6 @@ struct HidesWhileTranscribing: NSViewRepresentable {
 /// The view in a project window that hides it, and shows or closes it for the start window and the command line.
 final class WindowHider: NSView {
     var transcribing = false
-    var untitled = false
     var failed = false
     /// Told when the window hides, and when it shows again.
     var closedChanged: (Bool) -> Void = { _ in }
@@ -50,17 +47,15 @@ final class WindowHider: NSView {
         shown()
     }
 
-    /// Closes the window even while recordings wait: they wait in the project until it opens again. One never saved
-    /// shows, as the question whether to save it needs it.
+    /// Closes the window even while recordings wait: they wait in the project until it opens again.
     func close() {
         closing = true
-        if untitled { show() }
         window?.performClose(nil)
     }
 
     func closeIfDone() {
         guard closed, !transcribing, let window else { return }
-        if untitled || failed {
+        if failed {
             window.orderFront(nil)
             shown()
         } else {
@@ -70,7 +65,8 @@ final class WindowHider: NSView {
     }
 
     private func mayClose() -> Bool {
-        guard transcribing, !closing, let window else {
+        // Without a file, the user just deleted the project when asked whether to keep it.
+        guard transcribing, !closing, let window, (window.windowController?.document as? NSDocument)?.fileURL != nil else {
             closing = false
             return true
         }
