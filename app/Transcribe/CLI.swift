@@ -154,11 +154,14 @@ enum CLI {
         Command(
             name: "speaker set", arguments: ["project", "interview", "speaker"],
             options: [
-                Option(name: "--name", value: "name", summary: "The speaker's name; empty for Speaker 1, 2 and so on."),
+                Option(name: "--name", value: "name", summary: "The speaker's name; empty for their role or Speaker 1, 2 and so on."),
                 Option(name: "--color", value: colorNames.joined(separator: "|"), summary: "The speaker's colour."),
+                Option(
+                    name: "--interviewer", value: "yes|no",
+                    summary: "yes: the speaker interviews, and the others with a share of the words take part; no, for the interviewer: nobody has a role."),
                 dryRun, json,
             ],
-            summary: "Names a speaker (by number or name), or gives them another colour.", run: setSpeaker),
+            summary: "Names a speaker (by number or name), gives them another colour, or makes them the interviewer.", run: setSpeaker),
         Command(
             name: "speaker assign", arguments: ["project", "interview", "place", "speaker"], options: [dryRun, json],
             summary: "Gives a paragraph (p40-59) or words (w24-30) to another speaker, by number or name, or to a new one (new).",
@@ -854,15 +857,23 @@ enum CLI {
                 var source, id, title, recording: String
                 var duration: TimeInterval
                 var speakers: [String]
+                /// Each speaker's role, by number: interviewer, participant or none.
+                var roles: [String?]
                 var paragraphs: [Paragraph]
             }
             try printJSON(Output(
                 source: loaded.source, id: interview.id.uuidString, title: interview.title, recording: transcript.recording,
                 duration: transcript.duration, speakers: (0..<transcript.speakerCount).map(transcript.speakerName),
+                roles: (0..<transcript.speakerCount).map { $0 < transcript.roles.count ? transcript.roles[$0]?.rawValue : nil },
                 paragraphs: out))
             return
         }
-        print("\(interview.title), \(Style.clock(transcript.duration, duration: transcript.duration))\n")
+        print("\(interview.title), \(Style.clock(transcript.duration, duration: transcript.duration))")
+        let roles = transcript.roles.indices.compactMap { s in
+            transcript.roles[s].map { "\(s + 1) \(transcript.speakerName(s)) (\($0.rawValue))" }
+        }
+        if !roles.isEmpty { print("Roles: " + roles.joined(separator: ", ")) }
+        print()
         for paragraph in out {
             print("\(paragraph.address)  \(paragraph.speaker)  \(Style.clock(paragraph.start, duration: transcript.duration))\n\(paragraph.text)")
             if let words = paragraph.words {
@@ -1354,9 +1365,16 @@ enum CLI {
             }
             color = index
         }
+        var interviewer: Bool?
+        if let given = invocation.values["--interviewer"] {
+            guard given == "yes" || given == "no" else { throw Failure.usage("--interviewer is yes or no, not “\(given)”.") }
+            interviewer = given == "yes"
+        }
         let name = invocation.values["--name"]
-        guard name != nil || color != nil else { throw Failure.usage("Give the speaker a --name, a --color, or both.") }
-        try make(.speaker(speaker, name: name, color: color), of: interview, in: loaded, invocation)
+        guard name != nil || color != nil || interviewer != nil else {
+            throw Failure.usage("Give the speaker a --name, a --color, --interviewer, or several.")
+        }
+        try make(.speaker(speaker, name: name, color: color, interviewer: interviewer), of: interview, in: loaded, invocation)
     }
 
     private static func assignSpeaker(_ invocation: Invocation) throws {

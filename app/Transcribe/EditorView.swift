@@ -236,9 +236,9 @@ struct EditorView: View {
                     .foregroundStyle(.secondary)
                     .help("Rename Speaker")
                     .popover(isPresented: Binding(get: { renaming == speaker }, set: { if !$0 { renaming = nil } })) {
-                        RenameSpeaker(transcript: transcript, speaker: speaker) { name, color in
+                        RenameSpeaker(transcript: transcript, speaker: speaker) { name, color, interviewer in
                             renaming = nil
-                            editor.transcriptView?.setSpeaker(speaker, name: name, color: color)
+                            editor.transcriptView?.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
                         }
                     }
                 }

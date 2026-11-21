@@ -14,6 +14,9 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var turns: [Turn]
     /// Names given to the speakers, by speaker number; nil for a speaker without a name.
     public var speakerNames: [String?]
+    /// Who interviews and who is interviewed, by speaker number, which names the speakers until they have names; nil
+    /// for a speaker with neither role, and empty when nobody has one (`roles(in:)`).
+    public var roles: [Role?]
     /// Corrected paragraphs.
     public var edits: [Edit]
     /// Recognized words the user marked as right although they were recognized with little confidence.
@@ -48,6 +51,10 @@ public struct Transcript: Codable, Sendable, Equatable {
         public var speaker: Int
         public var start: TimeInterval
         public var end: TimeInterval
+    }
+
+    public enum Role: String, Codable, Sendable {
+        case interviewer, participant
     }
 
     /// Recognized words the user said `speaker` said.
@@ -208,6 +215,7 @@ public struct Transcript: Codable, Sendable, Equatable {
         self.words = words
         self.turns = turns
         speakerNames = []
+        roles = Self.roles(in: words)
         edits = []
         confirmed = []
         speakerColors = []
@@ -217,7 +225,7 @@ public struct Transcript: Codable, Sendable, Equatable {
     }
 
     // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion, laughter and speaker
-    // changes existed have none.
+    // changes existed have none; roles are told from their words, which the user's corrections never change.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -226,6 +234,7 @@ public struct Transcript: Codable, Sendable, Equatable {
         words = try c.decode([Word].self, forKey: .words)
         turns = try c.decode([Turn].self, forKey: .turns)
         speakerNames = try c.decodeIfPresent([String?].self, forKey: .speakerNames) ?? []
+        roles = try c.decodeIfPresent([Role?].self, forKey: .roles) ?? Self.roles(in: words)
         edits = try c.decodeIfPresent([Edit].self, forKey: .edits) ?? []
         confirmed = try c.decodeIfPresent(Set<Int>.self, forKey: .confirmed) ?? []
         speakerColors = try c.decodeIfPresent([Int?].self, forKey: .speakerColors) ?? []
@@ -248,7 +257,53 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var speakerCount: Int { (speakers.max() ?? -1) + 1 }
 
     public func speakerName(_ speaker: Int) -> String {
-        (speaker < speakerNames.count ? speakerNames[speaker] : nil) ?? Self.defaultName(of: speaker)
+        (speaker < speakerNames.count ? speakerNames[speaker] : nil) ?? label(of: speaker)
+    }
+
+    /// The name of a speaker without one: their role, or "Speaker 1".
+    public func label(of speaker: Int) -> String {
+        switch speaker < roles.count ? roles[speaker] : nil {
+        case .interviewer: return String(localized: "Interviewer", bundle: .module)
+        case .participant:
+            let participants = roles.indices.filter { roles[$0] == .participant }
+            guard participants.count > 1 else { return String(localized: "Participant", bundle: .module) }
+            return String(localized: "Participant \(participants.firstIndex(of: speaker)! + 1)", bundle: .module)
+        case nil: return Self.defaultName(of: speaker)
+        }
+    }
+
+    /// The interviewer and the participant of an interview of one person, told from the questions in the recognized
+    /// words: of the two speakers with 5 % of the words or more, the interviewer asks 5 questions or more and at
+    /// least twice as many per word. Nobody has a role in a conversation, with more people, or when it is close.
+    public static func roles(in words: [Word]) -> [Role?] {
+        var counts = [(words: Int, questions: Int)](repeating: (0, 0), count: (words.map(\.speaker).max() ?? -1) + 1)
+        for word in words {
+            counts[word.speaker].words += 1
+            if word.text.hasSuffix("?") { counts[word.speaker].questions += 1 }
+        }
+        let speaking = counts.indices.filter { counts[$0].words * 20 >= words.count }
+        guard speaking.count == 2 else { return [] }
+        // Questions per word, compared without dividing.
+        let (a, b) = (speaking[0], speaking[1])
+        let (asks, answers) = counts[a].questions * counts[b].words >= counts[b].questions * counts[a].words ? (a, b) : (b, a)
+        guard counts[asks].questions >= 5,
+            counts[asks].questions * counts[answers].words >= 2 * counts[answers].questions * counts[asks].words
+        else { return [] }
+        var roles = [Role?](repeating: nil, count: counts.count)
+        roles[asks] = .interviewer
+        roles[answers] = .participant
+        return roles
+    }
+
+    /// Roles the user gave: `speaker` interviews, and each other speaker with 5 % of the words or more takes part.
+    public func roles(interviewer speaker: Int) -> [Role?] {
+        let speakers = speakers
+        var roles = [Role?](repeating: nil, count: max(speakerCount, speaker + 1))
+        for other in 0..<speakerCount where speakers.filter({ $0 == other }).count * 20 >= speakers.count {
+            roles[other] = .participant
+        }
+        roles[speaker] = .interviewer
+        return roles
     }
 
     /// "Speaker 1", in the app's language: the name of a speaker without one.

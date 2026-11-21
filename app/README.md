@@ -84,6 +84,13 @@ the reference transcripts note, and 3 they do not.
   keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
   correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
+- In an interview of one person, the speaker who asks is called Interviewer and the other Participant ("Befragte
+  Person" in German) until they have names. The app decides only when two speakers have 5 % of the words or more and
+  one asks 5 questions or more, at least twice as many per word. On the benchmark's interviews whose references say
+  who interviews, that gave the right roles in 27 of 30, and none in 3: two with three speakers and a podcast where
+  the guest asks too. Of 31 excerpts of 10 minutes, 14 got roles, all right (18 with Cohere), and the rest had too
+  few questions. No conversation got roles; a talk show with two hosts does, the one who asks more as Interviewer.
+  The Interviewer box in the speaker's popover swaps the roles, or takes them away.
 - To give words to another speaker, or to a new one, select them and pick the speaker under Speaker of Selection in
   their context menu; with only the caret, Speaker of Paragraph gives the whole paragraph. The paragraphs split and
   join to match and keep their corrections. The speaker model gives 0.3 to 0.8 % of the words of the benchmark's
@@ -139,7 +146,8 @@ Both tests run the real pipeline end to end:
   It closes a new project's window while it transcribes a 30-minute version: deleted when asked whether to keep it,
   the project stops; saved, the start window shows it until it is done and closed; Stop and Quit stop it.
   On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, gives a word and
-  a paragraph to another speaker, and finds a word in the project and goes through its places with ↓.
+  a paragraph to another speaker, finds a word in the project and goes through its places with ↓, and swaps the
+  roles of interviewer and participant.
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;

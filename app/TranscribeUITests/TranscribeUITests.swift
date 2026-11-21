@@ -261,6 +261,51 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(interview.waitForExistence(timeout: 5), "the interviews did not come back")
     }
 
+    /// The speaker who asks the questions is named Interviewer until named otherwise, and the other Participant; the
+    /// Interviewer box in the speaker's popover swaps the roles, as one step that can be undone.
+    @MainActor
+    func testRoles() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Rollen.transcript")
+        let turns = [
+            (0, "Wie heißen Sie?"), (1, "Ich heiße Anna."), (0, "Woher kommen Sie?"), (1, "Aus Leipzig."),
+            (0, "Seit wann wohnen Sie hier?"), (1, "Seit zehn Jahren."), (0, "Gefällt es Ihnen?"), (1, "Sehr gut."),
+            (0, "Warum?"), (1, "Wegen der Leute."),
+        ]
+        var words: [[String: Any]] = [], time = 0.0
+        for (speaker, text) in turns {
+            for word in text.split(separator: " ") {
+                words.append(["text": String(word), "start": time, "end": time + 0.4, "confidence": 0.99, "speaker": speaker])
+                time += 0.5
+            }
+            time += 1
+        }
+        let transcript: [String: Any] = [
+            "recording": "Rollen.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+        ]
+        try JSONSerialization.data(withJSONObject: transcript).write(to: file)
+
+        let app = launch()
+        open(file, in: app)
+        // The project and its interview are both named after the file; the interview is the second.
+        let row = app.outlines.staticTexts.matching(identifier: "Rollen").element(boundBy: 1)
+        XCTAssert(row.waitForExistence(timeout: 10), "no interview named Rollen")
+        row.click()
+        XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 10), "the transcript did not open")
+        let interviewer = app.buttons["Interviewer"], participant = app.buttons["Participant"]
+        XCTAssert(interviewer.waitForExistence(timeout: 10) && participant.exists, "no roles")
+        XCTAssert(interviewer.frame.minX < participant.frame.minX, "the first speaker does not interview")
+        screenshot("roles", of: app)
+
+        participant.click()
+        let box = app.popovers.checkBoxes["Interviewer"]
+        XCTAssert(box.waitForExistence(timeout: 5), "no Interviewer box")
+        box.click()
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssert(wait { interviewer.frame.minX > participant.frame.minX }, "the roles did not swap")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssert(wait { interviewer.frame.minX < participant.frame.minX }, "undo did not swap them back")
+    }
+
     @MainActor
     func testCancelThenTranscribe() throws {
         // The short recording takes a few seconds, too short to cancel reliably; 30 times it is 10 minutes.

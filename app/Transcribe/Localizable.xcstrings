@@ -724,6 +724,16 @@
         }
       }
     },
+    "Change Roles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rollen ändern"
+          }
+        }
+      }
+    },
     "Change Speaker": {
       "localizations": {
         "de": {
@@ -1333,6 +1343,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name des Interviews"
+          }
+        }
+      }
+    },
+    "Interviewer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewer"
           }
         }
       }

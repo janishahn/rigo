@@ -1,6 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Interviewer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interviewer"
+          }
+        }
+      }
+    },
+    "Participant": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befragte Person"
+          }
+        }
+      }
+    },
+    "Participant %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befragte Person %lld"
+          }
+        }
+      }
+    },
     "Speaker %lld": {
       "localizations": {
         "de": {

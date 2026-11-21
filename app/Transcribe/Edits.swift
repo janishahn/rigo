@@ -25,8 +25,9 @@ enum Change: Codable, Sendable {
     case mark(String, MarkAction)
     /// The recognized text everywhere again; what accepted suggestions and differences put in counts as dismissed.
     case revertAll
-    /// A speaker's name, empty for the default, or colour; nil leaves it as it is.
-    case speaker(Int, name: String?, color: Int?)
+    /// A speaker's name, empty for the default, colour, or whether they interview, which gives the others with a
+    /// share of the words the participant's role, or takes everybody's role away; nil leaves it as it is.
+    case speaker(Int, name: String?, color: Int?, interviewer: Bool? = nil)
     /// Recognized words given to a speaker, or to a new one (nil); with `paragraph`, a paragraph's words, which must
     /// still be one paragraph.
     case assign(Range<Int>, to: Int?, paragraph: Bool)
@@ -72,6 +73,7 @@ enum Change: Codable, Sendable {
             case (.revert, _): String(localized: "Revert to Original")
             }
         case .revertAll: String(localized: "Revert All Corrections")
+        case .speaker(_, nil, nil, _?): String(localized: "Change Roles")
         case .speaker: String(localized: "Rename Speaker")
         case .assign: String(localized: "Change Speaker")
         case .laugh(nil, _): String(localized: "Add Laughter")
@@ -189,6 +191,7 @@ extension InterviewState {
         now.judgedTerms = Self.reverting(now.judgedTerms, from: new.judgedTerms, to: old.judgedTerms)
         now.forget(lost)
         if old.speakerNames != new.speakerNames { now.speakerNames = old.speakerNames }
+        if old.roles != new.roles { now.roles = old.roles }
         if old.speakerColors != new.speakerColors { now.speakerColors = old.speakerColors }
         if old.recording != new.recording { now.recording = old.recording }
         if old.recordingBookmark != new.recordingBookmark { now.recordingBookmark = old.recordingBookmark }
@@ -286,14 +289,17 @@ extension Transcript {
             edits = []
             for i in matches.indices where matches[i].state == .accepted { matches[i].state = .dismissed }
             for i in alternatives?.indices ?? 0..<0 where alternatives![i].state == .accepted { alternatives![i].state = .dismissed }
-        case .speaker(let speaker, let name, let color):
+        case .speaker(let speaker, let name, let color, let interviewer):
             guard speaker >= 0, speaker < speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
             while speakerNames.count <= speaker { speakerNames.append(nil) }
             while speakerColors.count <= speaker { speakerColors.append(nil) }
             if let name {
                 // On one line: the name stands in laughter tags in the text.
                 let name = name.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-                speakerNames[speaker] = name.isEmpty || name == Self.defaultName(of: speaker) ? nil : name
+                speakerNames[speaker] = name.isEmpty || name == label(of: speaker) ? nil : name
+            }
+            if let interviewer, interviewer != (speaker < roles.count && roles[speaker] == .interviewer) {
+                roles = interviewer ? roles(interviewer: speaker) : []
             }
             if let color {
                 guard Palette.speakers.indices.contains(color) else { throw Refusal(message: "There is no colour \(color).") }

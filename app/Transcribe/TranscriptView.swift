@@ -222,7 +222,7 @@ struct TranscriptView: NSViewRepresentable {
                     textView?.setSelectedRange(selection)
                 }
             } else {
-                if old.speakerNames != new.speakerNames { textView?.gutter = gutterWidth() }
+                if old.speakerNames != new.speakerNames || old.roles != new.roles { textView?.gutter = gutterWidth() }
                 if !showsOriginal { patch(showing) }
                 for p in paragraphs.indices { refresh(paragraph: p) }
                 // The check stays open while its mark is still there.
@@ -895,9 +895,9 @@ struct TranscriptView: NSViewRepresentable {
             let popover = NSPopover()
             popover.behavior = .transient
             let content = NSHostingController(
-                rootView: RenameSpeaker(transcript: transcript, speaker: speaker) { [weak self, weak popover] name, color in
+                rootView: RenameSpeaker(transcript: transcript, speaker: speaker) { [weak self, weak popover] name, color, interviewer in
                     popover?.performClose(nil)
-                    self?.setSpeaker(speaker, name: name, color: color)
+                    self?.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
                 })
             popover.contentViewController = content
             popover.contentSize = content.view.fittingSize
@@ -913,8 +913,8 @@ struct TranscriptView: NSViewRepresentable {
             rename(paragraphs[p].speaker, at: anchor)
         }
 
-        func setSpeaker(_ speaker: Int, name: String, color: Int) {
-            make(.speaker(speaker, name: name, color: color), showing: .keep)
+        func setSpeaker(_ speaker: Int, name: String, color: Int, interviewer: Bool) {
+            make(.speaker(speaker, name: name, color: color, interviewer: interviewer), showing: .keep)
         }
 
         /// The recognized words a change of speaker takes: those of the selected words, or the caret's paragraph; nil
@@ -1692,15 +1692,17 @@ struct RenameSpeaker: View {
     let turns: Int
     @State private var name: String
     @State private var color: Int
-    let commit: (String, Int) -> Void
+    @State private var interviewer: Bool
+    let commit: (String, Int, Bool) -> Void
 
-    init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int) -> Void) {
-        placeholder = Transcript.defaultName(of: speaker)
+    init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int, Bool) -> Void) {
+        placeholder = transcript.label(of: speaker)
         turns = transcript.paragraphs.indices.filter { p in
             transcript.paragraphs[p].speaker == speaker && (p == 0 || transcript.paragraphs[p - 1].speaker != speaker)
         }.count
         _name = State(initialValue: transcript.speakerName(speaker))
         _color = State(initialValue: transcript.colorIndex(of: speaker))
+        _interviewer = State(initialValue: speaker < transcript.roles.count && transcript.roles[speaker] == .interviewer)
         self.commit = commit
     }
 
@@ -1711,7 +1713,7 @@ struct RenameSpeaker: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
                 .focusedValue(\.textField, true)
-                .onSubmit { commit(name, color) }
+                .onSubmit { commit(name, color, interviewer) }
             HStack(spacing: 8) {
                 ForEach(Palette.speakers.indices, id: \.self) { index in
                     Button {
@@ -1728,10 +1730,12 @@ struct RenameSpeaker: View {
                     .accessibilityAddTraits(color == index ? .isSelected : [])
                 }
             }
+            // The others with a share of the words become participants; without an interviewer, nobody has a role.
+            Toggle("Interviewer", isOn: $interviewer)
             HStack {
                 Text("Applies to all \(turns) turns and to exports.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button { commit(name, color) } label: { KeyLabel("Rename", key: "↩") }
+                Button { commit(name, color, interviewer) } label: { KeyLabel("Rename", key: "↩") }
                     .keyboardShortcut(.defaultAction)
             }
         }
