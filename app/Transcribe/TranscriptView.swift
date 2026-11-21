@@ -851,8 +851,8 @@ struct TranscriptView: NSViewRepresentable {
         /// the marks it lists.
         func step(_ direction: Int) {
             guard let textView else { return }
-            let location = textView.selectedRange().location
-            let here = token(at: location) ?? (0, 0)
+            let selection = textView.selectedRange()
+            let here = token(at: selection.location) ?? (0, 0)
             let filter = editor.reviewShown ? editor.reviewFilter : .everything
             let all = marks.enumerated().flatMap { p, list in
                 list.filter { $0.needsCheck && filter.shows($0, in: transcript) }.map { (p, $0) }
@@ -861,9 +861,11 @@ struct TranscriptView: NSViewRepresentable {
                 NSSound.beep()
                 return
             }
+            // A mark at the caret is next, but not one whose words are selected: ⌘U showed it, and Escape closed it.
             let isAfter = { (item: (Int, Mark)) in
                 item.0 > here.paragraph || (item.0 == here.paragraph && item.1.tokens.lowerBound > here.token)
-                    || (item.0 == here.paragraph && item.1.tokens.lowerBound == here.token && self.checking == nil)
+                    || (item.0 == here.paragraph && item.1.tokens.lowerBound == here.token && self.checking == nil
+                        && selection.length == 0)
             }
             let isBefore = { (item: (Int, Mark)) in
                 item.0 < here.paragraph || (item.0 == here.paragraph && item.1.tokens.lowerBound < here.token)
