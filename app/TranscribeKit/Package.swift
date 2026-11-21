@@ -1,6 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+// Our own targets build with warnings as errors (TESTING.md); CohereTranscribe is speech-swift's code.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
 let package = Package(
     name: "TranscribeKit",
     defaultLocalization: "en",
@@ -33,9 +36,10 @@ let package = Package(
             // Speakers' default names, in the app's language.
             resources: [.process("Localizable.xcstrings")],
             // Accelerate's current BLAS interface; the judge's matrix products use it.
-            cSettings: [.define("ACCELERATE_NEW_LAPACK")]),
-        .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"]),
+            cSettings: [.define("ACCELERATE_NEW_LAPACK")], swiftSettings: strict),
+        .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"], swiftSettings: strict),
         // The edit model, the stored formats and the export, on fixtures; no models. See TESTING.md.
-        .testTarget(name: "TranscribeKitTests", dependencies: ["TranscribeKit"], resources: [.copy("Fixtures")]),
+        .testTarget(
+            name: "TranscribeKitTests", dependencies: ["TranscribeKit"], resources: [.copy("Fixtures")], swiftSettings: strict),
     ]
 )

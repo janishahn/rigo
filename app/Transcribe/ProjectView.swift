@@ -823,7 +823,7 @@ struct ProgressDetail: View {
     }
 
     /// "2:37" for short recordings, "61 min" for long ones.
-    static func length(_ seconds: TimeInterval) -> String {
+    nonisolated static func length(_ seconds: TimeInterval) -> String {
         seconds < 600
             ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
             : String(localized: "\(Int((seconds / 60).rounded())) min")

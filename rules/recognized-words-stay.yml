@@ -1,0 +1,29 @@
+id: recognized-words-stay
+language: swift
+severity: error
+message: >-
+  The recognized words never change after transcription; corrections, speakers and marks are stored on top of them.
+  Outside TranscribeKit the compiler refuses to write them (`internal(set)`); this rule covers the edit model.
+note: >-
+  Only writes through a name, such as `now.words` or `self.words`, are found: a bare `words` is mostly a local, so
+  `words[0] = ...` inside a mutating method of `Transcript` is not. Transcript.swift, where paragraphs' ranges are
+  `words` too, is left out.
+files:
+  - app/TranscribeKit/Sources/TranscribeKit/Changes.swift
+  - app/TranscribeKit/Sources/TranscribeKit/Marks.swift
+  - app/TranscribeKit/Sources/TranscribeKit/Places.swift
+  - app/TranscribeKit/Sources/TranscribeKit/Project.swift
+rule:
+  # An initializer sets its own `words`, such as a correction's range.
+  not:
+    inside:
+      kind: init_declaration
+      stopBy: end
+  any:
+    - pattern: $T.words = $V
+    - pattern: $T.words += $V
+    - pattern: $T.words[$I] = $V
+    - pattern: $T.words[$I].$F = $V
+    - pattern: $T.words[$I].$F += $V
+    - kind: call_expression
+      regex: ^[\w.!?\[\]]+\.words(\[[^\]]*\])?(\.\w+)*\.(append|insert|remove|removeAll|removeFirst|removeLast|removeSubrange|replaceSubrange|sort|swapAt|reverse|shuffle)\b

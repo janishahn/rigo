@@ -444,9 +444,11 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(waitForPanel(in: app), "no panel")
         app.typeKey("g", modifierFlags: [.command, .shift])
         app.typeText(path)
+        let field = app.textFields.matching(NSPredicate(format: "value == %@", path)).firstMatch
+        XCTAssert(field.waitForExistence(timeout: 5), "no Go to Folder field")
         app.typeKey(.return, modifierFlags: [])
-        // Let the panel go to the path before the next key.
-        RunLoop.current.run(until: .now + 1)
+        // The panel has gone to the path once the field is gone.
+        XCTAssert(field.waitForNonExistence(timeout: 10), "Go to Folder stayed open")
     }
 
     @MainActor

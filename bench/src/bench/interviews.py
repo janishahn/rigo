@@ -48,8 +48,8 @@ def chunk_bounds(lines, draft, audio, sr):
     """Cuts between lines, at the quietest point of a pause whose edges come from real word times."""
     starts, ends = np.array([w["start"] for w in draft]), np.array([w["end"] for w in draft])
     # Lines that were split or inserted during correction have estimated times; only draft word times are reliable.
-    exact_start = [np.abs(starts - l["start"]).min() < 0.006 for l in lines]
-    exact_end = [np.abs(ends - l["end"]).min() < 0.006 for l in lines]
+    exact_start = [np.abs(starts - line["start"]).min() < 0.006 for line in lines]
+    exact_end = [np.abs(ends - line["end"]).min() < 0.006 for line in lines]
     cuts, times, latest = [0], [0.0], 0.0
     for i in range(len(lines) - 1):
         latest = max(latest, lines[i]["end"])
@@ -101,11 +101,11 @@ def build_set():
         for (i0, i1), (t0, t1) in zip(
             *chunk_bounds(lines, load_words(DIR / "drafts" / f"{id}.{iv['drafter']}.json"), audio, sr)
         ):
-            text = " ".join(t for l in lines[i0:i1] for t in tokens(l["text"]))
+            text = " ".join(t for line in lines[i0:i1] for t in tokens(line["text"]))
             aligned = aligner.align(audio[int(t0 * sr) : int(t1 * sr)], text, "German")
             assert len(aligned) == len(text.split()), (id, i0)
             words += [(w.start_time + t0, w.end_time + t0) for w in aligned]
-        segments, events = turns_and_tags([(l["speaker"], l["text"]) for l in lines], words)
+        segments, events = turns_and_tags([(line["speaker"], line["text"]) for line in lines], words)
         shutil.copyfile(DIR / "excerpts" / f"{id}.wav", SET / f"{id}.wav")
         segments = [s | {"start": round(s["start"], 3), "end": round(s["end"], 3)} for s in segments]
         rows.append(
@@ -128,7 +128,7 @@ def build_set():
 
 def check_alignment(id, lines, words, drafts):
     """Prints how far the aligned word starts are from both models' word starts for the same words."""
-    ref = [t for l in lines for t in tokens(l["text"])]
+    ref = [t for line in lines for t in tokens(line["text"])]
     for path in drafts:
         hyp = load_words(path)
         matcher = SequenceMatcher(None, [norm(t) for t in ref], [norm(w["text"]) for w in hyp], autojunk=False)

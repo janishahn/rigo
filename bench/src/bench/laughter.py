@@ -41,7 +41,7 @@ def main():
                 if "laughter" in result:
                     runs |= {(path.parent.name, t): detections(result["laughter"], t) for t in THRESHOLDS}
                 elif "laughs" in result:
-                    runs[(path.parent.name, None)] = [[l["start"], l["end"]] for l in result["laughs"]]
+                    runs[(path.parent.name, None)] = [[laugh["start"], laugh["end"]] for laugh in result["laughs"]]
             for key, found in runs.items():
                 acc = totals[(set_name, *key)]
                 acc["hours"] += row["duration"] / 3600

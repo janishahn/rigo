@@ -1,0 +1,13 @@
+id: network-only-for-release-check-and-models
+valid:
+  - |
+    let url = URL(string: "https://example.com")
+invalid:
+  - |
+    webView.load(URLRequest(url: url))
+  - |
+    let (data, _) = try await URLSession.shared.data(from: url)
+  - |
+    let session = URLSession(configuration: .ephemeral)
+  - |
+    let session: URLSession = .shared

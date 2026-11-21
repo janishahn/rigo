@@ -1,0 +1,5 @@
+# ast-grep rules for what TESTING.md protects; `ast-grep test` checks the rules themselves on the snippets in
+# rule-tests/.
+ruleDirs: [rules]
+testConfigs:
+  - testDir: rule-tests

@@ -155,7 +155,7 @@ final class Transcriber {
             return
         }
         // macOS asks the first time whether the app may say when a transcription is done.
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
         let cohere = Self.cohere
         running = (interview.id, Job(cohere: cohere))
         defer { running = nil }
@@ -204,9 +204,8 @@ final class Transcriber {
         content.body =
             failures[interview.id] == nil ? String(localized: "Transcribed.") : String(localized: "Couldn’t be transcribed.")
         content.sound = .default
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil),
-            withCompletionHandler: nil)
+        let request = UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil)
+        Task { try? await UNUserNotificationCenter.current().add(request) }
     }
 
     /// Checks a transcribed interview's recording for dictionary terms. It is transcribed again, which takes a few

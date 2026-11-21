@@ -10,7 +10,7 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var recordingBookmark: Data?
     public var duration: TimeInterval
     /// The words as recognized. Corrections never change them; they are in `edits`.
-    public var words: [Word]
+    public internal(set) var words: [Word]
     public var turns: [Turn]
     /// Names given to the speakers, by speaker number; nil for a speaker without a name.
     public var speakerNames: [String?]

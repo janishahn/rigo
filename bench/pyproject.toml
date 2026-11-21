@@ -38,6 +38,11 @@ build-backend = "hatchling.build"
 [tool.ruff]
 line-length = 120
 
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4"]
+# Markdown table rows and word lists stay on one line; zip pairs lists that are built to the same length.
+ignore = ["E501", "B905"]
+
 [dependency-groups]
 dev = [
     "ruff>=0.16.8",

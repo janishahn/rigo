@@ -185,11 +185,14 @@ extension InterviewState {
         }
         now.judgedTerms = Self.reverting(now.judgedTerms, from: new.judgedTerms, to: old.judgedTerms)
         now.forget(lost)
-        if old.speakerNames != new.speakerNames { now.speakerNames = old.speakerNames }
-        if old.roles != new.roles { now.roles = old.roles }
-        if old.speakerColors != new.speakerColors { now.speakerColors = old.speakerColors }
-        if old.recording != new.recording { now.recording = old.recording }
-        if old.recordingBookmark != new.recordingBookmark { now.recordingBookmark = old.recordingBookmark }
+        func restore<T: Equatable>(_ part: WritableKeyPath<Transcript, T>) {
+            if old[keyPath: part] != new[keyPath: part] { now[keyPath: part] = old[keyPath: part] }
+        }
+        restore(\.speakerNames)
+        restore(\.roles)
+        restore(\.speakerColors)
+        restore(\.recording)
+        restore(\.recordingBookmark)
         out.transcript = now
         return out
     }

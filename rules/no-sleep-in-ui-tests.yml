@@ -1,0 +1,19 @@
+id: no-sleep-in-ui-tests
+language: swift
+severity: error
+message: UI tests wait for what they expect to appear, such as with waitForExistence, never for a time.
+files:
+  - app/TranscribeUITests/**
+rule:
+  any:
+    - pattern: sleep($$$)
+    - pattern: usleep($$$)
+    - pattern: $M.sleep($$$)
+    - pattern: $M.usleep($$$)
+    # Running the run loop for a while, other than between checks of a condition.
+    - all:
+        - pattern: '$L.run(until: $$$)'
+        - not:
+            inside:
+              kind: while_statement
+              stopBy: end

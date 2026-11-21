@@ -1,0 +1,35 @@
+# A few rules, as TESTING.md says: no crash in loading and saving, bounded complexity, no skipped tests. Violations
+# from before these rules are in .swiftlint-baseline.json; `./check` fails on new ones.
+included:
+  - app/Transcribe
+  - app/TranscribeKit/Sources/TranscribeKit
+  - app/TranscribeKit/Sources/transcribe
+  - app/TranscribeKit/Tests
+  - app/TranscribeUITests
+only_rules:
+  - force_try
+  - cyclomatic_complexity
+  - function_body_length
+  - custom_rules
+cyclomatic_complexity:
+  ignores_case_statements: true
+  warning: 20
+  error: 30
+function_body_length:
+  warning: 120
+  error: 200
+custom_rules:
+  no_force_unwrap_in_load_and_save:
+    name: Force unwrap in loading or saving
+    message: Reading and writing project files throws instead of crashing, which would lose the user's changes.
+    included: '(TranscribeKit/Project|Transcribe/ProjectDocument)\.swift$'
+    regex: '(?<=[\w\)\]\}])!(?!=)'
+    excluded_match_kinds: [comment, doccomment, string]
+    severity: error
+  no_skipped_tests:
+    name: Skipped test
+    message: Tests are not skipped or expected to fail; fix the test or the behaviour (TESTING.md).
+    included: '(TranscribeKitTests|TranscribeUITests)/.*\.swift$'
+    regex: '\.disabled\b|\.enabled\s*\(|withKnownIssue|XCTSkip|XCTExpectFailure'
+    excluded_match_kinds: [comment, doccomment, string]
+    severity: error

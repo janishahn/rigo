@@ -1,0 +1,19 @@
+id: no-sleep-in-ui-tests
+valid:
+  - |
+    XCTAssert(app.buttons["Save"].waitForExistence(timeout: 10))
+  - |
+    while !done { RunLoop.current.run(until: .now + 0.2) }
+invalid:
+  - |
+    RunLoop.current.run(until: .now + 1)
+  - |
+    Darwin.usleep(500_000)
+  - |
+    Darwin.sleep(1)
+  - |
+    sleep(2)
+  - |
+    Thread.sleep(forTimeInterval: 0.5)
+  - |
+    try await Task.sleep(for: .seconds(1))

@@ -1,0 +1,27 @@
+id: recognized-words-stay
+valid:
+  - |
+    let words = now.words
+  - |
+    var words = tokens.map(\.word.text)
+  - |
+    now.edits[i].text = text
+  - |
+    if now.words[i].text == "x" { }
+  - |
+    init(words: Range<Int>, text: String) { self.words = words }
+  - |
+    let first = now.words.first
+invalid:
+  - |
+    now.words[0].text.removeAll()
+  - |
+    now.words = old.words
+  - |
+    transcript.words[3] = word
+  - |
+    self.words[i].text = "Wismut"
+  - |
+    now.words.append(word)
+  - |
+    t.words.removeAll { $0.text.isEmpty }
