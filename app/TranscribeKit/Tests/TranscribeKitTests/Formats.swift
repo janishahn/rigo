@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+import TranscribeKit
+
+/// Files that earlier versions wrote keep opening, with what they hold, and saving gives back what was read.
+@Suite struct Formats {
+    @Test(arguments: [Fixture.first, .edited, .laughter])
+    func transcriptOpensAsProject(_ fixture: Fixture) throws {
+        let project = try fixture.project()
+        let interview = try #require(project.interviews.first)
+        #expect(project.interviews.count == 1)
+        // The same id each time the file is read, so the command line and the window name the interview alike.
+        #expect(try fixture.project().interviews.first?.id == interview.id)
+        #expect(interview.title == (fixture.rawValue as NSString).deletingPathExtension)
+        #expect(interview.dictionary == [] && interview.queued == nil)
+        let t = try #require(project.transcripts[interview.id])
+        #expect(t.words.count == 14 && t.words.allSatisfy { !$0.retranscribed })
+        #expect(t.readings().joined(separator: " ").hasPrefix("So tell me about the mine."))
+    }
+
+    /// Each file's interview has an id of its own, so that each keeps its own place (34b20ee).
+    @Test func eachOldTranscriptHasItsOwnId() throws {
+        let ids = try [Fixture.first, .edited, .laughter].map { try #require($0.project().interviews.first).id }
+        #expect(Set(ids).count == 3)
+    }
+
+    @Test func firstHasOnlyWordsAndTurns() throws {
+        let t = try Fixture.first.state().transcript!
+        #expect(t.edits == [] && t.speakerNames == [] && t.matches == [] && t.alternatives == nil && t.laughs == nil)
+        #expect(t.paragraphs.map(\.words) == [0..<6, 6..<10, 10..<14])
+    }
+
+    @Test func editedKeepsNamesAndCorrections() throws {
+        let t = try Fixture.edited.state().transcript!
+        #expect(t.speakerName(1) == "Tom")
+        #expect(t.readings()[1] == "It was very hard work.")
+    }
+
+    @Test func laughterKeepsMarksAndLaughs() throws {
+        let t = try Fixture.laughter.state().transcript!
+        #expect(t.confirmed == [7])
+        #expect(t.matches.map(\.source) == [.dictionary])
+        let alternative = try #require(t.alternatives?.first)
+        #expect(t.alternatives?.count == 1 && alternative.text == "left" && alternative.words == 11..<12)
+        #expect(!alternative.misspelled && alternative.margin == nil && alternative.confidence == nil)
+        #expect(t.laughs?.isEmpty == false)
+        #expect(t.readings().contains { $0.contains("(") })
+    }
+
+    @Test func beforeRolesTellsRolesFromTheWords() throws {
+        let t = try Fixture.beforeRoles.state().transcript!
+        #expect(t.roles == Transcript.roles(in: t.words))
+        #expect(t.readings() == (try Fixture.interview.state().transcript!.readings()))
+    }
+
+    @Test func oldProjectOpens() throws {
+        let project = try Fixture.old.project()
+        #expect(project.interviews.map(\.title) == ["Later", "Miner"])
+        let queued = try #require(project.interviews.first { $0.queued != nil })
+        #expect(queued.dictionary == [] && project.transcripts[queued.id] == nil)
+        let t = try Fixture.old.state().transcript!
+        #expect(t.readings() == ["So tell me about the mine.", "It was very hard work.", "We laughed a lot."])
+    }
+
+    /// The current format, field by field: a change that writes it differently must check in the format before it
+    /// as a fixture, so that one keeps opening.
+    @Test func currentFormatIsWrittenAsTheFixture() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func rewritten<T: Codable>(_ type: T.Type, _ path: String) throws -> (read: NSDictionary, written: NSDictionary) {
+            let data = try Data(contentsOf: Fixture.interview.url.appending(path: path))
+            let written = try encoder.encode(JSONDecoder().decode(type, from: data))
+            return try (JSONSerialization.jsonObject(with: data) as! NSDictionary, JSONSerialization.jsonObject(with: written) as! NSDictionary)
+        }
+        let index = try rewritten(Project.Index.self, "Project.json")
+        #expect(index.read == index.written)
+        let transcript = try rewritten(Transcript.self, "Transcripts/6F1C2B0E-3D4A-4C5B-9E8F-0A1B2C3D4E5F.transcript")
+        #expect(transcript.read == transcript.written)
+    }
+
+    /// Every transcribed interview's file is written, not only the one changed.
+    @Test func savingWritesEveryTranscript() throws {
+        var session = try Session(.interview)
+        defer { session.removeSaved() }
+        let waiting = try #require(session.project.interviews.firstIndex { $0.queued != nil })
+        session.project.interviews[waiting].queued = nil
+        session.project.transcripts[session.project.interviews[waiting].id] = try Fixture.first.state().transcript
+        try session.saveAndReload()
+        // Then one changes, and the other is kept as it was written.
+        #expect(session.make(.speaker(0, name: "Neu", color: nil)) == .changed)
+        try session.saveAndReload()
+        #expect(session.project.transcripts.count == 2)
+    }
+
+    @Test(arguments: Fixture.allCases)
+    func savingAndReopeningGivesBackWhatWasRead(_ fixture: Fixture) throws {
+        var session = try Session(fixture)
+        defer { session.removeSaved() }
+        try session.saveAndReload()
+        try session.saveAndReload()
+        #expect(session.state == session.original)
+    }
+}

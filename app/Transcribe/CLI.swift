@@ -14,6 +14,15 @@ enum CLI {
 
         static func usage(_ message: String) -> Failure { Failure(code: 2, message: message) }
         static func notFound(_ message: String) -> Failure { Failure(code: 3, message: message) }
+
+        init(code: Int32, message: String) {
+            self.code = code
+            self.message = message
+        }
+
+        init(_ place: Transcript.PlaceError) {
+            self.init(code: place.kind == .usage ? 2 : 3, message: place.message)
+        }
     }
 
     static let exitCodes: [(code: Int32, meaning: String)] = [
@@ -1248,28 +1257,9 @@ enum CLI {
         }
     }
 
-    /// Recognized words by a paragraph's address (p40-59, or p40 for the paragraph that starts there now), or their
-    /// own (w24, w24-26).
+    /// Recognized words by a paragraph's address or their own (`Transcript.words(at:)`).
     private static func words(at place: String, in transcript: Transcript) throws -> (words: Range<Int>, paragraph: Bool) {
-        let numbers = place.dropFirst().split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-        if place.first == "p", numbers.count <= 2, let first = numbers[0], let last = numbers[numbers.count - 1] {
-            guard let paragraph = transcript.paragraphs.first(where: { $0.words.lowerBound == first }) else {
-                throw Failure.notFound("There is no paragraph \(place); `transcribe transcript show` lists the paragraphs now.")
-            }
-            guard numbers.count == 1 || paragraph.words.upperBound - 1 == last else {
-                throw Failure.notFound(
-                    "The paragraph \(place) is \(Transcript.address(of: paragraph)) now: words were given to another speaker. "
-                        + "Read the transcript again.")
-            }
-            return (paragraph.words, true)
-        }
-        if place.first == "w", numbers.count <= 2, let first = numbers[0], let last = numbers[numbers.count - 1], first <= last {
-            guard last < transcript.words.count else {
-                throw Failure.notFound("There are no words \(place): the transcript has w0 to w\(transcript.words.count - 1).")
-            }
-            return (first..<last + 1, false)
-        }
-        throw Failure.usage("A place is a paragraph, such as p40-59, or words, such as w24 or w24-26, not “\(place)”.")
+        do { return try transcript.words(at: place) } catch { throw Failure(error) }
     }
 
     /// A place in a transcript, by a paragraph's address, its recognized words' or a mark's, and when it is in the
@@ -1290,31 +1280,12 @@ enum CLI {
 
     /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
     private static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {
-        let count = transcript.speakerCount
-        if new, name == "new" { return count }
-        if let number = Int(name), number >= 1, number <= count { return number - 1 }
-        let named = (0..<count).filter { transcript.speakerName($0).localizedCaseInsensitiveCompare(name) == .orderedSame }
-        if named.count > 1 {
-            throw Failure.usage(
-                "Speakers " + named.map { "\($0 + 1)" }.joined(separator: " and ") + " are both called “\(name)”; give the number.")
-        }
-        if let found = named.first { return found }
-        throw Failure.usage(
-            "No speaker “\(name)”; there are " + (0..<count).map { "\($0 + 1) (\(transcript.speakerName($0)))" }.joined(separator: ", ")
-                + (new ? ", and new for a new speaker." : "."))
+        do { return try transcript.speaker(named: name, new: new) } catch { throw Failure(error) }
     }
 
     /// A laugh by its address (l83.4).
     private static func laugh(_ address: String, in transcript: Transcript) throws -> Transcript.Laugh {
-        let addresses = transcript.laughAddresses()
-        guard let i = addresses.firstIndex(of: address) else {
-            let several = addresses.filter { $0.hasPrefix(address + "-") }
-            throw Failure.notFound(
-                several.isEmpty
-                    ? "There is no laughter \(address); `transcribe transcript show` lists it with its address."
-                    : "\(several.count) laughs start at \(address) now: \(several.joined(separator: ", ")). Give one of these.")
-        }
-        return transcript.laughs![i]
+        do { return try transcript.laugh(at: address) } catch { throw Failure(error) }
     }
 
     /// Who laughed, by `--who`.
@@ -1333,12 +1304,7 @@ enum CLI {
         let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
         let text = invocation.arguments[3]
         // Text copied from `transcript show` has the laughter tags, which would then stand in it twice.
-        let paragraphs = transcript.paragraphs
-        if let p = paragraphs.firstIndex(where: { $0.words.contains(words.lowerBound) }),
-            let tag = Set(transcript.readings()[p].matches(of: /\([^()]*\)/).map { String($0.output) })
-                .subtracting(transcript.text(of: paragraphs[p]).matches(of: /\([^()]*\)/).map { String($0.output) })
-                .first(where: text.contains)
-        {
+        if let tag = transcript.laughterTag(in: text, at: words) {
             throw Failure.usage(
                 "The text has the laughter tag “\(tag)”: give it without, as laughter stays where it is. The `laugh` commands change it.")
         }

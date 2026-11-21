@@ -35,5 +35,7 @@ let package = Package(
             // Accelerate's current BLAS interface; the judge's matrix products use it.
             cSettings: [.define("ACCELERATE_NEW_LAPACK")]),
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"]),
+        // The edit model, the stored formats and the export, on fixtures; no models. See TESTING.md.
+        .testTarget(name: "TranscribeKitTests", dependencies: ["TranscribeKit"], resources: [.copy("Fixtures")]),
     ]
 )

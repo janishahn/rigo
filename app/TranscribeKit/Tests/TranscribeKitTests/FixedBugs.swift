@@ -1,0 +1,159 @@
+import Foundation
+import Testing
+import TranscribeKit
+
+/// Bugs that were fixed, each as the example that showed it, on the current fixture (`Fixture.interview`): its
+/// paragraphs are p0-9, p10-14, p15-26 (with two laughs at 15.9), p27-27, p28-36, p37-41 and p42-48.
+@Suite struct FixedBugs {
+    let start: InterviewState
+
+    init() throws { start = try Fixture.interview.state() }
+
+    func applying(_ changes: Change..., to state: InterviewState? = nil) throws -> InterviewState {
+        var state = state ?? start
+        for change in changes { try state.apply(change) }
+        return state
+    }
+
+    func text(_ state: InterviewState, at word: Int) -> String {
+        let t = state.transcript!
+        return t.text(of: t.paragraphs.first { $0.words.contains(word) }!)
+    }
+
+    // MARK: f262657
+
+    @Test func acceptedTermStaysWhenSpeakerChangeIsUndone() throws {
+        let assigned = try applying(.assign(28..<31, to: 0, paragraph: false))
+        let accepted = try applying(.mark("s31", .accept), to: assigned)
+        let undone = accepted.undoing(start, assigned)
+        #expect(undone.transcript!.paragraphs == start.transcript!.paragraphs)
+        #expect(text(undone, at: 31) == "Und dann kam Zwickau und die Forschunk war weg.")
+    }
+
+    @Test func paragraphAddressThatNoLongerFitsIsRefused() throws {
+        let t = try applying(.assign(21..<27, to: 0, paragraph: false)).transcript!
+        let stale = #expect(throws: Transcript.PlaceError.self) { try t.words(at: "p15-26") }
+        #expect(stale?.message == "The paragraph p15-26 is p15-20 now: words were given to another speaker. Read the transcript again.")
+        #expect(try t.words(at: "p15").words == 15..<21)
+        #expect(throws: Refusal.self) { try applying(.assign(21..<27, to: 0, paragraph: false), .text([.init(words: 15..<27, text: "x")])) }
+    }
+
+    @Test func deletedWordComesBackNextToAWordChangedSince() throws {
+        let deleted = try applying(.words(29..<30, ""))
+        #expect(text(deleted, at: 28) == "Und kam Zwiggau und die Forschunk war weg.")
+        let changed = try applying(.words(30..<31, "ging"), to: deleted)
+        #expect(text(changed.undoing(start, deleted), at: 28) == "Und dann ging Zwiggau und die Forschunk war weg.")
+    }
+
+    @Test func changedLaughKeepsItsPlace() throws {
+        let laughs = start.transcript!.laughs!
+        var changed = laughs[0]
+        changed.speakers = [0]
+        let t = try applying(.laugh(old: laughs[0], new: changed)).transcript!
+        #expect(t.laughs! == [changed, laughs[1], laughs[2]])
+        #expect(try t.laugh(at: "l15.9-1") == changed)
+        #expect(try applying(.laugh(old: laughs[1], new: laughs[1])) == start)
+    }
+
+    @Test func nameTwoSpeakersShareIsRefused() throws {
+        let t = try applying(.speaker(1, name: "anna", color: nil)).transcript!
+        let shared = #expect(throws: Transcript.PlaceError.self) { try t.speaker(named: "Anna") }
+        #expect(shared?.message == "Speakers 1 and 2 are both called “Anna”; give the number.")
+        #expect(try t.speaker(named: "2") == 1)
+    }
+
+    @Test func speakerChangeCannotCutThroughWordsCorrectedTogether() throws {
+        let joined = try applying(.words(6..<8, "Wismut"))
+        #expect(throws: Refusal.self) { try applying(.assign(7..<9, to: 1, paragraph: false), to: joined) }
+        #expect(try applying(.assign(6..<9, to: 1, paragraph: false), to: joined).transcript!.speakers[6..<9].allSatisfy { $0 == 1 })
+    }
+
+    @Test func undoingTermAddedWhileWaitingForgetsWhatWasFound() throws {
+        let project = try Fixture.interview.project()
+        let waiting = InterviewState(interview: project.interviews.first { project.transcripts[$0.id] == nil }!, transcript: nil)
+        let added = try applying(.dictionary(add: ["Kombinat"], remove: []), to: waiting)
+        // Transcribed since, with the term checked.
+        var transcribed = added
+        transcribed.transcript = start.transcript!
+        transcribed.transcript!.matches.append(Transcript.Match(words: 30..<31, text: "Kombinat", term: "Kombinat", margin: -2))
+        transcribed.transcript!.judgedTerms.append("Kombinat")
+        let undone = transcribed.undoing(waiting, added)
+        #expect(undone.interview.dictionary == waiting.interview.dictionary)
+        #expect(undone.transcript! == start.transcript!)
+    }
+
+    // MARK: cd0b04f
+
+    @Test func spacingStaysOnUndoAndSpeakerChange() throws {
+        let typed = try applying(.text([.init(words: 28..<37, text: "Und  dann kam Zwiggau und die Forschunk war weg.")]))
+        let changed = try applying(.words(32..<33, "oder"), to: typed)
+        #expect(text(changed.undoing(typed, changed), at: 28) == "Und  dann kam Zwiggau und die Forschunk war weg.")
+        let split = try applying(.assign(33..<37, to: 0, paragraph: false), to: typed)
+        #expect(text(split, at: 28) == "Und  dann kam Zwiggau und")
+    }
+
+    @Test func paragraphSplitSinceItWasReadIsRefused() throws {
+        let split = try applying(.assign(33..<37, to: 0, paragraph: false))
+        #expect(throws: Refusal.self) { try applying(.assign(28..<37, to: 0, paragraph: true), to: split) }
+    }
+
+    @Test func laughsStartingTogetherGetNumberedAddresses() throws {
+        let t = start.transcript!
+        #expect(t.laughAddresses() == ["l15.9-1", "l15.9-2", "l26.9"])
+        let bare = #expect(throws: Transcript.PlaceError.self) { try t.laugh(at: "l15.9") }
+        #expect(bare?.message == "2 laughs start at l15.9 now: l15.9-1, l15.9-2. Give one of these.")
+        #expect(try t.laugh(at: "l15.9-2") == t.laughs![1])
+    }
+
+    /// A save after one that failed writes the transcripts again, instead of keeping the files from before (cd0b04f);
+    /// a file kept is not named again, which reads the folders that hold it (ea1acc2).
+    @Test func savingKeepsOnlyFilesOfTheLastSaveAndLeavesTheirNames() throws {
+        final class Watched: FileWrapper {
+            var named = false
+            override var preferredFilename: String? {
+                get { super.preferredFilename }
+                set {
+                    named = true
+                    super.preferredFilename = newValue
+                }
+            }
+        }
+        let project = try Fixture.interview.project()
+        let id = start.interview.id, name = "\(id.uuidString).transcript"
+        let saved = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let file = Watched(regularFileWithContents: Data("{}".utf8))
+        file.fileAttributes = [
+            FileAttributeKey.modificationDate.rawValue: saved, FileAttributeKey.type.rawValue: FileAttributeType.typeRegular,
+            FileAttributeKey.posixPermissions.rawValue: 0o644,
+        ]
+        file.named = false
+        // Saved at `saved`, and not changed since: kept as it is.
+        let kept = try Project.transcriptFiles(of: project, existing: [name: file], written: [id: (0, saved)], made: .now)
+        #expect(kept.files[name] === file && !file.named)
+        // A save after it made the file anew and failed: the file on disk is older than that one.
+        let failed = try Project.transcriptFiles(of: project, existing: [name: file], written: [id: (0, saved + 1)], made: .now)
+        #expect(failed.files[name] !== file)
+        #expect(try JSONDecoder().decode(Transcript.self, from: failed.files[name]!.regularFileContents!) == start.transcript!)
+    }
+
+    // MARK: 52337c6
+
+    @Test func undoKeepsTheOrderOfLaughsStartingTogether() throws {
+        let laughs = start.transcript!.laughs!
+        let text = start.transcript!.text(of: start.transcript!.paragraphs[2])
+        let added = Transcript.Laugh(start: 20, end: 20.5)
+        let removed = try applying(.text([.init(words: 15..<27, text: text, removed: [laughs[0]], added: [added])]))
+        let after = removed.transcript!.laughs!
+        #expect(after.count == laughs.count && after.contains(added) && !after.contains(laughs[0]))
+        #expect(removed.undoing(start, removed) == start)
+        #expect(removed.undoing(start, removed).transcript!.laughAddresses() == ["l15.9-1", "l15.9-2", "l26.9"])
+    }
+
+    @Test func undoKeepsTheOrderOfEqualLaughsStartingTogether() throws {
+        let laughs = start.transcript!.laughs!
+        let three = try applying(.laugh(old: nil, new: laughs[0]))
+        #expect(three.transcript!.laughs!.prefix(3) == [laughs[0], laughs[1], laughs[0]])
+        let removed = try applying(.laugh(old: laughs[1], new: nil), to: three)
+        #expect(removed.undoing(three, removed) == three)
+    }
+}
