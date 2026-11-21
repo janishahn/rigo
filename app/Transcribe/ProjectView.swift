@@ -27,6 +27,7 @@ struct ProjectView: View {
     @State private var problem: Problem?
     /// The window's entry in `OpenProjects`, for the command line.
     @State private var registration = UUID()
+    @State private var hider = WindowHider()
 
     var projectName: String {
         fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? String(localized: "Untitled")
@@ -86,6 +87,10 @@ struct ProjectView: View {
         .sheet(isPresented: $exporting) {
             if let id = selectedID { ExportSheet(document: document, id: id) }
         }
+        .background(
+            HidesWhileTranscribing(
+                hider: hider, transcribing: transcriber.transcribing, untitled: fileURL == nil,
+                failed: !transcriber.failures.isEmpty))
         .focusedSceneValue(\.addRecording, AddRecordingAction { choosing = true })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
         .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })
@@ -98,6 +103,19 @@ struct ProjectView: View {
             transcriber.undoManager = undoManager
             transcriber.start()
             editor.addToDictionary = { addTerm($0) }
+            hider.closedChanged = { [transcriber] closed in
+                transcriber.windowClosed = closed
+                let shown = NSDocumentController.shared.documents.contains {
+                    $0.windowControllers.contains { $0.window?.isVisible == true }
+                }
+                // Shown again, as a project that opens; hidden, as when the last project closes: then the start window
+                // shows what goes on transcribing.
+                if !closed {
+                    dismissWindow(id: StartView.id)
+                } else if !shown {
+                    openWindow(id: StartView.id)
+                }
+            }
             // A project is open: the start window has done its job. Not before the next turn: while its file sheet is
             // still closing, the start window stays.
             DispatchQueue.main.async { dismissWindow(id: StartView.id) }
@@ -176,6 +194,8 @@ struct ProjectView: View {
                 (selection.wrappedValue, showsInspector.wrappedValue ? tab.wrappedValue : nil, exporting.wrappedValue)
             },
             storeEdits: { editor.transcriptView?.storeEdits() },
+            show: { [hider] in hider.show() },
+            close: { [hider] in hider.close() },
             reveal: { [selection = $selection] id, words, mark in
                 selection.wrappedValue = .interview(id)
                 guard words != nil || mark != nil else { return }

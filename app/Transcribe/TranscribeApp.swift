@@ -62,6 +62,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Task { await announceUpdate() } }
     }
 
+    /// Quitting stops the projects the user closed while they transcribe, so it asks first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let closed = OpenProjects.shared.windows.values.filter { $0.transcriber.windowClosed }
+        guard !closed.isEmpty else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Quit and stop transcribing?")
+        let names = closed.map(\.name).sorted().formatted(.list(type: .and))
+        alert.informativeText = String(
+            localized: "Still transcribing: \(names). What is left is transcribed when you open the project again.")
+        alert.addButton(withTitle: String(localized: "Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        // One never saved shows, as the question whether to save it needs its window.
+        for project in closed where project.url == nil { project.show() }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         AgentServer.stop()
     }

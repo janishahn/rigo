@@ -26,7 +26,7 @@ Word numbers count the words as the speech recognizer wrote them, from 0. They s
 
 ### The start window (Welcome to Transcribe; Willkommen bei Transcribe)
 
-It shows when the app starts without a project and when the user closes the last project. It has a field with a dashed outline, "Drop recordings here" (Aufnahmen hier ablegen), with "choose files…" (Dateien auswählen …): recordings dropped or chosen there start a new project. Below are the last three projects (Recent Projects; Zuletzt geöffnet) and "Open Project…" (Projekt öffnen …).
+It shows when the app starts without a project and when the user closes the last project. It has a field with a dashed outline, "Drop recordings here" (Aufnahmen hier ablegen), with "choose files…" (Dateien auswählen …): recordings dropped or chosen there start a new project. Below are the projects the user closed while they transcribe (Still Transcribing; Wird noch transkribiert), each with the recording it transcribes and how far, and "Stop" (Stoppen); then the last three other projects (Recent Projects; Zuletzt geöffnet) and "Open Project…" (Projekt öffnen …).
 
 ### A project window
 
@@ -88,7 +88,7 @@ When a project is open in the app, commands read it from its window, including w
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar: "Waiting" (Wartet), then the steps of the transcription with their progress; macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
-Only the project's window transcribes. When the user closes it or quits the app, its interviews wait until `transcribe project open` resumes them.
+The project's window transcribes, one recording at a time across projects: a project waits while another transcribes. When the user closes the window, it only hides until the last recording is done, and then closes, or shows again when the project was never saved or a recording failed; `status` says the window is closed (`"closed": true`), and `project open` shows it again. "Stop" in the start window closes it for good, and so does quitting the app, which asks first; the interviews left wait until `transcribe project open` resumes them.
 
 `add --wait` and `wait` wait until the interviews are transcribed, telling on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on; `transcribe wait` waits again.
 

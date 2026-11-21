@@ -3,11 +3,12 @@ import SwiftUI
 import TranscribeKit
 import UserNotifications
 
-/// Transcribes a project's queued recordings, the oldest first, one at a time, while its window is open, with Apple's
-/// recognizer as a second opinion on the words and, when the setting is on, Cohere Transcribe on the passages Parakeet
-/// is least sure of; then checks transcribed interviews for terms added to their dictionaries since, and listens for
-/// laughter in those transcribed before laughter was. Queued recordings stay in the project, so closing the window
-/// pauses the queue and opening it again resumes it.
+/// Transcribes a project's queued recordings, the oldest first, with Apple's recognizer as a second opinion on the words
+/// and, when the setting is on, Cohere Transcribe on the passages Parakeet is least sure of; then checks transcribed
+/// interviews for terms added to their dictionaries since, and listens for laughter in those transcribed before laughter
+/// was. It goes on after the user closes the window, which only hides until the recordings are done
+/// (`HidesWhileTranscribing`). Queued recordings stay in the project, so quitting pauses the queue and opening the
+/// project again resumes it.
 @Observable @MainActor
 final class Transcriber {
     /// A transcription, or a check for new dictionary terms, under way.
@@ -52,6 +53,13 @@ final class Transcriber {
 
     weak var document: ProjectDocument?
     var undoManager: UndoManager?
+    /// Whether the user closed the window, which hides while recordings wait.
+    var windowClosed = false
+
+    /// Whether recordings wait that it can transcribe.
+    var transcribing: Bool {
+        document?.project.interviews.contains { $0.queued != nil && failures[$0.id] == nil } == true
+    }
 
     func job(_ id: UUID) -> Job? {
         running?.id == id ? running?.job : nil
@@ -63,8 +71,12 @@ final class Transcriber {
         guard task == nil else { return }
         task = Task {
             while !stopped {
+                await Turns.shared.take()
+                defer { Turns.shared.give() }
                 let id: UUID, job: Task<Void, Never>
-                if let next = next() {
+                if stopped {
+                    break
+                } else if let next = next() {
                     (id, job) = (next.id, Task { await transcribe(next) })
                 } else if let (checked, terms) = nextCheck() {
                     (id, job) = (checked, Task { await check(checked, for: terms) })
@@ -87,7 +99,7 @@ final class Transcriber {
         start()
     }
 
-    /// Stops when the window closes; the current recording starts over next time.
+    /// Stops when the window closes for good; the current recording starts over next time.
     func stop() {
         stopped = true
         current?.task.cancel()
@@ -259,6 +271,26 @@ final class Transcriber {
         } else if let fraction = stage.fraction, fraction > running!.job.progressed?.fraction ?? 0 {
             running!.job.progressed = (.now, fraction)
         }
+    }
+}
+
+/// Lets the windows' transcribers run one job at a time, in turn: each takes gigabytes of memory.
+@MainActor
+final class Turns {
+    static let shared = Turns()
+    private var taken = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func take() async {
+        guard taken else {
+            taken = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func give() {
+        if waiting.isEmpty { taken = false } else { waiting.removeFirst().resume() }
     }
 }
 

@@ -152,6 +152,8 @@ enum Agent {
         /// Whether its window is the one the user works in.
         var front: Bool?
         var minimized: Bool?
+        /// Whether the user closed its window, which hides while it transcribes.
+        var closed: Bool?
         /// "overview", "transcript" or "progress".
         var shows: String
         var interview: InterviewStatus?
@@ -192,8 +194,8 @@ extension URL {
     }
 }
 
-/// The project windows that are open, for the command line. Each window registers itself.
-@MainActor
+/// The project windows that are open, for the command line and the start window. Each window registers itself.
+@MainActor @Observable
 final class OpenProjects {
     static let shared = OpenProjects()
 
@@ -206,16 +208,22 @@ final class OpenProjects {
         let view: @MainActor () -> (selection: SidebarItem?, panel: InspectorTab?, exporting: Bool)
         /// Stores what was typed last into the document, as before saving.
         let storeEdits: @MainActor () -> Void
+        /// Shows the window, also one the user closed while it transcribes.
+        let show: @MainActor () -> Void
+        /// Closes the window, also while it transcribes.
+        let close: @MainActor () -> Void
         /// Shows an interview, at recognized words or a mark if given (`EditorModel.reveal`).
         let reveal: @MainActor (UUID, Range<Int>?, String?) -> Void
         /// Removes an interview as the sidebar's Remove does, without asking.
         let remove: @MainActor (UUID) -> Void
+
+        var name: String { url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled") }
     }
 
     var windows: [UUID: Window] = [:]
     /// Projects AppKit was asked to open, until their window is there, and why those that could not be opened failed.
-    private var opening: Set<String> = []
-    private var failures: [String: String] = [:]
+    @ObservationIgnored private var opening: Set<String> = []
+    @ObservationIgnored private var failures: [String: String] = [:]
 
     func window(of path: String) -> Window? {
         windows.values.first { $0.url?.canonicalPath == path }
@@ -254,9 +262,10 @@ final class OpenProjects {
         if shown.exporting, sheet?.isEmpty ?? true { sheet = ["Export"] }
         return Agent.ProjectStatus(
             path: window.url?.canonicalPath,
-            name: window.url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled"),
+            name: window.name,
             edited: document(of: window)?.isDocumentEdited, front: nsWindow?.isKeyWindow,
-            minimized: nsWindow?.isMiniaturized, shows: shows, interview: selected,
+            minimized: nsWindow?.isMiniaturized, closed: window.transcriber.windowClosed ? true : nil,
+            shows: shows, interview: selected,
             panel: shown.panel.map { $0 == .review ? "review" : "dictionary" }, sheet: sheet, interviews: rows)
     }
 
@@ -272,9 +281,12 @@ final class OpenProjects {
 
     /// The project's window, once it is open; until then nil, after asking AppKit to open it. Its window opens behind
     /// the app the user works in, as the app is not made active.
-    func opened(_ path: String) -> Result<Agent.ProjectStatus?, Agent.Failure> {
+    /// The status of a project's window once it is open; `shows` shows it again if the user closed it while it
+    /// transcribes.
+    func opened(_ path: String, shows: Bool) -> Result<Agent.ProjectStatus?, Agent.Failure> {
         if let window = window(of: path) {
             opening.remove(path)
+            if shows, window.transcriber.windowClosed { window.show() }
             return .success(status(of: window))
         }
         if let failure = failures.removeValue(forKey: path) {
@@ -581,7 +593,7 @@ enum AgentServer {
         let deadline = Date.now + 20
         var project: Agent.ProjectStatus?
         while project == nil {
-            switch onMain({ OpenProjects.shared.opened(path) }) {
+            switch onMain({ OpenProjects.shared.opened(path, shows: request.kind == .open) }) {
             case .failure(let failure): return Agent.Reply(error: failure.message)
             case .success(let opened): project = opened
             }

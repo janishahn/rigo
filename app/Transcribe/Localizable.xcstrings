@@ -1939,6 +1939,26 @@
         }
       }
     },
+    "Quit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden"
+          }
+        }
+      }
+    },
+    "Quit and stop transcribing?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden und das Transkribieren stoppen?"
+          }
+        }
+      }
+    },
     "Recent Projects": {
       "localizations": {
         "de": {
@@ -2345,6 +2365,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geschwindigkeit (⇧⌘J langsamer, ⇧⌘L schneller)"
+          }
+        }
+      }
+    },
+    "Still Transcribing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird noch transkribiert"
+          }
+        }
+      }
+    },
+    "Still transcribing: %@. What is left is transcribed when you open the project again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird noch transkribiert: %@. Der Rest wird transkribiert, wenn du das Projekt wieder öffnest."
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen"
+          }
+        }
+      }
+    },
+    "Stops transcribing and closes the project; what is left is transcribed when you open it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppt das Transkribieren und schließt das Projekt; der Rest wird transkribiert, wenn du es wieder öffnest."
           }
         }
       }

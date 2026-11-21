@@ -8,8 +8,21 @@ struct StartView: View {
 
     @Environment(\.newDocument) private var newDocument
     @Environment(\.openDocument) private var openDocument
-    @State private var recents: [URL] = []
     @State private var choosing = false
+
+    /// Projects the user closed while they transcribe.
+    private var transcribing: [(key: UUID, value: OpenProjects.Window)] {
+        OpenProjects.shared.windows.filter { $0.value.transcriber.windowClosed }.sorted { $0.value.name < $1.value.name }
+    }
+
+    /// The projects opened last, other than those transcribing.
+    private var recents: [URL] {
+        let open = Set(OpenProjects.shared.windows.values.compactMap { $0.url?.canonicalPath })
+        return Array(
+            NSDocumentController.shared.recentDocumentURLs
+                .filter { !open.contains($0.canonicalPath) && FileManager.default.fileExists(atPath: $0.path) }
+                .prefix(3))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,7 +38,20 @@ struct StartView: View {
                 title: "Drop recordings here",
                 detail: "A new project starts with them. Or [choose files…](transcribe:choose)",
                 doodle: true, choose: { choosing = true }, drop: start)
-                .frame(height: recents.isEmpty ? 260 : 190)
+                .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
+            if !transcribing.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Still Transcribing")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 10)
+                        .padding(.bottom, 4)
+                    ForEach(transcribing, id: \.key) { project in
+                        TranscribingRow(project: project.value)
+                    }
+                }
+                .padding(.top, 22)
+            }
             if !recents.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Recent Projects")
@@ -57,12 +83,6 @@ struct StartView: View {
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { start(urls) }
         }
-        .onAppear {
-            recents = Array(
-                NSDocumentController.shared.recentDocumentURLs
-                    .filter { FileManager.default.fileExists(atPath: $0.path) }
-                    .prefix(3))
-        }
     }
 
     /// A new project that adds the recordings when its window opens.
@@ -78,6 +98,52 @@ struct StartView: View {
                 NSAlert(error: error).runModal()
             }
         }
+    }
+}
+
+/// A project whose window the user closed while it transcribes: what it transcribes now. A click shows its window;
+/// Stop closes it, and what is left waits in the project.
+private struct TranscribingRow: View {
+    let project: OpenProjects.Window
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: project.show) {
+                HStack(spacing: 10) {
+                    Image(nsImage: NSWorkspace.shared.icon(for: .transcribeProject))
+                        .resizable()
+                        .frame(width: 20, height: 20)
+                    (Text(project.name).fontWeight(.semibold)
+                        + Text("  " + now)
+                        .font(.callout)
+                        .foregroundStyle(.secondary))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 12)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button("Stop", action: project.close)
+                .controlSize(.small)
+                .help("Stops transcribing and closes the project; what is left is transcribed when you open it again.")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .onHover { hovering = $0 }
+    }
+
+    /// The interview it transcribes, or waits to, and how far it got.
+    private var now: String {
+        let interviews = project.document.project.interviews
+        guard let interview = interviews.first(where: { project.transcriber.job($0.id) != nil })
+            ?? interviews.filter({ $0.queued != nil }).min(by: { $0.added < $1.added })
+        else { return "" }
+        let row = InterviewRow(document: project.document, interview: interview, transcriber: project.transcriber)
+        return "\(interview.title) · \(row.state.text)"
     }
 }
 

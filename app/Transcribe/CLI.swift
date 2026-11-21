@@ -671,6 +671,7 @@ enum CLI {
                 if project.edited == true { window += ", unsaved changes" }
                 if project.front == true { window += ", the front window" }
                 if project.minimized == true { window += ", minimized" }
+                if project.closed == true { window += ", its window closed by the user while it transcribes" }
                 print(window)
                 switch project.shows {
                 case "transcript": print("  shows the transcript of “\(project.interview?.title ?? "")”")
