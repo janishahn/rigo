@@ -141,7 +141,11 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
 
 ## Tests
 
-Both tests run the real pipeline end to end:
+`TESTING.md` in the repository's root says what the tests protect and the rules for changes. `../check` builds with
+warnings as errors and runs SwiftLint, ast-grep, the `TranscribeKitTests` on checked-in fixtures (the edit model,
+stored formats, the command line's places and subtitles, without models) and Ruff, in about 20 seconds.
+
+Before a release, and after changes to the pipeline or the windows, two tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
   it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
@@ -155,4 +159,5 @@ Both tests run the real pipeline end to end:
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;
-  its WER must match `parakeet-v3` and its DER `nemotron3-offline`: `uv run bench-run app` in `../bench`.
+  its WER must match `parakeet-v3` and its DER `nemotron3-offline` where they have rows: in `../bench`, remove
+  `results/*/app`, then `uv run bench-run app` and `uv run bench-score`.

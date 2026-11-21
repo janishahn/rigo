@@ -1,0 +1,92 @@
+# Testing
+
+How this repository is tested, and what a change must keep. This file decides; `app/README.md` only lists the
+commands.
+
+## What must not break
+
+- **Stored data.** The recognized words of a transcript never change after transcription: corrections, speakers,
+  laughter, confirmations and dictionary matches are stored on top of them. They survive editing, undo and redo,
+  saving and reopening. Projects and `.transcript` files that earlier versions wrote keep opening as projects.
+- **Agents' edits through the command line.** A change at a place that is no longer there (a paragraph that lost or
+  gained words, a laugh or mark that went) is refused, never applied somewhere else; a saved change is never lost.
+  Addresses name places, not versions: a mark on the same words, or a laugh that moved up in a numbered group, has
+  the address of the one before.
+- **Export.** Subtitles stay within about 70 characters and 5.5 seconds, apart from the word that crosses the limit;
+  a sentence's end ends a subtitle; times run forward.
+- **Accuracy.** The `app` system of the benchmark matches `parakeet-v3` in WER and `nemotron3-offline` in DER.
+- **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
+  downloads (FluidAudio, `JudgeFiles.swift`, `CohereFiles.swift`) and Apple's speech assets for the second opinion,
+  which macOS downloads (`SecondOpinion.swift`).
+
+## Layers
+
+1. **Static checks**, on every change. The app and the package build with warnings as errors; `./check` also fails
+   on a warning in our own files, as Swift keeps concurrency errors that `@preconcurrency` turned into warnings as
+   warnings. SwiftLint (`.swiftlint.yml`) keeps force unwraps and `try!` out of loading and saving, bounds
+   complexity and refuses skipped tests. ast-grep (`sgconfig.yml`, `rules/`, with examples in `rule-tests/`) keeps
+   the network to the files above, writes of the recognized words out of the edit model, and `sleep` out of the UI
+   tests; outside TranscribeKit the compiler refuses to write the recognized words. Ruff checks `bench`.
+2. **`TranscribeKitTests`** (`swift test` in `app/TranscribeKit`), on every change: the edit model, the stored
+   formats, the places agents give and the export, on checked-in fixtures, without models or the app. Seconds.
+   - `EditProperties` makes seeded random sequences of corrections, marks, speaker changes, laughs, dictionary terms,
+     undo, redo, saving and reopening, and matches added outside the history, the kind of change the dictionary check
+     makes. After every step the recognized words are unchanged, each word has one speaker, paragraphs neither overlap
+     nor leave gaps, every correction belongs to a paragraph and changes something, no two speakers share a colour as
+     long as no more than six were ever made (the palette has six), and every paragraph, mark and laugh address the
+     command line reports names what it was read from. Each change does what it says: a speaker change, for one, gives
+     the words to the speaker and moves each word only with the recognized word it was written at. Without changes
+     outside the history, undo and redo give back the state before and after each step, and undoing everything gives
+     back the fixture; with them, undoing everything keeps a term the dictionary check accepted after the last change
+     and the laughter heard since. A failure names the seed and the step.
+   - `FixedBugs` keeps each fixed bug as the example that showed it, under the commit that fixed it.
+   - `Formats` opens every fixture and saves and reopens it unchanged.
+   - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `transcribe` does, in process.
+   - `ExportProperties` checks the subtitles of randomly edited transcripts.
+3. **Release gate**, before a release and after changes to the pipeline or the windows: the UI tests
+   (`TranscribeUITests`, the real pipeline on a synthetic interview) and the benchmark's `app` system.
+
+## Rules
+
+- **A bug fix comes with its example.** A fixed bug in an area above gets a test that fails without the fix: an
+  example in `FixedBugs`, under the commit's hash, or a seed in a property test. Check that it fails with the fix
+  taken out.
+- **Formats.** A change to what is stored adds a file in the format before it to `Tests/TranscribeKitTests/Fixtures`
+  and a test that it opens. Fixtures are not changed once checked in, so they stay the files users have.
+- **What tests test.** Tests go through what the app and the command line use: `InterviewState.apply` and `undoing`,
+  `Project` for reading and saving, `Export`, the `Transcript` places. No mocks; the stand-ins are the spell checker, a
+  word list, and in one saving example a file that records being renamed. Code the app needs to test that way moves into
+  TranscribeKit, behind a closure where it needs AppKit, as `laterCorrections` takes the spell checker's verdict.
+- **UI tests stay few**: about six, for what only the windows do. A new flow extends one of them where it can.
+  They wait for what they expect to appear, never for a time.
+- **No skipped or focused tests.** No `.disabled`, `withKnownIssue`, `XCTSkip` or filters in the check. A test that
+  fails is fixed, or the behaviour it describes is changed on purpose and the test with it.
+- **Seeds are fixed.** The property tests run the same seeds every time; a failing seed found while working becomes
+  an example in `FixedBugs` once fixed. To look further, raise `EditProperties.seeds` for a run, not in a commit.
+
+## Commands
+
+From the repository's root:
+
+```bash
+./check
+```
+
+builds the app, the package and the UI tests with warnings as errors and runs SwiftLint, ast-grep, `swift test` and
+Ruff, at once: about 20 seconds after a first build, which takes a few minutes. It needs
+`brew install swiftlint ast-grep` and `uv`.
+
+The release gate, from `app/` and `bench/`; the UI tests take over the keyboard for about two minutes:
+
+```bash
+xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test
+```
+
+The benchmark keeps results it has, so the app's are removed first; `bench-score` then prints the tables, where the
+`app` rows must match `parakeet-v3` in WER and `nemotron3-offline` in DER on the sets that have rows for them, over
+the same recordings: one that failed leaves a `.log` in its results folder and no result, and is left out of the
+scores, so in the `app`, `parakeet-v3` and `nemotron3-offline` folders every `.log` must have its `.json`.
+
+```bash
+bash -c 'rm -rf results/*/app' && uv run bench-run app && uv run bench-score
+```

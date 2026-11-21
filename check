@@ -1,0 +1,59 @@
+#!/bin/bash
+# The checks of every change, at once (TESTING.md): the app and the package built with warnings as errors, SwiftLint,
+# ast-grep, TranscribeKit's tests and Ruff. Prints what failed, with its output, and exits non-zero then.
+set -u
+# Each job in a process group of its own, so Ctrl-C or kill stops the jobs and nothing else.
+set -m
+cd "$(dirname "$0")"
+logs=$(mktemp -d) || exit 1
+trap 'rm -rf "$logs"' EXIT
+trap 'for job in $(jobs -p); do kill -- -"$job" 2>/dev/null; done; exit 130' INT TERM
+
+run() {
+    local name=$1
+    shift
+    ("$@" >"$logs/$name.log" 2>&1; echo $? >"$logs/$name.status") &
+}
+
+# Swift leaves concurrency errors that @preconcurrency turned into warnings as warnings, so any warning in our own
+# files fails a build too.
+no_warnings() {
+    if grep -E "/app/(Transcribe|TranscribeUITests|TranscribeKit/(Sources/(TranscribeKit|transcribe)|Tests))/[^:]+:[0-9]+:[0-9]+: warning:|/app/TranscribeKit/Package\.swift:[0-9]+:[0-9]+: warning:|^warning: 'transcribekit': |warning: .*/app/(Transcribe|TranscribeUITests)/" \
+        "$logs/$1.log" >"$logs/$1.warnings"; then
+        echo "Warnings in our files:"
+        sort -u "$logs/$1.warnings"
+        # The next build compiles these files again, so it shows the warnings again instead of reusing their output.
+        sed -nE 's/^(\/[^:]+):[0-9]+:[0-9]+: warning:.*/\1/p' "$logs/$1.warnings" | sort -u |
+            while read -r file; do touch "$file"; done
+        return 1
+    fi
+}
+
+build_app() {
+    (cd app && xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation \
+        -derivedDataPath .build/xcode -configuration Debug build-for-testing) && no_warnings app
+}
+
+test_kit() {
+    swift test --package-path app/TranscribeKit && no_warnings tests
+}
+
+run app build_app
+run tests test_kit
+run swiftlint swiftlint lint --strict --quiet --baseline .swiftlint-baseline.json
+run ast-grep sh -c 'ast-grep test --skip-snapshot-tests && ast-grep scan --error'
+run ruff sh -c 'cd bench && uv run --only-group dev ruff check'
+wait
+
+failed=0
+for name in app ast-grep ruff swiftlint tests; do
+    # A job that wrote no status was lost: it failed.
+    if [ "$(cat "$logs/$name.status" 2>/dev/null)" = 0 ]; then
+        echo "✓ $name"
+    else
+        echo "✗ $name"
+        tail -n 40 "$logs/$name.log" 2>/dev/null | sed 's/^/    /'
+        failed=1
+    fi
+done
+exit $failed
