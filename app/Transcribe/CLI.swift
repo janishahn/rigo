@@ -101,8 +101,9 @@ enum CLI {
             name: "export", arguments: ["project", "interview", "file"],
             options: [
                 Option(name: "--format", value: "word|text|subtitles", summary: "Word (.docx, the default), plain text or subtitles (.srt)."),
-                Option(name: "--timestamps", value: "paragraph|turn|none", summary: "Which paragraphs get their time; each, by default. Not for subtitles, which have their own times."),
-                Option(name: "--labels", value: "named|numbered", summary: "Speakers by their names (the default) or as Speaker 1, 2."),
+                Option(name: "--rules", value: "none|dresing-pehl|kuckartz", summary: "Transcription rules for the layout: each turn one paragraph, opened by I: for the interviewer and B: for who is interviewed (P: in English), B1:, B2: for several; Dresing & Pehl's turns numbered, Kuckartz & Rädiker's with the time at their end. None, the default, keeps the speakers' names. Not for subtitles."),
+                Option(name: "--timestamps", value: "paragraph|turn|none", summary: "Which paragraphs get their time; each, by default. With --rules kuckartz, none leaves out the time at each turn's end. Not for subtitles, which have their own times, or Dresing & Pehl's rules, which have none."),
+                Option(name: "--no-numbers", value: nil, summary: "With --rules dresing-pehl, leaves out the turns' numbers."),
                 Option(name: "--replace", value: nil, summary: "Replace the file if it exists."),
                 json,
             ],
@@ -1615,11 +1616,27 @@ enum CLI {
             throw Failure.usage("Subtitles have their own times; leave out --timestamps.")
         }
         let timestamps = try value("--timestamps", Export.Timestamps.paragraph)
-        let labels = try value("--labels", Export.Labels.named)
+        let rules: Export.Rules?
+        switch invocation.values["--rules"] ?? "none" {
+        case "none": rules = nil
+        case "dresing-pehl":
+            guard invocation.values["--timestamps"] == nil else {
+                throw Failure.usage("Dresing & Pehl's rules have no timestamps; leave out --timestamps.")
+            }
+            rules = .dresingPehl(numbers: !invocation.flags.contains("--no-numbers"))
+        case "kuckartz": rules = .kuckartz(times: timestamps != .none)
+        case let given: throw Failure.usage("--rules is none, dresing-pehl or kuckartz, not “\(given)”.")
+        }
+        if format == .subtitles, rules != nil {
+            throw Failure.usage("Subtitles follow no transcription rules; leave out --rules.")
+        }
+        if invocation.flags.contains("--no-numbers"), rules != .dresingPehl(numbers: false) {
+            throw Failure.usage("--no-numbers is for --rules dresing-pehl.")
+        }
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
-        let data = try ExportSheet.data(of: transcript, as: format, timestamps: timestamps, labels: labels)
+        let data = try ExportSheet.data(of: transcript, as: format, timestamps: timestamps, rules: rules)
         if destination == "-" {
             guard format != .word else { throw Failure.usage("A Word file cannot go to standard output; give a file.") }
             FileHandle.standardOutput.write(data)

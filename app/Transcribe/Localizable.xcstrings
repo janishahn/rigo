@@ -634,12 +634,12 @@
         }
       }
     },
-    "As named": {
+    "At the end of each turn": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wie benannt"
+            "value": "Am Ende jedes Redebeitrags"
           }
         }
       }
@@ -1074,6 +1074,16 @@
         }
       }
     },
+    "Dresing & Pehl": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dresing & Pehl"
+          }
+        }
+      }
+    },
     "Drop a recording here": {
       "localizations": {
         "de": {
@@ -1420,6 +1430,16 @@
         }
       }
     },
+    "Kuckartz & Rädiker": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kuckartz & Rädiker"
+          }
+        }
+      }
+    },
     "Listening for laughter": {
       "localizations": {
         "de": {
@@ -1663,6 +1683,16 @@
         }
       }
     },
+    "No speaker in this interview is the interviewer, so the speakers keep their names. To choose one, click their name in the transcript and tick Interviewer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Interview ist niemand Interviewer, daher behalten die Personen ihre Namen. Um eine Person festzulegen, klicke im Transkript auf ihren Namen und wähle „Interviewer“."
+          }
+        }
+      }
+    },
     "No speech found": {
       "localizations": {
         "de": {
@@ -1749,6 +1779,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts zu prüfen"
+          }
+        }
+      }
+    },
+    "Numbered, to cite them by": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nummeriert, zum Zitieren"
           }
         }
       }
@@ -2299,6 +2339,16 @@
         }
       }
     },
+    "Rules": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln"
+          }
+        }
+      }
+    },
     "Show": {
       "localizations": {
         "de": {
@@ -2335,26 +2385,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Langsamer"
-          }
-        }
-      }
-    },
-    "Speaker 1, 2": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Person 1, 2"
-          }
-        }
-      }
-    },
-    "Speaker labels": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personen"
           }
         }
       }
@@ -2668,6 +2698,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Redebeitrag"
+          }
+        }
+      }
+    },
+    "Turns": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redebeiträge"
           }
         }
       }

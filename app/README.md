@@ -115,8 +115,12 @@ File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it 
 - Word, plain text: each speaker's name (with the time) above their words.
 - Subtitles (.srt): lines of up to about 70 characters and 5.5 seconds.
 
-Timestamps go on every paragraph, on each speaker's turn, or nowhere; speakers keep their names or are numbered. With
-several transcribed interviews, all of them can be exported into a folder at once; existing files are not overwritten.
+Timestamps go on every paragraph, on each speaker's turn, or nowhere. Word and plain text can follow the layout of
+Dresing & Pehl's (2023) or Kuckartz & Rädiker's (2024) transcription rules: each turn one paragraph, opened by I: for
+the interviewer and B: for who is interviewed, Dresing & Pehl's turns numbered to cite them by, Kuckartz & Rädiker's
+with the time at their end. Pauses, stress and unclear words stay the user's to mark: measured against human
+transcripts, up to 3 in 4 gaps of 3 s or more between words held speech the recognizer had missed. With several
+transcribed interviews, all of them can be exported into a folder at once; existing files are not overwritten.
 
 ## Requirements
 

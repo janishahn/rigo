@@ -56,7 +56,7 @@ All but corrections count as left to check; with none left, Review says "No mark
 - Playback (Wiedergabe): Play or Pause (⌘K), Play from Caret (⌘↩), back and forward 3 seconds (⌘J, ⌘L), Slower and Faster.
 - View: the sidebar, and the panel on the right (⌃⌘I).
 
-Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles), which paragraphs get their time (each, each turn's first, or none; not for subtitles, which have their own), speakers by name or as Speaker 1, 2, and whether to export all transcribed interviews.
+Export (⇧⌘E) opens a sheet: the format (Word, plain text or subtitles); for Word and text, transcription rules (Regeln: none, Dresing & Pehl, Kuckartz & Rädiker) and, without rules, which paragraphs get their time (each, each turn's first, or none); and whether to export all transcribed interviews. Rules lay each turn out as one paragraph opened by I: or B: (P: in English) instead of names; Dresing & Pehl's number the turns to cite them by, Kuckartz & Rädiker's put the time at each turn's end, [0:09:46-6]; either can be switched off. A speaker without a role keeps their name, so without an interviewer the speakers keep theirs.
 
 ### Settings (Einstellungen; Transcribe > Settings…, ⌘,)
 

@@ -12,9 +12,24 @@ public enum Export {
         case paragraph, turn, none
     }
 
-    /// Speakers by the names they were given, or as "Speaker 1", "Speaker 2".
-    public enum Labels: String, CaseIterable, Sendable {
-        case named, numbered
+    /// Transcription rules for interviews, for the layout: each turn one paragraph, opened by its speaker's role in
+    /// short, "I:" for the interviewer and "B:" for who is interviewed, "B1:", "B2:" for several ("P:" in English).
+    /// A speaker without a role keeps their name. The text stays as it reads: pauses, stress and (unv.) are the user's.
+    public enum Rules: Sendable, Equatable {
+        /// Dresing & Pehl's content-semantic rules (2023), with each turn's number to cite it by, or without.
+        case dresingPehl(numbers: Bool)
+        /// Kuckartz & Rädiker's (2024), with the time at the end of each turn, or without.
+        case kuckartz(times: Bool)
+    }
+
+    /// A turn as transcription rules write it: one paragraph.
+    public struct Turn: Sendable {
+        /// Its number, where turns are numbered.
+        public var number: Int?
+        /// "I:"
+        public var label: String
+        /// Its text, with the time at its end where turns are timed.
+        public var text: String
     }
 
     public struct Paragraph: Sendable {
@@ -28,15 +43,15 @@ public enum Export {
     }
 
     /// The transcript's paragraphs as they read now, with their laughter tags; paragraphs left empty by corrections
-    /// are left out.
-    public static func paragraphs(of transcript: Transcript, labels: Labels) -> [Paragraph] {
+    /// are left out. Speakers are named as the rules label them, or by their names.
+    public static func paragraphs(of transcript: Transcript, rules: Rules?) -> [Paragraph] {
         var out: [Paragraph] = []
         var previous: Int?
         let paragraphs = transcript.paragraphs
         let tokens = paragraphs.map(transcript.tokens(of:))
         let laughs = transcript.laughs(in: paragraphs) { tokens[$0] }
         let language = transcript.tagLanguage
-        let name = { labels == .named ? transcript.speakerName($0) : Transcript.defaultName(of: $0) }
+        let name = { rules == nil ? transcript.speakerName($0) : role(of: $0, in: transcript) }
         for (p, paragraph) in paragraphs.enumerated() {
             let tag = { transcript.tag(of: $0, speaker: paragraph.speaker, language: language, name: name) }
             var words = tokens[p].map(\.word)
@@ -47,18 +62,24 @@ public enum Export {
             }
             let text = transcript.reading(of: paragraph, laughs: laughs[p], tag: tag).map(\.text).joined()
                 .trimmingCharacters(in: .whitespaces)
-            let startsTurn = paragraph.speaker != previous
-            previous = paragraph.speaker
             guard !text.isEmpty, let first = words.first else { continue }
             out.append(Paragraph(
-                speaker: name(paragraph.speaker), startsTurn: startsTurn, start: first.start, text: text, words: words))
+                speaker: name(paragraph.speaker), startsTurn: paragraph.speaker != previous, start: first.start, text: text,
+                words: words))
+            previous = paragraph.speaker
         }
         return out
     }
 
-    /// The file's text. For Word it is the plain text's; the app lays it out.
-    public static func text(of transcript: Transcript, as format: Format, timestamps: Timestamps, labels: Labels) -> String {
-        let paragraphs = paragraphs(of: transcript, labels: labels)
+    /// The file's text. For Word it is the plain text's; the app lays it out. Timestamps are for text without rules,
+    /// which place their own, and subtitles follow none.
+    public static func text(of transcript: Transcript, as format: Format, timestamps: Timestamps, rules: Rules?) -> String {
+        if let rules, format != .subtitles {
+            return turns(of: transcript, rules: rules)
+                .map { turn in (turn.number.map { "\($0)\t" } ?? "") + "\(turn.label) \(turn.text)" }
+                .joined(separator: "\n\n")
+        }
+        let paragraphs = paragraphs(of: transcript, rules: nil)
         switch format {
         case .word, .text:
             return paragraphs.map { paragraph in
@@ -66,7 +87,7 @@ public enum Export {
                 return "\(heading)\n\(paragraph.text)"
             }.joined(separator: "\n\n")
         case .subtitles:
-            return cues(paragraphs, labels: labels).enumerated().map { n, cue in
+            return cues(paragraphs).enumerated().map { n, cue in
                 "\(n + 1)\n\(srt(cue.start)) --> \(srt(max(cue.end, cue.start + 0.8)))\n\(cue.text)"
             }.joined(separator: "\n\n") + "\n"
         }
@@ -80,9 +101,9 @@ public enum Export {
         return paragraph.speaker + (stamped ? " (\(clock(paragraph.start)))" : "")
     }
 
-    /// Subtitles of at most about 70 characters and 5.5 seconds, ending at a sentence's end where one is. With names,
-    /// a paragraph's first subtitle starts with its speaker's.
-    static func cues(_ paragraphs: [Paragraph], labels: Labels) -> [(start: TimeInterval, end: TimeInterval, text: String)] {
+    /// Subtitles of at most about 70 characters and 5.5 seconds, ending at a sentence's end where one is. A
+    /// paragraph's first subtitle starts with its speaker's name.
+    static func cues(_ paragraphs: [Paragraph]) -> [(start: TimeInterval, end: TimeInterval, text: String)] {
         var cues: [(start: TimeInterval, end: TimeInterval, text: String)] = []
         for paragraph in paragraphs {
             var current: (start: TimeInterval, end: TimeInterval, words: [String])?
@@ -90,7 +111,7 @@ public enum Export {
             func flush() {
                 guard let cue = current else { return }
                 let text = cue.words.joined(separator: " ")
-                cues.append((cue.start, cue.end, first && labels == .named ? "\(paragraph.speaker): \(text)" : text))
+                cues.append((cue.start, cue.end, first ? "\(paragraph.speaker): \(text)" : text))
                 first = false
                 current = nil
             }
@@ -107,6 +128,43 @@ public enum Export {
             flush()
         }
         return cues
+    }
+
+    /// The turns: a speaker's paragraphs joined into one, as the rules write them.
+    public static func turns(of transcript: Transcript, rules: Rules) -> [Turn] {
+        var turns: [[Paragraph]] = []
+        for paragraph in paragraphs(of: transcript, rules: rules) {
+            if paragraph.startsTurn { turns.append([paragraph]) } else { turns[turns.count - 1].append(paragraph) }
+        }
+        return turns.enumerated().map { n, paragraphs in
+            var turn = Turn(label: paragraphs[0].speaker + ":", text: paragraphs.map(\.text).joined(separator: " "))
+            switch rules {
+            case .dresingPehl(let numbers): if numbers { turn.number = n + 1 }
+            case .kuckartz(let times): if times { turn.text += " " + tenths(paragraphs.flatMap(\.words).map(\.end).max()!) }
+            }
+            return turn
+        }
+    }
+
+    /// A speaker as the rules label them: "I" for the interviewer, "B" for who is interviewed, "B1", "B2" for several,
+    /// "P" in English transcripts, as the laughter tags follow the transcript's language; the name for a speaker
+    /// without a role.
+    static func role(of speaker: Int, in transcript: Transcript) -> String {
+        let roles = transcript.roles
+        switch speaker < roles.count ? roles[speaker] : nil {
+        case .interviewer: return "I"
+        case .participant:
+            let letter = transcript.tagLanguage == .german ? "B" : "P"
+            let participants = roles.indices.filter { roles[$0] == .participant }
+            return participants.count > 1 ? "\(letter)\(participants.firstIndex(of: speaker)! + 1)" : letter
+        case nil: return transcript.speakerName(speaker)
+        }
+    }
+
+    /// [0:09:46-6], with tenths, as Kuckartz & Rädiker's example writes the time.
+    static func tenths(_ seconds: TimeInterval) -> String {
+        let t = Int((seconds * 10).rounded())
+        return String(format: "[%d:%02d:%02d-%d]", t / 36000, t / 600 % 60, t / 10 % 60, t % 10)
     }
 
     /// 01:02:03
