@@ -101,6 +101,9 @@ struct ProjectView: View {
             // A project is open: the start window has done its job. Not before the next turn: while its file sheet is
             // still closing, the start window stays.
             DispatchQueue.main.async { dismissWindow(id: StartView.id) }
+            // The interview shown last, where the user left off.
+            let shown = document.project.interviews.compactMap { interview in Place[interview.id].shown.map { (interview.id, $0) } }
+            if let last = shown.max(by: { $0.1 < $1.1 }) { selection = .interview(last.0) }
             let dropped = document.takeRecordingsToAdd()
             if !dropped.isEmpty { add(dropped) }
             register()
@@ -117,7 +120,12 @@ struct ProjectView: View {
         }
         .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
         .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
-        .onChange(of: selection) { _, _ in
+        .onChange(of: selection) { _, new in
+            // Where the user left off, unless the command line asked for a place.
+            if case .interview(let id) = new, editor.reveal?.id != id, let word = Place[id].word {
+                editor.reveal = (id, word..<word + 1, nil, false)
+                if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
+            }
             showsOriginal = false
             // Terms belong to their interview, so another one starts with every mark shown.
             editor.reviewFilter = .everything
@@ -171,7 +179,7 @@ struct ProjectView: View {
             reveal: { [selection = $selection] id, words, mark in
                 selection.wrappedValue = .interview(id)
                 guard words != nil || mark != nil else { return }
-                editor.reveal = (id, words, mark)
+                editor.reveal = (id, words, mark, true)
                 // A transcript already on screen shows it now; one that opens, once it is laid out.
                 if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
             },
@@ -379,14 +387,13 @@ struct InterviewRow: View {
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
-        return (Self.summary(of: transcript), false, nil)
+        return (Self.summary(of: interview, transcript), false, nil)
     }
 
-    /// The line under a transcribed interview's name: its length, speakers, and words to check.
-    nonisolated static func summary(of transcript: Transcript) -> String {
-        let checks = transcript.review.filter(\.mark.needsCheck).count
-        return String(localized: "\(ProgressDetail.length(transcript.duration)) · \(transcript.speakerCount) speakers")
-            + (checks > 0 ? " · " + String(localized: "\(checks) to check") : "")
+    /// The line under a transcribed interview's name: its length, speakers, and how much has played.
+    nonisolated static func summary(of interview: Interview, _ transcript: Transcript) -> String {
+        String(localized: "\(ProgressDetail.length(transcript.duration)) · \(transcript.speakerCount) speakers")
+            + (ProgressDetail.listening(interview, transcript).map { " · " + $0 } ?? "")
     }
 }
 
@@ -442,9 +449,9 @@ struct Overview: View {
         let seconds = project.interviews.reduce(0) { total, interview in
             total + (interview.queued?.duration ?? project.transcripts[interview.id]?.duration ?? 0)
         }
-        let checks = project.transcripts.values.reduce(0) { $0 + $1.review.filter(\.mark.needsCheck).count }
+        let played = project.interviews.reduce(0) { $0 + $1.played.total }
         return String(localized: "\(project.interviews.count) interviews · \(ProgressDetail.total(seconds))")
-            + (checks > 0 ? " · " + String(localized: "\(checks) words to check") : "")
+            + (played >= 1 ? " · " + String(localized: "\(ProgressDetail.total(played)) played") : "")
     }
 }
 
@@ -632,7 +639,7 @@ struct ProgressDetail: View {
             let checks = transcript.review.filter(\.mark.needsCheck).count
             let speakers = transcript.speakerCount
             return (String(localized: "Done · \(speakers) speakers") + " · "
-                + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check")), "")
+                + (checks == 0 ? String(localized: "no marks") : String(localized: "\(checks) words to check")), "")
         }
         if let failure { return (message(failure), "") }
         // The last percent includes putting the results together, which reports no progress.
@@ -788,6 +795,17 @@ struct ProgressDetail: View {
         total < 600
             ? String(localized: "\(length(done)) of \(length(total))")
             : String(localized: "\(Int(done / 60)) of \(Int((total / 60).rounded())) min")
+    }
+
+    /// How much of an interview's recording has played, such as "1:30 played", or "all played" once all its speech
+    /// has; nil before any has.
+    nonisolated static func listening(_ interview: Interview, _ transcript: Transcript) -> String? {
+        let (played, toEnd) = interview.listening(to: transcript)
+        if toEnd { return String(localized: "all played") }
+        guard played >= 1 else { return nil }
+        // Whole minutes down, so it does not read as the whole length before it is.
+        return played < 600
+            ? String(localized: "\(length(played.rounded(.down))) played") : String(localized: "\(Int(played / 60)) min played")
     }
 
     static func remaining(_ seconds: Double) -> String {

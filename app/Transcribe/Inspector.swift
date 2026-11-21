@@ -25,9 +25,11 @@ struct Inspector: View {
             .padding(12)
             switch tab {
             case .review:
-                if let id, let transcript = document.project.transcripts[id] {
+                if let interview = document.project.interviews.first(where: { $0.id == id }),
+                    let transcript = document.project.transcripts[interview.id]
+                {
                     ReviewPanel(
-                        transcript: transcript, dictionary: document.dictionary(of: id), editor: editor,
+                        interview: interview, transcript: transcript, dictionary: interview.dictionary, editor: editor,
                         showsOriginal: $showsOriginal)
                 } else {
                     ContentUnavailableView("Nothing to Review", systemImage: "checklist", description: Text("Open a transcript to review it."))
@@ -45,6 +47,7 @@ struct Inspector: View {
 // MARK: - Review
 
 struct ReviewPanel: View {
+    let interview: Interview
     let transcript: Transcript
     let dictionary: [String]
     @Bindable var editor: EditorModel
@@ -78,7 +81,14 @@ struct ReviewPanel: View {
                         if case .term(let term) = filter {
                             Text("No suggestions left for “\(term)” in this interview.")
                         } else {
-                            Text("Nothing left to check.")
+                            // Marks find a part of the wrong words only; what played says how much was heard.
+                            let (played, toEnd) = interview.listening(to: transcript)
+                            Text("No marks left.")
+                            if toEnd {
+                                Text("The recording has played to the end.")
+                            } else if played >= 1 {
+                                Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+                            }
                         }
                     }
                     .multilineTextAlignment(.center)

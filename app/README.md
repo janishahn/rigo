@@ -8,7 +8,8 @@ GitHub for its latest release when it starts, and says once when there is a newe
 recording are mixed, so that an interview recorded with a microphone per person, each on a channel, keeps both voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
-files. It holds the interviews with their dictionaries (`Project.json`) and their transcripts
+files. It holds the interviews with their dictionaries and the stretches of their recordings that have played
+(`Project.json`) and their transcripts
 (`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
 only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
 recognized words unchanged: corrections, speaker names and colours, words given to another speaker, confirmed words,
@@ -89,6 +90,9 @@ the reference transcripts note, and 3 they do not.
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L
   skip 3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from
   there; the play button by a paragraph's time, shown under the pointer, plays that paragraph.
+- The sidebar says how much of each recording has played ("1:30 played", then "all played"): the marks find only a
+  part of the wrong words, so a careful check means listening to all of it. A project opens on the interview shown
+  last, with the caret and the playhead where they were; that place is kept in the app's settings, not the project.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Export

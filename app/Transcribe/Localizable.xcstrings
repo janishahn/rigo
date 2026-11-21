@@ -46,6 +46,26 @@
         }
       }
     },
+    "%@ played": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angehört"
+          }
+        }
+      }
+    },
+    "%@ played.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angehört."
+          }
+        }
+      }
+    },
     "%@ · %@": {
       "shouldTranslate": false
     },
@@ -265,6 +285,16 @@
         }
       }
     },
+    "%lld min played": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min. angehört"
+          }
+        }
+      }
+    },
     "%lld of %lld MB of Cohere Transcribe downloaded": {
       "localizations": {
         "de": {
@@ -301,16 +331,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Sek."
-          }
-        }
-      }
-    },
-    "%lld to check": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld zu prüfen"
           }
         }
       }
@@ -1583,6 +1603,16 @@
         }
       }
     },
+    "No marks left.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Markierungen mehr."
+          }
+        }
+      }
+    },
     "No match in this interview": {
       "localizations": {
         "de": {
@@ -1669,16 +1699,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch nicht geprüft"
-          }
-        }
-      }
-    },
-    "Nothing left to check.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nichts mehr zu prüfen."
           }
         }
       }
@@ -2399,6 +2419,16 @@
         }
       }
     },
+    "The recording has played to the end.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme lief bis zum Ende."
+          }
+        }
+      }
+    },
     "The recording isn’t where it was. Remove the interview and add the recording again.": {
       "localizations": {
         "de": {
@@ -2735,6 +2765,16 @@
         }
       }
     },
+    "all played": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ganz angehört"
+          }
+        }
+      }
+    },
     "estimating the time left…": {
       "localizations": {
         "de": {
@@ -2755,22 +2795,22 @@
         }
       }
     },
+    "no marks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Markierungen"
+          }
+        }
+      }
+    },
     "none left": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "keine mehr"
-          }
-        }
-      }
-    },
-    "nothing to check": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nichts zu prüfen"
           }
         }
       }

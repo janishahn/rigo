@@ -17,9 +17,10 @@ final class EditorModel {
     var following = true
     weak var transcriptView: TranscriptView.Coordinator?
     var locate: (() -> Void)?
-    /// A place in an interview's transcript that the command line asked to show (`project open --at`): recognized
-    /// words, or a mark's address. Its transcript view shows it once, when it is on screen.
-    var reveal: (id: UUID, words: Range<Int>?, mark: String?)?
+    /// A place in an interview's transcript to show: recognized words, or a mark's address, which the command line
+    /// asked for (`project open --at`) and the view highlights, or where the user left off. Its transcript view shows
+    /// it once, when it is on screen.
+    var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool)?
     var addToDictionary: ((String) -> Void)?
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
     var reviewFilter = ReviewFilter.everything
@@ -106,6 +107,25 @@ final class EditorModel {
     }
 }
 
+/// Where the user was in an interview: the recognized word at the caret, the playhead, and when it was last shown.
+/// It changes all the time and is the user's own, so it is kept in the app's settings, not in the project.
+struct Place {
+    var word: Int?
+    var time: TimeInterval?
+    var shown: Date?
+
+    static subscript(id: UUID) -> Place {
+        get {
+            let stored = UserDefaults.standard.dictionary(forKey: "place." + id.uuidString) ?? [:]
+            return Place(word: stored["word"] as? Int, time: stored["time"] as? Double, shown: stored["shown"] as? Date)
+        }
+        set {
+            let stored: [String: Any?] = ["word": newValue.word, "time": newValue.time, "shown": newValue.shown]
+            UserDefaults.standard.set(stored.compactMapValues { $0 }, forKey: "place." + id.uuidString)
+        }
+    }
+}
+
 /// An interview's transcript: its name and speakers, the text, and below it the recording's controls.
 struct EditorView: View {
     @ObservedObject var document: ProjectDocument
@@ -166,6 +186,7 @@ struct EditorView: View {
             .onAppear {
                 editor.locate = { locate(transcript) }
                 open(transcript)
+                Place[id].shown = .now
             }
             .onDisappear {
                 // The next interview's editor may already have opened its recording.
@@ -236,11 +257,20 @@ struct EditorView: View {
         editor.transcriptView?.textView?.window?.makeFirstResponder(editor.transcriptView?.textView)
     }
 
+    /// Opens the recording where the user left it, and keeps what plays.
     private func open(_ transcript: Transcript) {
         editor.interview = id
-        if let fresh = editor.playback.open(transcript.recordingBookmark, duration: transcript.duration) {
-            document.refreshBookmark(fresh, of: id)
+        let fresh = editor.playback.open(transcript.recordingBookmark, duration: transcript.duration) {
+            [document, id, undoManager] played, time in
+            // The window closed while it played: the place stays where what was kept ends, so the rest plays again.
+            guard played.isEmpty || document.addPlayed(played, to: id, undoManager: undoManager) else { return }
+            Place[id].time = time
+            guard !played.isEmpty else { return }
+            // Where listening stopped is newer than where the caret was.
+            if let words = document.project.transcripts[id]?.words { Place[id].word = words.lastIndex { $0.start <= time } ?? 0 }
         }
+        if let fresh { document.refreshBookmark(fresh, of: id) }
+        if let time = Place[id].time, time > 0 { editor.player?.seek(to: min(time, transcript.duration)) }
     }
 
     /// Asks where the recording is now.

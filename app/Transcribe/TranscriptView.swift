@@ -178,7 +178,10 @@ struct TranscriptView: NSViewRepresentable {
             updateStarts()
             for p in paragraphs.indices { refresh(paragraph: p) }
             ready = true
+            // The caret starts over in the new text; where the user is in the interview stays.
+            let word = Place[id].word
             textView.setSelectedRange(NSRange(location: 0, length: 0))
+            Place[id].word = word
             textView.needsDisplay = true
         }
 
@@ -665,6 +668,9 @@ struct TranscriptView: NSViewRepresentable {
             textView.typingAttributes = attributes(ofParagraph: p)
             editor.caretTime = time(at: location)
             editor.caretMoved = true
+            if let (p, t) = token(at: location) {
+                Place[id].word = tokens[p][t].recognized.first ?? paragraphs[p].words.lowerBound
+            }
             if let checking, let range = range(ofTokens: checking.mark.tokens, inParagraph: checking.paragraph),
                 !NSLocationInRange(location, NSRange(location: range.location, length: range.length + 1))
             {
@@ -711,7 +717,8 @@ struct TranscriptView: NSViewRepresentable {
         /// Shows the place the command line asked for (`EditorModel.reveal`), if it is in this transcript: the caret
         /// goes to its start, and the find indicator marks it, without selecting it, so typing does not replace it.
         func revealPending() {
-            guard let pending = editor.reveal, pending.id == id, let textView else { return }
+            // Not before the view has its size, which can come after the first pass: centring needs its lines.
+            guard let pending = editor.reveal, pending.id == id, let textView, !textView.visibleRect.isEmpty else { return }
             editor.reveal = nil
             var words = pending.words, range: NSRange?
             if let address = pending.mark, let (paragraph, mark, marked) = transcript.mark(at: address) {
@@ -746,7 +753,7 @@ struct TranscriptView: NSViewRepresentable {
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
             center(range)
-            if range.length > 0 { textView.showFindIndicator(for: range) }
+            if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
         }
 
         // MARK: Actions on marks
@@ -1097,6 +1104,8 @@ struct TranscriptView: NSViewRepresentable {
 
         @objc func scrolled() {
             textView?.updateHover()
+            // The view has its size now.
+            revealPending()
         }
 
         /// The user scrolling while it plays stops following the playhead until they ask for it again. Only the

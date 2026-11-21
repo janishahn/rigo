@@ -30,11 +30,13 @@ It shows when the app starts without a project and when the user closes the last
 
 ### A project window
 
-- **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews), each with a line under its name: "Waiting" (Wartet), the step of a transcription under way with its progress, a problem such as "Recording not found" (Aufnahme nicht gefunden), or the length, the number of speakers and how many words are left to check, such as "0:21 · 2 speakers · 3 to check". "Add Recording…" (Aufnahme hinzufügen …) is at the bottom.
+- **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews), each with a line under its name: "Waiting" (Wartet), the step of a transcription under way with its progress, a problem such as "Recording not found" (Aufnahme nicht gefunden), or the length, the number of speakers and how much of the recording has played in the app, such as "4:14 · 2 speakers · 1:30 played" (1:30 angehört), or "all played" (ganz angehört) once all its speech has. Played says the user heard it, not that they checked it. "Add Recording…" (Aufnahme hinzufügen …) is at the bottom.
 - **Middle:** the project overview, with a field to drop recordings on ("Drop a recording here"; Aufnahme hier ablegen); or, while an interview is transcribed, its steps: Loading models (Modelle laden), Transcribing (Transkribieren), Transcribing unclear passages again (Unklare Stellen noch einmal transkribieren), Telling speakers apart (Personen unterscheiden), Checking words (Wörter prüfen), Done (Fertig); or the transcript.
 - **The transcript:** one paragraph per turn, and a new one after a long pause. Left of each paragraph are its speaker's name in their colour and the time it starts. The text is edited like any text. Below is the player: back and forward 3 seconds, play, the time, the recording's waveform, and the speed.
 - **Toolbar, top right:** Export (Exportieren) and Review (Prüfen; a checklist icon with the number of words to check).
 - **Panel, right,** when open: Review (Prüfen) lists the marks; Dictionary (Wörterbuch) holds the names and terms of the interview, which the app then looks for in the recording.
+
+A project opens on the interview the user had open last, and an interview with the caret and the playhead where the user left them.
 
 ### Marks
 
@@ -45,7 +47,7 @@ Marks are where the transcript may be wrong, and where the user changed it.
 - **Suggestion** (`s`), a dotted line in the accent colour as well: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
 - **Correction** (`c`), a thin pencil line: words the user, or an accepted dictionary term, changed. The original stays, so a correction can be reverted (Zurücknehmen).
 
-All but corrections count as left to check. Review shows them all; "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently among them, corrections (Korrekturen), or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
+All but corrections count as left to check; with none left, Review says "No marks left." (Keine Markierungen mehr.) and how much has played. Review shows them all; "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently among them, corrections (Korrekturen), or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
 
 ### Menus and keys
 

@@ -76,7 +76,7 @@ enum CLI {
             name: "settings set", arguments: ["setting", "value"], options: [json],
             summary: "Changes a setting: cohere on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
-        Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check and dictionary.", run: showProject),
+        Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check, how much has played and dictionary.", run: showProject),
         Command(
             name: "transcript show", arguments: ["project", "interview"],
             options: [
@@ -694,18 +694,22 @@ enum CLI {
             var duration: TimeInterval
             var speakers: [String]?
             var toCheck: Int?
+            /// Seconds of the recording that have played in the app, and whether all its speech has.
+            var played: TimeInterval?
+            var playedToEnd: Bool?
             var dictionary: [String]
             var added: Date
         }
         let interviews = project.interviews.map { interview in
             let transcript = project.transcripts[interview.id]
+            let listening = transcript.map(interview.listening)
             return Interview(
                 id: interview.id.uuidString, title: interview.title, state: transcript == nil ? "waiting" : "transcribed",
                 recording: transcript?.recording ?? interview.queued?.name ?? "",
                 duration: transcript?.duration ?? interview.queued?.duration ?? 0,
                 speakers: transcript.map { t in (0..<t.speakerCount).map(t.speakerName) },
-                toCheck: transcript?.review.filter(\.mark.needsCheck).count, dictionary: interview.dictionary,
-                added: interview.added)
+                toCheck: transcript?.review.filter(\.mark.needsCheck).count, played: listening?.played,
+                playedToEnd: listening?.toEnd, dictionary: interview.dictionary, added: interview.added)
         }
         if invocation.json {
             struct Output: Encodable {
@@ -726,6 +730,11 @@ enum CLI {
             var line = "- \(interview.title) (\(interview.id)): \(interview.state), \(Style.clock(interview.duration, duration: interview.duration))"
             if let speakers = interview.speakers { line += ", \(speakers.joined(separator: " and "))" }
             if let toCheck = interview.toCheck { line += ", \(toCheck) to check" }
+            if interview.playedToEnd == true {
+                line += ", played to the end"
+            } else if let played = interview.played, played >= 1 {
+                line += ", " + Style.clock(played, duration: interview.duration) + " played"
+            }
             if !interview.dictionary.isEmpty { line += "; dictionary: \(interview.dictionary.joined(separator: ", "))" }
             print(line)
         }
@@ -1046,7 +1055,8 @@ enum CLI {
                         id: interview.id.uuidString, title: interview.title,
                         state: interview.queued != nil ? "waiting" : "transcribed",
                         sidebar: interview.queued != nil
-                            ? String(localized: "Waiting") : file.transcripts[interview.id].map(InterviewRow.summary(of:)) ?? "")
+                            ? String(localized: "Waiting")
+                            : file.transcripts[interview.id].map { InterviewRow.summary(of: interview, $0) } ?? "")
                 }
             }
             let watched = interviews.filter { ids?.contains($0.id) ?? true }

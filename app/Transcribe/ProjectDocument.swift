@@ -20,10 +20,12 @@ struct Interview: Codable, Identifiable, Equatable, Sendable {
     var queued: Recording?
     /// Names and terms the recognition should know in this interview.
     var dictionary: [String] = []
+    /// The stretches of the recording that have played in the app, in order and apart.
+    var played: [Range<TimeInterval>] = []
 }
 
 extension Interview {
-    /// Projects saved before interviews had a dictionary have none.
+    /// Projects saved before interviews had a dictionary, or kept what played, have none.
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -31,7 +33,34 @@ extension Interview {
         added = try container.decode(Date.self, forKey: .added)
         queued = try container.decodeIfPresent(Recording.self, forKey: .queued)
         dictionary = try container.decodeIfPresent([String].self, forKey: .dictionary) ?? []
+        played = try container.decodeIfPresent([Range<TimeInterval>].self, forKey: .played) ?? []
     }
+
+    /// How long the recording has played, and whether all its speech has, but for a second: the user has listened
+    /// to it, though not necessarily checked it.
+    func listening(to transcript: Transcript) -> (played: TimeInterval, toEnd: Bool) {
+        guard let first = transcript.words.first, let last = transcript.words.last else { return (played.total, false) }
+        let speech = first.start..<last.end
+        let heard = played.reduce(0) { $0 + max(0, min($1.upperBound, speech.upperBound) - max($1.lowerBound, speech.lowerBound)) }
+        return (played.total, !played.isEmpty && speech.upperBound - speech.lowerBound - heard < 1)
+    }
+}
+
+extension [Range<TimeInterval>] {
+    /// The stretches with others added, in order, joined where they overlap or nearly touch.
+    func adding(_ more: [Range<TimeInterval>]) -> Self {
+        var out: Self = []
+        for range in (self + more).sorted(by: { $0.lowerBound < $1.lowerBound }) {
+            if let last = out.last, range.lowerBound <= last.upperBound + 0.25 {
+                out[out.count - 1] = last.lowerBound..<Swift.max(last.upperBound, range.upperBound)
+            } else {
+                out.append(range)
+            }
+        }
+        return out
+    }
+
+    var total: TimeInterval { reduce(0) { $0 + $1.upperBound - $1.lowerBound } }
 }
 
 /// A recording on disk, found again through a bookmark.
@@ -120,7 +149,7 @@ extension Project {
         `Transcribe.app/Contents/MacOS/Transcribe` instead; to find the app, run \
         `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Transcribe"`.
 
-        - `Project.json`: the interviews and their dictionaries.
+        - `Project.json`: the interviews, their dictionaries, and the stretches of their recordings that have played.
         - `Transcripts/<interview id>.transcript`: the transcript of each transcribed interview, as JSON.
 
         The recordings stay where the user keeps them; transcripts find them through a bookmark.
@@ -228,6 +257,22 @@ final class ProjectDocument: ReferenceFileDocument {
     @MainActor
     private func markEdited(_ undoManager: UndoManager?) {
         NSDocumentController.shared.documents.first { $0.undoManager === undoManager }?.updateChangeCount(.changeDone)
+    }
+
+    /// Keeps the stretches of an interview's recording that played. Not a change of the interview: it has no step in
+    /// the history, and undo leaves it. False when the document has closed, and saved, already.
+    @MainActor
+    func addPlayed(_ played: [Range<TimeInterval>], to id: UUID, undoManager: UndoManager?) -> Bool {
+        guard let document = NSDocumentController.shared.documents.first(where: { $0.undoManager === undoManager })
+        else { return false }
+        // A transcript from an earlier version cannot be saved as it is; listening to it is no reason to ask.
+        guard document.fileType != UTType.transcript.identifier else { return true }
+        change { project in
+            guard let i = project.interviews.firstIndex(where: { $0.id == id }) else { return }
+            project.interviews[i].played = project.interviews[i].played.adding(played)
+        }
+        document.updateChangeCount(.changeDone)
+        return true
     }
 
     /// Adds a recording to transcribe, as the newest interview.

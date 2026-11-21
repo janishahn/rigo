@@ -18,6 +18,12 @@ final class Player {
             NowPlaying.update(self)
         }
     }
+    /// Takes the stretches that played since it last did, and where the recording is: when it pauses, every half
+    /// minute while it plays, and when it closes.
+    var store: ((_ played: [Range<TimeInterval>], _ time: TimeInterval) -> Void)?
+    private var played: [Range<TimeInterval>] = []
+    /// The time of the last report, which the next one continues while it plays; a jump starts anew.
+    private var reported: TimeInterval?
     private let player: AVPlayer
     private var timeObserver: Any?
     private var stopObserver: Any?
@@ -39,7 +45,8 @@ final class Player {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) {
             [weak self] time in
             // Before the item is ready the time can be invalid.
-            if time.isNumeric { MainActor.assumeIsolated { self?.time = time.seconds } }
+            guard time.isNumeric else { return }
+            MainActor.assumeIsolated { self?.report(time.seconds) }
         }
         observations = [
             player.observe(\.timeControlStatus) { [weak self] _, _ in
@@ -50,6 +57,7 @@ final class Player {
                     guard self.isPlaying != playing else { return }
                     self.isPlaying = playing
                     NowPlaying.update(self)
+                    if !playing { self.storeProgress() }
                 }
             },
             item.observe(\.status) { [weak self] item, _ in
@@ -57,6 +65,22 @@ final class Player {
                 Task { @MainActor in self?.failure = failure }
             },
         ]
+    }
+
+    private func report(_ now: TimeInterval) {
+        // Every speed counts; more than two seconds since the last report is no longer the same stretch.
+        if player.timeControlStatus == .playing, let reported, reported < now, now - reported <= 2 {
+            played = played.adding([reported..<now])
+            if played.total >= 30 { storeProgress() }
+        }
+        reported = now
+        time = now
+    }
+
+    func storeProgress() {
+        let played = played
+        self.played = []
+        store?(played, time)
     }
 
     isolated deinit {
@@ -95,9 +119,9 @@ final class Player {
 
     func pause() {
         clearStop()
-        player.pause()
         // The last periodic report can be a little behind the audio; resuming starts from where it stopped.
-        if player.currentTime().isNumeric { time = player.currentTime().seconds }
+        if player.currentTime().isNumeric { report(player.currentTime().seconds) }
+        player.pause()
     }
 
     func skip(by seconds: TimeInterval) {
@@ -108,6 +132,7 @@ final class Player {
     func seek(to seconds: TimeInterval) {
         clearStop()
         time = seconds
+        reported = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
         NowPlaying.update(self)
     }
@@ -130,15 +155,20 @@ final class Playback {
         if case .ready(let player) = state { player } else { nil }
     }
 
-    /// Opens the recording the bookmark points to. Returns a fresh bookmark when the stored one is stale.
-    func open(_ bookmark: Data?, duration: TimeInterval) -> Data? {
+    /// Opens the recording the bookmark points to, which hands what played to `store`. Returns a fresh bookmark when
+    /// the stored one is stale.
+    func open(
+        _ bookmark: Data?, duration: TimeInterval, store: @escaping (_ played: [Range<TimeInterval>], _ time: TimeInterval) -> Void
+    ) -> Data? {
         close()
         var stale = false
         guard let bookmark,
             let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
         else { return nil }
         guard FileManager.default.isReadableFile(atPath: url.path) else { return nil }
-        state = .ready(Player(url: url, duration: duration))
+        let player = Player(url: url, duration: duration)
+        player.store = store
+        state = .ready(player)
         Task {
             levels = try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
         }
@@ -148,6 +178,8 @@ final class Playback {
     func close() {
         if let player {
             player.pause()
+            player.storeProgress()
+            player.store = nil
             NowPlaying.release(player)
         }
         state = .missing
