@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import SwiftUI
 import Synchronization
 import TranscribeKit
@@ -102,8 +103,9 @@ extension Project {
         if isTranscript {
             guard let data = file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
             let transcript = try decoder.decode(Transcript.self, from: data)
-            // The same each time the file is read, so the command line and the window name the interview alike.
-            let id = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+            // The same each time the file is read, so the command line and the window name the interview alike, and
+            // another for each file, so that each keeps its own place (`Place`).
+            let id = SHA256.hash(data: data).withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }
             let title = file.filename.map { ($0 as NSString).deletingPathExtension }
                 ?? (transcript.recording as NSString).deletingPathExtension
             self.init(
