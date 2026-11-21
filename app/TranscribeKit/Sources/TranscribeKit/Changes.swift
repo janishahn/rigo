@@ -158,7 +158,15 @@ extension InterviewState {
         now.confirmed.formUnion(old.confirmed.subtracting(new.confirmed))
         if old.laughs != new.laughs {
             let laughs = Self.reverting(now.laughs ?? [], from: new.laughs ?? [], to: old.laughs ?? [])
-            now.laughs = old.laughs == nil && laughs.isEmpty ? nil : laughs.sorted { $0.start < $1.start }
+            // Laughs that start at the same moment keep the order they had, and with it their addresses: the second of
+            // two equal laughs takes the second one's place.
+            let before = old.laughs ?? []
+            let place = laughs.indices.map { i in
+                let k = laughs[..<i].filter { $0 == laughs[i] }.count
+                return before.indices.filter { before[$0] == laughs[i] }.dropFirst(k).first ?? Int.max
+            }
+            let order = laughs.indices.sorted { (laughs[$0].start, place[$0], $0) < (laughs[$1].start, place[$1], $1) }
+            now.laughs = old.laughs == nil && laughs.isEmpty ? nil : order.map { laughs[$0] }
         }
         let key = { (m: Transcript.Match) in "\(m.words) \(m.term) \(m.source)" }
         for i in now.matches.indices {
