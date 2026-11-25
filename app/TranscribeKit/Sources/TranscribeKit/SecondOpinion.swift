@@ -61,11 +61,17 @@ public enum SecondOpinion {
             return tokens
         }
         do {
-            if let last = try await analyzer.analyzeSequence(from: file) {
-                try await analyzer.finalizeAndFinish(through: last)
-            } else {
-                await analyzer.cancelAndFinishNow()
+            // The analyzer goes on reading the file when its task is cancelled.
+            try await withTaskCancellationHandler {
+                if let last = try await analyzer.analyzeSequence(from: file) {
+                    try await analyzer.finalizeAndFinish(through: last)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+            } onCancel: {
+                Task { await analyzer.cancelAndFinishNow() }
             }
+            try Task.checkCancellation()
         } catch {
             await analyzer.cancelAndFinishNow()
             collector.cancel()

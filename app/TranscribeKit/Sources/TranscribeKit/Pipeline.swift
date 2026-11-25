@@ -209,7 +209,10 @@ public enum Pipeline {
     ) async -> (words: [Transcript.Word], alternatives: [Transcript.Alternative])? {
         guard let locale = await SecondOpinion.locale(of: words) else { return nil }
         let heard: [SecondOpinion.Word]
-        if let early, early.locale == locale, let value = try? await early.words.value {
+        if let early, early.locale == locale,
+            let value = try? await withTaskCancellationHandler(
+                operation: { try await early.words.value }, onCancel: { early.words.cancel() })
+        {
             heard = value
         } else {
             early?.words.cancel()
