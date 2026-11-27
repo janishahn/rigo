@@ -21,6 +21,8 @@ guard args.count == 2, !args.contains("--terms") else {
     exit(2)
 }
 let audio = URL(fileURLWithPath: args[0])
+let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
+defer { ProcessInfo.processInfo.endActivity(activity) }
 let transcript = try await Pipeline.transcribe(
     audio, terms: terms, cohere: cohere, secondOpinion: secondOpinion
 ) { _ in }

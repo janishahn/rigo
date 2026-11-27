@@ -1,3 +1,5 @@
+import CoreML
+@testable import FluidAudio
 import Foundation
 import Testing
 import TranscribeKit
@@ -18,6 +20,43 @@ import TranscribeKit
     func text(_ state: InterviewState, at word: Int) -> String {
         let t = state.transcript!
         return t.text(of: t.paragraphs.first { $0.words.contains(word) }!)
+    }
+
+    // MARK: Core ML prediction timeout during a long recording
+
+    @Test func predictionRecoversFromOneGenericFailure() async throws {
+        var attempts = 0
+        let value = try await MLModel.retryingGenericFailures(pauses: [.zero]) {
+            attempts += 1
+            if attempts == 1 { throw MLModelError(.generic) }
+            return "prediction"
+        }
+        #expect(value == "prediction" && attempts == 2)
+    }
+
+    @Test(arguments: [NSError(domain: NSCocoaErrorDomain, code: MLModelError.Code.generic.rawValue),
+                      MLModelError(.predictionCancelled) as NSError])
+    func predictionStopsOnOtherErrors(_ failure: NSError) async {
+        var attempts = 0
+        await #expect(throws: failure) {
+            try await MLModel.retryingGenericFailures(pauses: [.zero]) {
+                attempts += 1
+                throw failure
+            }
+        }
+        #expect(attempts == 1)
+    }
+
+    @Test func predictionThrowsTheLastGenericFailure() async {
+        var attempts = 0
+        let last = MLModelError(.generic, userInfo: [NSLocalizedDescriptionKey: "Timed out again"])
+        await #expect(throws: last) {
+            try await MLModel.retryingGenericFailures(pauses: [.zero]) {
+                attempts += 1
+                throw attempts == 1 ? MLModelError(.generic) : last
+            }
+        }
+        #expect(attempts == 2)
     }
 
     // MARK: f262657

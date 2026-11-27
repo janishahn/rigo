@@ -40,6 +40,7 @@ let package = Package(
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"], swiftSettings: strict),
         // The edit model, the stored formats and the export, on fixtures; no models. See TESTING.md.
         .testTarget(
-            name: "TranscribeKitTests", dependencies: ["TranscribeKit"], resources: [.copy("Fixtures")], swiftSettings: strict),
+            name: "TranscribeKitTests", dependencies: ["TranscribeKit", .product(name: "FluidAudio", package: "FluidAudio")],
+            resources: [.copy("Fixtures")], swiftSettings: strict),
     ]
 )

@@ -1,5 +1,5 @@
 diff --git a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift b/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
-index 7b849b0f..4b0efe91 100644
+index 7b849b0..4b0efe9 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
 @@ -53,6 +53,11 @@ public struct ASRConfig: Sendable {
@@ -46,7 +46,7 @@ index 7b849b0f..4b0efe91 100644
  
  public struct ASRResult: Codable, Sendable {
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
-index 87a86fa1..3b7af00e 100644
+index 87a86fa..3b7af00 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
 @@ -205,6 +205,13 @@ extension AsrManager {
@@ -87,7 +87,7 @@ index 87a86fa1..3b7af00e 100644
      /// so the encoder treats the zero padding as valid audio (the
      /// `.encoderFull` recovery policy). Inputs without `mel`/`mel_length`
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager.swift
-index d644d95b..183380dc 100644
+index d644d95..183380d 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager.swift
 @@ -108,11 +108,6 @@ public actor AsrManager {
@@ -103,7 +103,7 @@ index d644d95b..183380dc 100644
      /// Only one session is supported at a time.
      public var transcriptionProgressStream: AsyncThrowingStream<Double, Error> {
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrModels.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrModels.swift
-index 6eba1293..018848a3 100644
+index 6eba129..018848a 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrModels.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrModels.swift
 @@ -69,6 +69,9 @@ public struct AsrModels: Sendable {
@@ -180,7 +180,7 @@ index 6eba1293..018848a3 100644
          logger.info("Successfully loaded all ASR models with optimized compute units")
          return asrModels
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
-index 04224dcc..7c2897e6 100644
+index 04224dc..7c2897e 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
 @@ -733,11 +733,22 @@ struct ChunkProcessor {
@@ -211,7 +211,7 @@ index 04224dcc..7c2897e6 100644
          logger.debug("ChunkProcessor using worker pool of size \(workers.count)")
          return workers
 diff --git a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
-index d3c8ce3b..d0c0070f 100644
+index d3c8ce3..d0c0070 100644
 --- a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
 +++ b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
 @@ -67,8 +67,9 @@ public final class Nemotron3Diarizer {
@@ -250,10 +250,27 @@ index d3c8ce3b..d0c0070f 100644
              return true
          }) {}
  
+diff --git a/Sources/FluidAudio/Shared/AppLogger.swift b/Sources/FluidAudio/Shared/AppLogger.swift
+index df44699..5c84a43 100644
+--- a/Sources/FluidAudio/Shared/AppLogger.swift
++++ b/Sources/FluidAudio/Shared/AppLogger.swift
+@@ -52,6 +52,11 @@ public struct AppLogger: Sendable {
+         log(.warning, message)
+     }
+ 
++    func warning(public message: String) {
++        osLogger.warning("\(message, privacy: .public)")
++        logToConsole(.warning, message)
++    }
++
+     public func error(_ message: String) {
+         log(.error, message)
+     }
 diff --git a/Sources/FluidAudio/Shared/AudioSourceFactory.swift b/Sources/FluidAudio/Shared/AudioSourceFactory.swift
+index 2cbf12c..fdd773a 100644
 --- a/Sources/FluidAudio/Shared/AudioSourceFactory.swift
 +++ b/Sources/FluidAudio/Shared/AudioSourceFactory.swift
-@@ -38,6 +38,9 @@
+@@ -38,6 +38,9 @@ public struct AudioSourceFactory {
                  throw AudioSourceError.processingFailed(
                      "Unsupported audio format \(inputFormat); failed to create converter")
              }
@@ -263,3 +280,36 @@ diff --git a/Sources/FluidAudio/Shared/AudioSourceFactory.swift b/Sources/FluidA
  
              logger.debug(
                  "Streaming conversion \(inputFormat.sampleRate)Hz×\(inputFormat.channelCount)ch → \(targetFormat.sampleRate)Hz×\(targetFormat.channelCount)ch"
+diff --git a/Sources/FluidAudio/Shared/MLModel+Prediction.swift b/Sources/FluidAudio/Shared/MLModel+Prediction.swift
+index b94ca8f..340bcd6 100644
+--- a/Sources/FluidAudio/Shared/MLModel+Prediction.swift
++++ b/Sources/FluidAudio/Shared/MLModel+Prediction.swift
+@@ -2,11 +2,27 @@
+ import Foundation
+ 
+ extension MLModel {
++    private static let predictionLogger = AppLogger(category: "MLModel")
++
+     /// Compatibly call Core ML prediction using async API.
+     public func compatPrediction(
+         from input: MLFeatureProvider,
+         options: MLPredictionOptions
+     ) async throws -> MLFeatureProvider {
+-        try await prediction(from: input, options: options)
++        try await Self.retryingGenericFailures(pauses: [.seconds(5), .seconds(20)]) {
++            try await prediction(from: input, options: options)
++        }
++    }
++
++    static func retryingGenericFailures<T>(pauses: [Duration], _ predict: () async throws -> T) async throws -> T {
++        for pause in pauses {
++            do {
++                return try await predict()
++            } catch let error as MLModelError where error.code == .generic {
++                predictionLogger.warning(public: "Retrying Core ML prediction in \(pause): \((error as NSError).userInfo)")
++                try await Task.sleep(for: pause)
++            }
++        }
++        return try await predict()
+     }
+ }

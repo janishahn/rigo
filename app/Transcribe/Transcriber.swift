@@ -154,6 +154,8 @@ final class Transcriber {
             failures[interview.id] = .unreadable
             return
         }
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         // macOS asks the first time whether the app may say when a transcription is done.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
         let cohere = Self.cohere
@@ -219,6 +221,8 @@ final class Transcriber {
             uncheckable.insert(id)
             return
         }
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Checking a recording")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         running = (id, Job(kind: .dictionaryCheck))
         defer { running = nil }
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
