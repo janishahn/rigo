@@ -407,6 +407,8 @@ struct InterviewRow: View {
                 return (String(localized: "Downloading the word-checking model · \(Int(fraction * 100)) %"), false, fraction)
             case .downloadingCohere(let fraction):
                 return (String(localized: "Downloading Cohere Transcribe · \(Int(fraction * 100)) %"), false, fraction)
+            case .downloadingCleanup(let fraction):
+                return (String(localized: "Downloading the cleanup model · \(Int(fraction * 100)) %"), false, fraction)
             case _ where job.kind == .dictionaryCheck:
                 if case .transcribing(let fraction) = job.stage { return (String(localized: "Checking the dictionary"), false, fraction) }
                 return (String(localized: "Checking the dictionary"), false, nil)
@@ -426,6 +428,10 @@ struct InterviewRow: View {
             case .checkingWords(let fraction):
                 return (
                     fraction.map { String(localized: "Checking words · \(Int($0 * 100)) %") } ?? String(localized: "Checking words"),
+                    false, fraction)
+            case .cleaningUp(let fraction):
+                return (
+                    fraction.map { String(localized: "Cleaning up · \(Int($0 * 100)) %") } ?? String(localized: "Cleaning up"),
                     false, fraction)
             }
         }
@@ -551,6 +557,8 @@ struct ProgressDetail: View {
     let interview: Interview
     let transcriber: Transcriber
     @State private var sawDownload = false
+    /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
+    @State private var settings: (cohere: Bool, cleanup: Bool)?
     @State private var levels: [Float]?
     @State private var height: CGFloat = 0
 
@@ -558,8 +566,9 @@ struct ProgressDetail: View {
     static let modelMegabytes = 1030.0
     static let judgeMegabytes = 72.0
     static let cohereMegabytes = 2421.0
+    static let cleanupMegabytes = 581.0
 
-    enum Step: CaseIterable { case download, load, transcribe, retranscribe, speakers, words, done }
+    enum Step: CaseIterable { case download, load, transcribe, retranscribe, speakers, words, cleanup, done }
     enum State { case todo, now, done, failed }
 
     var body: some View {
@@ -597,13 +606,15 @@ struct ProgressDetail: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(Color(nsColor: Palette.paper))
-        .onChange(of: job?.stage) { _, stage in
+        .onChange(of: job?.stage, initial: true) { _, stage in
+            if let job { settings = (job.cohere, job.cleanup) }
             switch stage {
             case .downloading, .downloadingJudge, .downloadingCohere: sawDownload = true
             default: break
             }
         }
         .task(id: interview.id) {
+            settings = job.map { ($0.cohere, $0.cleanup) }
             levels = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
         }
         .task(id: transcriber.finished.contains(interview.id)) {
@@ -620,7 +631,8 @@ struct ProgressDetail: View {
     private var steps: [Step] {
         let download = sawDownload || failure.map { if case .download = $0 { true } else { false } } == true
         return Step.allCases.filter { step in
-            (step != .download || download) && (step != .retranscribe || (job?.cohere ?? Transcriber.cohere))
+            (step != .download || download) && (step != .retranscribe || (settings?.cohere ?? Transcriber.cohere))
+                && (step != .cleanup || (settings?.cleanup ?? Transcriber.cleanup))
         }
     }
 
@@ -640,6 +652,7 @@ struct ProgressDetail: View {
         case .retranscribing: return .retranscribe
         case .findingSpeakers: return .speakers
         case .checkingWords: return .words
+        case .downloadingCleanup, .cleaningUp: return .cleanup
         case nil: return nil
         }
     }
@@ -661,6 +674,7 @@ struct ProgressDetail: View {
         case .retranscribing: return .transcribing(1)
         case .findingSpeakers(let fraction): return .speakers(fraction ?? 0)
         case .checkingWords(let fraction): return .checking(fraction ?? 0)
+        case .downloadingCleanup, .cleaningUp: return .checking(1)
         default: return .waiting
         }
     }
@@ -702,6 +716,10 @@ struct ProgressDetail: View {
             return (
                 String(localized: "\(Int(fraction * Self.cohereMegabytes)) of \(Int(Self.cohereMegabytes)) MB of Cohere Transcribe downloaded"),
                 left)
+        case .downloadingCleanup(let fraction)?:
+            return (
+                String(localized: "\(Int(fraction * Self.cleanupMegabytes)) of \(Int(Self.cleanupMegabytes)) MB of the cleanup model downloaded"),
+                left)
         case .preparing?:
             return (String(localized: "Loading the models…"), "")
         case .transcribing(let fraction)?:
@@ -728,6 +746,12 @@ struct ProgressDetail: View {
             return (
                 fraction >= 1 ? String(localized: "Words checked; finishing…") : String(localized: "Checking words · \(Int(fraction * 100)) %"),
                 fraction >= 1 ? "" : left)
+        case .cleaningUp(nil)?:
+            return (String(localized: "Loading the cleanup model…"), "")
+        case .cleaningUp(let fraction?)?:
+            return (
+                fraction >= 1 ? String(localized: "Cleaned up; finishing…") : String(localized: "Cleaning up · \(Int(fraction * 100)) %"),
+                fraction >= 1 ? "" : left)
         case nil:
             if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
                 return (String(localized: "Waiting · starts after \(running.title)"), "")
@@ -739,9 +763,12 @@ struct ProgressDetail: View {
     @ViewBuilder
     private func row(_ step: Step) -> some View {
         let state = state(step)
-        // Without Apple's recognizer for the language, or its model and a connection, the words are not checked.
-        let skipped = step == .words && state == .done
-            && document.project.transcripts[interview.id].map { $0.alternatives == nil } == true
+        // Without Apple's recognizer for the language, or its model and a connection, the words are not checked; the
+        // cleanup is for German, and needs its model.
+        let transcript = document.project.transcripts[interview.id]
+        let skipped = state == .done
+            && (step == .words && transcript.map { $0.alternatives == nil } == true
+                || step == .cleanup && transcript.map { $0.cleanup == nil } == true)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Group {
                 switch state {
@@ -759,8 +786,14 @@ struct ProgressDetail: View {
                     .strikethrough(skipped)
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
                 if skipped {
-                    Text("Not available for this language yet")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Group {
+                        if step == .cleanup && transcript?.language == .german {
+                            Text("Its model couldn’t be downloaded or loaded")
+                        } else {
+                            Text("Not available for this language yet")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 if step == .download, state == .now {
                     Text("Only this once. Afterwards nothing needs the network.")
@@ -780,6 +813,7 @@ struct ProgressDetail: View {
         case .retranscribe: String(localized: "Transcribing unclear passages again")
         case .speakers: String(localized: "Telling speakers apart")
         case .words: String(localized: "Checking words")
+        case .cleanup: String(localized: "Cleaning up")
         case .done: String(localized: "Done")
         }
     }

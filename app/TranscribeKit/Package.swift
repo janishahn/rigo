@@ -33,8 +33,8 @@ let package = Package(
                 .product(name: "FluidAudio", package: "FluidAudio"), "CohereTranscribe",
                 .product(name: "MLX", package: "mlx-swift"),
             ],
-            // Speakers' default names, in the app's language.
-            resources: [.process("Localizable.xcstrings")],
+            // Speakers' default names, in the app's language, and the cleanup's fine-tuning (`Cleanup`).
+            resources: [.process("Localizable.xcstrings"), .copy("Cleanup.safetensors")],
             // Accelerate's current BLAS interface; the judge's matrix products use it.
             cSettings: [.define("ACCELERATE_NEW_LAPACK")], swiftSettings: strict),
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"], swiftSettings: strict),

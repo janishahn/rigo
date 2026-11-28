@@ -17,6 +17,8 @@ final class Transcriber {
         var kind = Kind.transcription
         /// Whether Cohere Transcribe transcribes the unclear passages again.
         var cohere = false
+        /// Whether the transcript is cleaned up for reading.
+        var cleanup = false
         var stage = Pipeline.Stage.preparing
         /// When the step under way started to report its progress, and how far it had got then, for the time left.
         var stepSince: (date: Date, fraction: Double)?
@@ -37,6 +39,9 @@ final class Transcriber {
     nonisolated static let cohereKey = "cohere"
     nonisolated static let cohereByDefault = ProcessInfo.processInfo.physicalMemory > 8 << 30
     nonisolated static var cohere: Bool { UserDefaults.standard.object(forKey: cohereKey) as? Bool ?? cohereByDefault }
+    /// The setting for the cleanup (`Cleanup` in TranscribeKit), on by default.
+    nonisolated static let cleanupKey = "cleanup"
+    nonisolated static var cleanup: Bool { UserDefaults.standard.object(forKey: cleanupKey) as? Bool ?? true }
 
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
@@ -158,8 +163,8 @@ final class Transcriber {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         // macOS asks the first time whether the app may say when a transcription is done.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
-        let cohere = Self.cohere
-        running = (interview.id, Job(cohere: cohere))
+        let cohere = Self.cohere, cleanup = Self.cleanup
+        running = (interview.id, Job(cohere: cohere, cleanup: cleanup))
         defer { running = nil }
         // The pipeline reports stages from its own threads; the stream keeps them in order.
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
@@ -172,7 +177,9 @@ final class Transcriber {
         }
         do {
             let terms = interview.dictionary
-            var transcript = try await Pipeline.transcribe(url, terms: terms, cohere: cohere, secondOpinion: true) {
+            var transcript = try await Pipeline.transcribe(
+                url, terms: terms, cohere: cohere, secondOpinion: true, cleanup: cleanup
+            ) {
                 reported.yield($0)
             }
             // Stopped or removed: the pipeline does not always notice, and the recording starts over next time.
@@ -316,9 +323,10 @@ extension Pipeline.Stage {
     var fraction: Double? {
         switch self {
         case .downloading(let fraction), .downloadingJudge(let fraction), .downloadingCohere(let fraction),
-            .transcribing(let fraction):
+            .downloadingCleanup(let fraction), .transcribing(let fraction):
             fraction
-        case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction):
+        case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction),
+            .cleaningUp(let fraction):
             fraction
         case .preparing:
             nil
@@ -330,7 +338,8 @@ extension Pipeline.Stage {
         switch (self, other) {
         case (.preparing, .preparing), (.downloading, .downloading), (.downloadingJudge, .downloadingJudge),
             (.downloadingCohere, .downloadingCohere), (.transcribing, .transcribing),
-            (.retranscribing, .retranscribing), (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords):
+            (.downloadingCleanup, .downloadingCleanup), (.retranscribing, .retranscribing),
+            (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords), (.cleaningUp, .cleaningUp):
             true
         default:
             false

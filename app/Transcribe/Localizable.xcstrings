@@ -305,6 +305,16 @@
         }
       }
     },
+    "%lld of %lld MB of the cleanup model downloaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld MB des Modells zum Bereinigen geladen"
+          }
+        }
+      }
+    },
     "%lld of %lld MB of the word-checking model downloaded": {
       "localizations": {
         "de": {
@@ -804,6 +814,46 @@
         }
       }
     },
+    "Clean up transcripts for reading": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkripte zum Lesen bereinigen"
+          }
+        }
+      }
+    },
+    "Cleaned up; finishing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigt; wird abgeschlossen …"
+          }
+        }
+      }
+    },
+    "Cleaning up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigen"
+          }
+        }
+      }
+    },
+    "Cleaning up · %lld %%": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereinigen · %lld %%"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "de": {
@@ -1060,6 +1110,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprachmodelle laden"
+          }
+        }
+      }
+    },
+    "Downloading the cleanup model · %lld %%": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Modell zum Bereinigen wird geladen · %lld %%"
           }
         }
       }
@@ -1390,6 +1450,16 @@
         }
       }
     },
+    "Its model couldn’t be downloaded or loaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Modell konnte nicht heruntergeladen oder geladen werden"
+          }
+        }
+      }
+    },
     "Its transcript and corrections are deleted from the project. The recording stays where it is.": {
       "localizations": {
         "de": {
@@ -1440,6 +1510,16 @@
         }
       }
     },
+    "Leaves out fillers, repeated words and restarted sentences, and fixes capitals and sentence ends where words went. Nothing is reworded, and “Show original transcript” shows every word. For German interviews; the model downloads once (580 MB). Applies to recordings transcribed from then on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt Füllwörter, Wiederholungen und abgebrochene Satzanfänge weg und passt Großschreibung und Satzenden an, wo Wörter wegfallen. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes Wort. Für deutsche Interviews; das Modell wird einmal geladen (580 MB). Gilt für Aufnahmen, die danach transkribiert werden."
+          }
+        }
+      }
+    },
     "Listening for laughter": {
       "localizations": {
         "de": {
@@ -1476,6 +1556,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modelle laden"
+          }
+        }
+      }
+    },
+    "Loading the cleanup model…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Modell zum Bereinigen wird geladen …"
           }
         }
       }

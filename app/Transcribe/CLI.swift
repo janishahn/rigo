@@ -83,7 +83,7 @@ enum CLI {
             run: showSettings),
         Command(
             name: "settings set", arguments: ["setting", "value"], options: [json],
-            summary: "Changes a setting: cohere on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
+            summary: "Changes a setting: cohere on|off, cleanup on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check, how much has played and dictionary.", run: showProject),
         Command(
@@ -592,6 +592,9 @@ enum CLI {
             Model(
                 name: "Cohere Transcribe", downloaded: Pipeline.cohereIsDownloaded, size: "2.4 GB",
                 needed: "with the first transcription while the cohere setting is on (it is \(Agent.setting("cohere")))"),
+            Model(
+                name: "the cleanup model", downloaded: Pipeline.cleanupIsDownloaded, size: "580 MB",
+                needed: "with the first German transcription while the cleanup setting is on (it is \(Agent.setting("cleanup")))"),
         ]
         let note = "Apple's speech recognizer, the second opinion, is macOS's: it downloads it for each language the first time. "
             + "Laughter is heard by macOS's sound classifier, which needs no download."
@@ -620,6 +623,9 @@ enum CLI {
         } else {
             print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with Cohere Transcribe (Settings), for fewer wrong "
                 + "words where the audio is hard: 2.4 GB to download once, about 4 GB of memory while it runs; for recordings transcribed from then on.")
+            print("cleanup: \(Agent.setting("cleanup"))  Clean up German transcripts for reading (Settings): fillers, repeated words and "
+                + "restarted sentences left out, capitals and sentence ends fixed where words went, nothing reworded; the original words stay. 580 MB to "
+                + "download once; for recordings transcribed from then on.")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
         }
     }
@@ -649,7 +655,7 @@ enum CLI {
             }
             try printJSON(Output(setting: name, value: value))
         } else {
-            print("\(name) is \(value) now." + (name == "cohere" ? " A transcription under way goes on as it started." : ""))
+            print("\(name) is \(value) now." + (name != "rewind" ? " A transcription under way goes on as it started." : ""))
         }
     }
 

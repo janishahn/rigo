@@ -35,6 +35,10 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// The words the user gave to another speaker, in the order they did; the recognized words keep the speakers
     /// the speaker model found.
     public var speakerChanges: [SpeakerChange]
+    /// The recognized words the cleanup (`Cleanup`) wrote otherwise, by index: in another case or with other
+    /// punctuation, or empty where it left a word out; nil for a transcript it did not clean up. Corrections are of
+    /// this text.
+    public var cleanup: [Int: String]?
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -243,6 +247,7 @@ public struct Transcript: Codable, Sendable, Equatable {
         alternatives = try c.decodeIfPresent([Alternative].self, forKey: .alternatives)
         laughs = try c.decodeIfPresent([Laugh].self, forKey: .laughs)
         speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
+        cleanup = try c.decodeIfPresent([Int: String].self, forKey: .cleanup)
     }
 
     /// Each recognized word's speaker, with the user's changes.
@@ -328,10 +333,21 @@ public struct Transcript: Codable, Sendable, Equatable {
         return paragraphs
     }
 
-    /// The paragraph's text: the correction if there is one, else the recognized words.
+    /// The paragraph's text: the correction if there is one, else the recognized words as cleaned up.
     public func text(of paragraph: Paragraph) -> String {
-        edits.first { $0.words == paragraph.words }?.text
-            ?? words[paragraph.words].map(\.text).joined(separator: " ")
+        edits.first { $0.words == paragraph.words }?.text ?? cleaned(paragraph.words).map(\.text).joined(separator: " ")
+    }
+
+    /// The recognized words the cleanup kept, as it wrote them; in a paragraph it left none of, after a change of
+    /// speakers, all of them.
+    func cleaned(_ paragraph: Range<Int>) -> [(index: Int, text: String)] {
+        let out = kept(paragraph)
+        return out.isEmpty ? paragraph.map { ($0, words[$0].text) } : out
+    }
+
+    /// The recognized words the cleanup kept, as it wrote them.
+    func kept(_ range: Range<Int>) -> [(index: Int, text: String)] {
+        range.map { ($0, cleanup?[$0] ?? words[$0].text) }.filter { !$0.text.isEmpty }
     }
 
     /// The paragraph's words with their times. In a corrected paragraph, words the user left unchanged keep their
@@ -343,15 +359,18 @@ public struct Transcript: Codable, Sendable, Equatable {
 
     /// The paragraph's words as they read now, each with the recognized words it stands for.
     public func tokens(of paragraph: Paragraph) -> [Token] {
-        let recognized = words[paragraph.words]
-        guard let edit = edits.first(where: { $0.words == paragraph.words }) else {
-            return recognized.indices.map { Token(word: words[$0], recognized: $0..<$0 + 1, changed: false) }
+        let recognized = words[paragraph.words], base = cleaned(paragraph.words)
+        let unchanged = { (i: Int, text: String) in
+            var word = self.words[i]
+            word.text = text
+            return Token(word: word, recognized: i..<i + 1, changed: false)
         }
+        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return base.map(unchanged) }
         let typed = edit.text.split(whereSeparator: \.isWhitespace).map(String.init)
-        // The recognized word each typed word keeps, found by a diff of the two texts.
+        // The shown word each typed word keeps, found by a diff of the two texts.
         var kept = [Int?](repeating: nil, count: typed.count)
         var removed = Set<Int>(), inserted = Set<Int>()
-        for change in typed.difference(from: recognized.map(\.text)) {
+        for change in typed.difference(from: base.map(\.text)) {
             switch change {
             case .remove(let offset, _, _): removed.insert(offset)
             case .insert(let offset, _, _): inserted.insert(offset)
@@ -360,25 +379,36 @@ public struct Transcript: Codable, Sendable, Equatable {
         var old = 0
         for new in typed.indices where !inserted.contains(new) {
             while removed.contains(old) { old += 1 }
-            kept[new] = recognized.startIndex + old
+            kept[new] = old
             old += 1
         }
         var out: [Token] = []
-        var new = 0
+        var new = 0, last = -1
         while new < typed.count {
             if let k = kept[new] {
-                out.append(Token(word: words[k], recognized: k..<k + 1, changed: false))
+                out.append(unchanged(base[k].index, typed[new]))
+                last = k
                 new += 1
                 continue
             }
-            // A run of typed words replaces the recognized words between the kept word before and the one after,
-            // and spans their time; added words span the gap between their neighbours.
+            // A run of typed words replaces the shown words between the kept word before and the one after, and
+            // spans their time. Words the cleanup left out around them are not theirs; added words stand for those
+            // between their neighbours, and are them again if typed as recognized, or else span the gap.
             let run = new..<(typed[new...].indices.first { kept[$0] != nil } ?? typed.count)
-            let before = out.last { !$0.changed }?.recognized.upperBound ?? paragraph.words.lowerBound
-            let after = run.upperBound < typed.count ? kept[run.upperBound]! : paragraph.words.upperBound
+            let next = run.upperBound < typed.count ? kept[run.upperBound]! : base.count
+            let replaced = last + 1..<next
+            let gap = (last >= 0 ? base[last].index + 1 : paragraph.words.lowerBound)
+                ..< (next < base.count ? base[next].index : paragraph.words.upperBound)
+            if replaced.isEmpty, gap.count == run.count, zip(run, gap).allSatisfy({ Cleanup.key(typed[$0]) == Cleanup.key(words[$1].text) }) {
+                for (i, w) in zip(run, gap) { out.append(unchanged(w, typed[i])) }
+                new = run.upperBound
+                continue
+            }
+            let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].index
+            let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].index + 1
             let from = before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
             let to = before < after ? words[after - 1].end
-                : run.upperBound < typed.count ? words[kept[run.upperBound]!].start : recognized.last!.end
+                : next < base.count ? words[base[next].index].start : recognized.last!.end
             let step = max(0, to - from) / Double(run.count)
             for (n, i) in run.enumerated() {
                 let word = Word(

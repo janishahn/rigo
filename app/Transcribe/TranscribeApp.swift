@@ -120,9 +120,16 @@ func latestRelease() async throws -> (version: String, page: URL)? {
 
 struct SettingsView: View {
     @AppStorage(Transcriber.cohereKey) private var cohere = Transcriber.cohereByDefault
+    @AppStorage(Transcriber.cleanupKey) private var cleanup = true
 
     var body: some View {
         Form {
+            Toggle(isOn: $cleanup) {
+                Text("Clean up transcripts for reading")
+                Text(
+                    "Leaves out fillers, repeated words and restarted sentences, and fixes capitals and sentence ends where words went. Nothing is reworded, and “Show original transcript” shows every word. For German interviews; the model downloads once (580 MB). Applies to recordings transcribed from then on."
+                )
+            }
             Toggle(isOn: $cohere) {
                 Text("Transcribe unclear passages again with Cohere Transcribe")
                 Text(

@@ -26,6 +26,9 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     case old = "Old.transcribe"
     /// The current project as versions before speakers' roles wrote it.
     case beforeRoles = "BeforeRoles.transcribe"
+    /// The current project with the transcript cleaned up: words left out, one in a paragraph of its own, and one
+    /// capitalized.
+    case cleaned = "Cleaned.transcribe"
     /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
     /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"
@@ -202,7 +205,9 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
     let ranges = Set(paragraphs.map(\.words))
     #expect(t.edits.allSatisfy { ranges.contains($0.words) }, "\(step): a correction is not a paragraph's: \(t.edits.map(\.words))")
     #expect(Set(t.edits.map(\.words)).count == t.edits.count, "\(step): two corrections of one paragraph")
-    #expect(!t.edits.contains { $0.text == t.words[$0.words].map(\.text).joined(separator: " ") }, "\(step): a correction that changes nothing")
+    var uncorrected = t
+    uncorrected.edits = []
+    #expect(!t.edits.contains { edit in edit.text == uncorrected.text(of: paragraphs.first { $0.words == edit.words }!) }, "\(step): a correction that changes nothing")
     // Every address the command line reports names what it was read from.
     for p in paragraphs {
         #expect((try? t.words(at: Transcript.address(of: p)))?.words == p.words, "\(step): \(Transcript.address(of: p))")

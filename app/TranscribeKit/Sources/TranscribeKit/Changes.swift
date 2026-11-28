@@ -139,7 +139,7 @@ extension InterviewState {
                     // A paragraph the change split or joined goes back whole.
                     !(gone + back).contains(where: { $0.words != range && $0.words.overlaps(range) })
                 else { continue }
-                let recognized = now.words[range].map(\.text).joined(separator: " ")
+                let recognized = now.cleaned(range).map(\.text).joined(separator: " ")
                 let text = Self.merge(
                     gone.first { $0.words == range }?.text ?? recognized, now: now.edits[i].text,
                     back: back.first { $0.words == range }?.text ?? recognized)
@@ -193,6 +193,7 @@ extension InterviewState {
         restore(\.speakerColors)
         restore(\.recording)
         restore(\.recordingBookmark)
+        restore(\.cleanup)
         out.transcript = now
         return out
     }
@@ -351,11 +352,11 @@ extension Transcript {
     }
 
     /// Stores the text of the paragraph of recognized words `paragraph`, as a correction unless it is the recognized
-    /// text.
+    /// text as cleaned up.
     private mutating func store(_ text: String, in paragraph: Range<Int>) {
         // Corrections of paragraphs the words were in before a change of speakers go too.
         edits.removeAll { $0.words.overlaps(paragraph) }
-        if text != words[paragraph].map(\.text).joined(separator: " ") { edits.append(Edit(words: paragraph, text: text)) }
+        if text != cleaned(paragraph).map(\.text).joined(separator: " ") { edits.append(Edit(words: paragraph, text: text)) }
     }
 
     private static func notAsItWas(_ paragraph: Range<Int>) -> Refusal {
@@ -372,7 +373,7 @@ extension Transcript {
         var i = current.startIndex
         if !edits.contains(where: { $0.words == paragraph.words }) {
             // A recognized word may hold a space.
-            for word in words[paragraph.words] {
+            for word in cleaned(paragraph.words) {
                 let end = current.index(i, offsetBy: word.text.count)
                 runs.append(i..<end)
                 i = end < current.endIndex ? current.index(after: end) : end
@@ -466,10 +467,26 @@ extension Transcript {
     }
 
     /// Gives recognized words to a speaker. The paragraphs whose words change keep their text as it reads, with
-    /// its corrections.
+    /// its corrections. Words the cleanup left out between the words and their paragraph's start or end go with them.
     private mutating func assign(_ range: Range<Int>, to speaker: Int) throws {
         guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= words.count else {
             throw Refusal(message: "There are no words \(range.lowerBound)-\(range.upperBound - 1).")
+        }
+        var range = range
+        for paragraph in paragraphs where paragraph.words.overlaps(range) {
+            let shown = tokens(of: paragraph).map(\.recognized).filter { !$0.isEmpty }
+            let cleanup = self.cleanup
+            let hidden = { (words: Range<Int>) in words.allSatisfy { cleanup?[$0] == "" } }
+            if paragraph.words.contains(range.lowerBound), !shown.contains(where: { $0.lowerBound < range.lowerBound }),
+                hidden(paragraph.words.lowerBound..<range.lowerBound)
+            {
+                range = paragraph.words.lowerBound..<range.upperBound
+            }
+            if paragraph.words.contains(range.upperBound - 1), !shown.contains(where: { $0.upperBound > range.upperBound }),
+                hidden(range.upperBound..<paragraph.words.upperBound)
+            {
+                range = range.lowerBound..<paragraph.words.upperBound
+            }
         }
         guard speaker >= 0, speaker <= speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
         guard speakers[range].contains(where: { $0 != speaker }) else { return }
@@ -518,7 +535,10 @@ extension Transcript {
             if let recognized { q = new.firstIndex { $0.words.contains(recognized) } ?? q }
             texts[q].append((space, word))
         }
-        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) { store(joined(texts[q]), in: paragraph.words) }
+        // A paragraph of only words the cleanup left out reads as recognized.
+        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) && !(texts[q].isEmpty && self.kept(paragraph.words).isEmpty) {
+            store(joined(texts[q]), in: paragraph.words)
+        }
     }
 
     /// The mark at an address, with its paragraph and the paragraph's tokens.
@@ -695,6 +715,13 @@ extension Transcript {
         {
             if accept(match: i) { matches[i].state = .accepted }
         }
+    }
+
+    /// Adds a match found since the transcription. Words of it the cleanup left out come back, so it can be seen and
+    /// accepted.
+    public mutating func add(match: Match) {
+        matches.append(match)
+        for i in match.words where cleanup?[i] == "" { cleanup![i] = nil }
     }
 
     /// Replaces the recognized words of a match with its text in their paragraph, if they are unchanged there.

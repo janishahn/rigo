@@ -22,7 +22,7 @@ import TranscribeKit
         return t.text(of: t.paragraphs.first { $0.words.contains(word) }!)
     }
 
-    // MARK: Core ML prediction timeout during a long recording
+    // MARK: dec19ac
 
     @Test func predictionRecoversFromOneGenericFailure() async throws {
         var attempts = 0
@@ -57,6 +57,54 @@ import TranscribeKit
             }
         }
         #expect(attempts == 2)
+    }
+
+    // MARK: Cleanup (`Fixture.cleaned`: "also" (11), "Ja." (27, a paragraph of its own) and "Und" (28) left out)
+
+    @Test func correctionAfterWordsLeftOutIsOnlyOnTheWordItReplaces() throws {
+        var state = try Fixture.cleaned.state()
+        try state.apply(.text([.init(words: 10..<15, text: "Ja, dies war 1970.")]))
+        let t = state.transcript!
+        let changed = t.tokens(of: t.paragraphs[1]).filter(\.changed)
+        #expect(changed.map(\.recognized) == [12..<13] && changed.first?.word.start == 6.0)
+    }
+
+    @Test func wordsLeftOutAtParagraphEdgeGoWithWordsGivenToSpeaker() throws {
+        let state = try applying(.assign(29..<37, to: 0, paragraph: false), to: Fixture.cleaned.state())
+        #expect(!state.transcript!.paragraphs.contains { $0.words == 28..<29 })
+        #expect(text(state, at: 28) == "Ja. Dann kam Zwiggau und die Forschunk war weg. Wie haben Sie das erlebt?")
+    }
+
+    @Test func revertedCorrectionOfParagraphOfWordsLeftOutReadsAsBefore() throws {
+        let corrected = try applying(.words(27..<28, "Jo."), to: Fixture.cleaned.state())
+        let t = corrected.transcript!, p = t.paragraphs[3], tokens = t.tokens(of: p)
+        let mark = try #require(t.marks(in: p, tokens: tokens).first)
+        let reverted = try applying(.mark(t.address(of: mark, in: p, tokens: tokens), .revert), to: corrected)
+        #expect(text(reverted, at: 27) == "Ja.")
+    }
+
+    @Test func wordLeftOutTypedBackIsItsRecognizedWord() throws {
+        var state = try Fixture.cleaned.state()
+        let t0 = state.transcript!
+        var typed = t0.tokens(of: t0.paragraphs[1]).map(\.word.text)
+        typed.insert(t0.words[11].text, at: 1)
+        try state.apply(.text([.init(words: 10..<15, text: typed.joined(separator: " "))]))
+        let t = state.transcript!, tokens = t.tokens(of: t.paragraphs[1])
+        #expect(tokens.map(\.recognized) == (10..<15).map { $0..<$0 + 1 } && !tokens.contains(where: \.changed))
+        #expect(tokens[1].word.start == t.words[11].start)
+    }
+
+    @Test func matchFoundLaterOnWordLeftOutCanBeAccepted() throws {
+        var t = try Fixture.cleaned.state().transcript!
+        t.add(match: Transcript.Match(words: 11..<12, text: "Alsdorf", term: "Alsdorf", margin: 10))
+        t.acceptClearMatches()
+        #expect(t.text(of: t.paragraphs[1]).contains("Alsdorf"))
+    }
+
+    @Test func wordDeletedByHandStaysWithItsSpeaker() throws {
+        let deleted = try applying(.words(28..<29, ""))
+        let assigned = try applying(.assign(29..<37, to: 0, paragraph: false), to: deleted)
+        #expect(assigned.transcript!.speakers[28] == start.transcript!.speakers[28])
     }
 
     // MARK: f262657

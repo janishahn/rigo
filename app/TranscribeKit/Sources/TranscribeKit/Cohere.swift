@@ -142,15 +142,3 @@ enum Cohere {
         String(String.UnicodeScalarView(text.lowercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains)))
     }
 }
-
-enum CohereError: LocalizedError {
-    /// The server did not answer a download with the file asked for.
-    case download(URL, status: Int)
-
-    var errorDescription: String? {
-        switch self {
-        case .download(let url, let status):
-            "Cohere Transcribe could not be downloaded: \(url.host() ?? "the server") answered with status \(status)."
-        }
-    }
-}

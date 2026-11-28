@@ -16,7 +16,7 @@ commands.
   a sentence's end ends a subtitle; times run forward.
 - **Accuracy.** The `app` system of the benchmark matches `parakeet-v3` in WER and `nemotron3-offline` in DER.
 - **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
-  downloads (FluidAudio, `JudgeFiles.swift`, `CohereFiles.swift`) and Apple's speech assets for the second opinion,
+  downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second opinion,
   which macOS downloads (`SecondOpinion.swift`).
 
 ## Layers

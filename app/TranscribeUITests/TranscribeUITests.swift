@@ -71,6 +71,7 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(edits.contains { ($0["text"] as? String)?.hasSuffix("zuhört Ende") == true }, "\(edits)")
         XCTAssertNotNil(document["recordingBookmark"])
         XCTAssertNotNil(document["alternatives"], "no second opinion in the saved transcript")
+        XCTAssertNotNil(document["cleanup"], "no cleanup in the saved transcript")
 
         // After a relaunch, the saved project finds its recording again through the bookmark.
         app.terminate()

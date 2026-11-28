@@ -98,7 +98,7 @@ The project's window transcribes, one recording at a time across projects: a pro
 
 `project open --interview` shows the user an interview, and with `--at` a place in its transcript: a paragraph, words, or a mark from `review list`. The window comes to the front with the caret there, briefly highlighted. Use it when the user asks where something is, or should look at it.
 
-`transcribe settings` reads the app's settings, and `settings set` changes them: `cohere`, the switch in Settings, and `rewind`, the seconds the player goes back when it resumes, "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
+`transcribe settings` reads the app's settings, and `settings set` changes them: `cohere` and `cleanup`, the switches in Settings, and `rewind`, the seconds the player goes back when it resumes, "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
 When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder; `status` cannot see the question. Commands wait for the answer, 20 seconds for a project's window to open and five minutes for a recording. After that, once the user answered, the app may still do what the command asked: check with `transcribe project show` before running it again.
 
@@ -120,6 +120,19 @@ Every change prints the paragraphs it changed, before and after, as they read wi
 A change refuses when its address no longer fits, because the user or another change altered the transcript in between: read it again, then change it again.
 
 `clip` writes the recording of a paragraph, words or a mark to an .m4a or .wav file, with half a second before and after (`--context`): to listen to a passage with another tool, or to hand it to the user.
+
+### Cleaning up a transcript
+
+With the cleanup on (`transcribe settings`), the app cleans up German transcripts for reading: it leaves out fillers, repeated words and restarted sentences, and rewords nothing. `transcript show` reads the cleaned-up text; word numbers skip the words it left out, and "Show original transcript" (Ursprüngliches Transkript zeigen) shows them to the user.
+
+How far a transcript should be smoothed beyond that, rewording colloquial speech into written language, differs between researchers. When the user asks you to do it:
+
+- Ask which rules they follow, unless they said: a rule set such as Dresing & Pehl's or Kuckartz & Rädiker's, their own, or an example of a transcript they cleaned by hand.
+- Say first that your model reads the interview, and that it leaves the Mac if your model runs elsewhere.
+- Rewrite one paragraph at a time with `edit`. Show the user the first few with `--dry-run`, and go on once they agree with the style.
+- Keep every piece of content: short answers ("Ja, fünf"), names, numbers, negations, hedges and degree words ("eigentlich", "trotzdem", "noch einiges teurer"), and each speaker's perspective. Add nothing, summarize nothing, and move nothing to another paragraph.
+
+Each paragraph you rewrite is a correction, which the user sees, plays along with the recording, and can revert.
 
 ### Undo and history
 

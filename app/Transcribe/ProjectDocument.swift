@@ -242,7 +242,7 @@ final class ProjectDocument: ReferenceFileDocument {
         edits.closeTyping(id)
         changeTranscript(id) { transcript in
             for match in matches where !transcript.matches.contains(where: { $0.words.overlaps(match.words) }) {
-                transcript.matches.append(match)
+                transcript.add(match: match)
             }
             transcript.judgedTerms += terms.filter { !transcript.judgedTerms.contains($0) }
             transcript.acceptClearMatches()

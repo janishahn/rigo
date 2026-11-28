@@ -53,6 +53,17 @@ import TranscribeKit
         #expect(t.readings() == (try Fixture.interview.state().transcript!.readings()))
     }
 
+    @Test func cleanedReadsAsCleanedUp() throws {
+        let t = try Fixture.cleaned.state().transcript!
+        #expect(t.readings()[1] == "Ja, das war 1970.")
+        // A paragraph the cleanup left nothing of, after a change of speakers, reads as recognized.
+        #expect(t.readings()[3] == "Ja.")
+        #expect(t.readings()[4] == "Dann kam Zwiggau und die Forschunk war weg.")
+        // The words keep their times and marks.
+        let p = t.paragraphs[4]
+        #expect(t.words(of: p).first?.start == 17.0 && t.marks(in: p, tokens: t.tokens(of: p)).count == 2)
+    }
+
     @Test func oldProjectOpens() throws {
         let project = try Fixture.old.project()
         #expect(project.interviews.map(\.title) == ["Later", "Miner"])
@@ -68,7 +79,7 @@ import TranscribeKit
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         func rewritten<T: Codable>(_ type: T.Type, _ path: String) throws -> (read: NSDictionary, written: NSDictionary) {
-            let data = try Data(contentsOf: Fixture.interview.url.appending(path: path))
+            let data = try Data(contentsOf: Fixture.cleaned.url.appending(path: path))
             let written = try encoder.encode(JSONDecoder().decode(type, from: data))
             return try (JSONSerialization.jsonObject(with: data) as! NSDictionary, JSONSerialization.jsonObject(with: written) as! NSDictionary)
         }

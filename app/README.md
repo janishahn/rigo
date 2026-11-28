@@ -75,6 +75,19 @@ when their project opens. Each laugh is a tag in the text, in the transcript's l
 hears laughter, not whose it is, so that is left to the user. On the interview test set it found 5 of the 6 laughs
 the reference transcripts note, and 3 they do not.
 
+German transcripts are cleaned up for reading ("Cleaning up", the last step; Settings has a switch for it, on by
+default): fillers, repetitions and sentences started again lose their extra words, and where words went, the next
+word starts its sentence with a capital and a sentence's end moves to the word before. A word tagger does it,
+mmBERT-small (580 MB, downloaded once) with an adapter fine-tuned for this on public German conversations, run by the
+app's own code on MLX: it reads each paragraph once and gives every word the probability that it goes. It adds nothing
+and rewords nothing, and never leaves out a negation, a number in digits, a capitalized word within a sentence (a
+noun or name), a modal verb outside a phrase like "muss ich sagen", or words that wait for a check. The recognized words stay under the cleaned text, so playback still
+follows it, corrections are made to it, and "Show original transcript" shows what was said. On a 28-minute interview
+with a transcript cleaned by hand, it leaves out 168 of 3,112 words and brings the WER against that transcript from
+55.4 to 51.2 % (the hand-cleaned one also rewords a lot, which the cleanup never does). On an M3 that takes about five
+seconds. The model downloads
+with the first German transcript; other languages are not cleaned up yet.
+
 ## Editing
 
 - Correct the text in place; the breaks between paragraphs stay as they are.

@@ -758,6 +758,31 @@ struct TranscriptView: NSViewRepresentable {
 
         // MARK: Actions on marks
 
+        /// Shows and plays a mark of the review, which is on the words as they read. Where the original words are
+        /// shown, it selects the recognized words the mark covers, without its check.
+        func review(paragraph p: Int, mark: Mark) {
+            guard showsOriginal else {
+                focus(paragraph: p, mark: mark)
+                perform(.play, paragraph: p, mark: mark)
+                return
+            }
+            let read = transcript.tokens(of: paragraphs[p])[mark.tokens]
+            let covered = read.map(\.recognized).filter { !$0.isEmpty }, start = paragraphs[p].words.lowerBound
+            // The original words as shown are split at white space, which a recognized word may hold.
+            let shown = { (end: Int) in
+                self.transcript.words[start..<end].reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
+            }
+            guard let textView, let first = read.first, let last = read.last else { return }
+            if let from = covered.first?.lowerBound, let to = covered.last?.upperBound,
+                let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p)
+            {
+                textView.window?.makeFirstResponder(textView)
+                textView.setSelectedRange(range)
+                textView.scrollRangeToVisible(range)
+            }
+            editor.playClip(from: first.word.start, to: last.word.end)
+        }
+
         /// Selects the words of a mark, shows them, and offers what can be done with them.
         func focus(paragraph p: Int, mark: Mark) {
             guard let textView, let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }

@@ -100,8 +100,7 @@ struct ReviewPanel: View {
             }
             List(shown) { item in
                 Button {
-                    editor.transcriptView?.focus(paragraph: item.paragraph, mark: item.mark)
-                    editor.transcriptView?.perform(.play, paragraph: item.paragraph, mark: item.mark)
+                    editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
                 } label: {
                     HStack(alignment: .firstTextBaseline) {
                         row(item)
@@ -305,8 +304,7 @@ struct DictionaryPanel: View {
         tab = .review
         guard let first = items.first(where: { $0.mark.needsCheck && ReviewFilter.term(term).shows($0.mark, in: transcript) })
         else { return }
-        editor.transcriptView?.focus(paragraph: first.paragraph, mark: first.mark)
-        editor.transcriptView?.perform(.play, paragraph: first.paragraph, mark: first.mark)
+        editor.transcriptView?.review(paragraph: first.paragraph, mark: first.mark)
     }
 
     /// What the term found in the open transcript, or when it applies without one.

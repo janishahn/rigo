@@ -9,7 +9,7 @@ import TranscribeKit
     static let seeds = 0..<100
     static let steps = 60
 
-    @Test(arguments: [Fixture.interview, .old, .first, .edited], seeds)
+    @Test(arguments: [Fixture.interview, .cleaned, .old, .first, .edited], seeds)
     func randomEditing(_ fixture: Fixture, seed: Int) throws {
         var session = try Session(fixture)
         defer { session.removeSaved() }
@@ -298,7 +298,8 @@ func checkEffect(of change: Change, from before: InterviewState, to after: Inter
 }
 
 /// The words of `old` in the paragraphs of `new`, each with the recognized word it was written at: its own, the one
-/// before for words added after it, or its paragraph's first for words added at the start.
+/// before for words added after it, or its paragraph's first for words added at the start. A new paragraph of only
+/// words the cleanup left out reads as recognized.
 func moved(_ old: Transcript, into new: Transcript) -> [[String]] {
     let paragraphs = new.paragraphs
     var out = Array(repeating: [String](), count: paragraphs.count)
@@ -308,6 +309,10 @@ func moved(_ old: Transcript, into new: Transcript) -> [[String]] {
             if !token.recognized.isEmpty { anchor = token.recognized.lowerBound }
             out[paragraphs.firstIndex { $0.words.contains(anchor) }!] += token.word.text.split(whereSeparator: \.isWhitespace).map(String.init)
         }
+    }
+    for (q, p) in paragraphs.enumerated()
+    where out[q].isEmpty && !old.paragraphs.contains(p) && p.words.allSatisfy({ new.cleanup?[$0] == "" }) {
+        out[q] = new.words[p.words].map(\.text)
     }
     return out
 }

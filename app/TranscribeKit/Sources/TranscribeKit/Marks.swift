@@ -97,7 +97,8 @@ extension Transcript {
                 let term = matches.first {
                     $0.source == .dictionary && $0.state == .accepted && $0.words == token.recognized && $0.text == text
                 }?.term
-                let original = words[token.recognized].map(\.text).joined(separator: " ")
+                let original = cleaned(paragraph.words).filter { token.recognized.contains($0.index) }.map(\.text)
+                    .joined(separator: " ")
                 marks.append(Mark(kind: .correction(original: original, term: term), tokens: j..<end))
                 j = end
                 continue

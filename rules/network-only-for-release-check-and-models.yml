@@ -16,6 +16,6 @@ rule:
 ignores:
   - app/Transcribe/TranscribeApp.swift
   - app/TranscribeKit/Sources/TranscribeKit/JudgeFiles.swift
-  - app/TranscribeKit/Sources/TranscribeKit/CohereFiles.swift
+  - app/TranscribeKit/Sources/TranscribeKit/ModelFiles.swift
   - vendor/**
   - "**/.build/**"

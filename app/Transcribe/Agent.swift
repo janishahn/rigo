@@ -13,23 +13,27 @@ enum Agent {
     /// launch by the user.
     static let launchedKey = "launchedByAgent"
 
-    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe in Settings,
-    /// and how far the player goes back when it resumes ("Rewind on Resume").
-    static let settings: [(name: String, values: [String])] = [("cohere", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"])]
+    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe and the cleanup
+    /// in Settings, and how far the player goes back when it resumes ("Rewind on Resume").
+    static let settings: [(name: String, values: [String])] = [
+        ("cohere", ["on", "off"]), ("cleanup", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
+    ]
 
     /// A setting's value as the app has it.
     static func setting(_ name: String) -> String {
-        name == "cohere"
-            ? Transcriber.cohere ? "on" : "off"
-            : String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
+        switch name {
+        case "cohere": Transcriber.cohere ? "on" : "off"
+        case "cleanup": Transcriber.cleanup ? "on" : "off"
+        default: String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
+        }
     }
 
     /// Stores a setting, one of `settings` with one of its values, in this process's defaults, which are the app's.
     static func store(_ name: String, _ value: String) {
-        if name == "cohere" {
-            UserDefaults.standard.set(value == "on", forKey: Transcriber.cohereKey)
-        } else {
-            UserDefaults.standard.set(Double(value)!, forKey: "resumeRewind")
+        switch name {
+        case "cohere": UserDefaults.standard.set(value == "on", forKey: Transcriber.cohereKey)
+        case "cleanup": UserDefaults.standard.set(value == "on", forKey: Transcriber.cleanupKey)
+        default: UserDefaults.standard.set(Double(value)!, forKey: "resumeRewind")
         }
     }
 

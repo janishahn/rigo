@@ -20,6 +20,9 @@ public enum Pipeline {
         case downloadingJudge(Double)
         /// The first time with Cohere on only: downloading Cohere Transcribe (`Cohere`), about 2.4 GB.
         case downloadingCohere(Double)
+        /// The first German transcript with the cleanup on only, once everything else is done: downloading its
+        /// tagger (`Cleanup`), about 580 MB.
+        case downloadingCleanup(Double)
         case transcribing(Double)
         /// With Cohere on, the words are done: how much of the stretches Parakeet is least sure of Cohere has
         /// transcribed again, or nil while it loads.
@@ -32,6 +35,9 @@ public enum Pipeline {
         /// opinion on the words (`SecondOpinion`), or nil while it still loads. It started with the transcription, so
         /// it can be well on its way.
         case checkingWords(Double?)
+        /// Everything else is done: how much of the transcript the cleanup has gone through, or nil while its model
+        /// loads.
+        case cleaningUp(Double?)
     }
 
     /// Parakeet's decoder runs on the CPU while its encoder runs on the Neural Engine. Six chunk workers instead of
@@ -45,10 +51,11 @@ public enum Pipeline {
     /// Apple's recognizer listen too, in `alternatives`, each judged against the words it would replace (`Judge`), and
     /// in German Apple's words replace stretches where Parakeet left the language. With dictionary terms, it then finds
     /// the words that may be one of them and judges them against the audio, in `matches`; it does the same for names
-    /// the transcript has more than once (`recurringNames`). The matches are not applied. Cancelling the calling task
-    /// stops it within a model load, a chunk of audio or a stretch.
+    /// the transcript has more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
+    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded.
+    /// Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph.
     public static func transcribe(
-        _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false,
+        _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false, cleanup: Bool = false,
         stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
@@ -80,18 +87,7 @@ public enum Pipeline {
                     stage(.downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted))
                 }
             }
-        // The judge is needed for dictionary terms. Names it only suggests, and Apple's words it only weighs, so
-        // without its model there are no name suggestions and Apple's words are offered unweighed.
-        if !JudgeFiles.areDownloaded {
-            if !terms.isEmpty {
-                try await JudgeFiles.download { stage(.downloadingJudge($0)) }
-            } else {
-                try? await JudgeFiles.download { stage(.downloadingJudge($0)) }
-            }
-        }
-        if cohere && !CohereFiles.areDownloaded {
-            try await CohereFiles.download { stage(.downloadingCohere($0)) }
-        }
+        try await downloadModels(terms: terms, cohere: cohere, stage: stage)
         let judging = !terms.isEmpty || JudgeFiles.areDownloaded
         stage(.preparing)
         // Apple's recognizer needs the language. The first minute tells it, so it can listen from the start; its
@@ -125,7 +121,7 @@ public enum Pipeline {
             stage(.retranscribing(nil))
             recognized = try Cohere.retranscribe(
                 recognized, stretches: unsure, samples: try await recording(), language: language,
-                model: CohereTranscribeModel.fromDirectory(CohereFiles.directory)
+                model: CohereTranscribeModel.fromDirectory(ModelFiles.cohere.directory)
             ) { stage(.retranscribing($0)) }
             // MLX would otherwise keep the model's freed buffers, up to 2 GB, for reuse.
             Memory.clearCache()
@@ -195,7 +191,51 @@ public enum Pipeline {
         transcript.matches = matches + nameMatches
         transcript.alternatives = alternatives
         transcript.laughs = await laughs
+        transcript.cleanup = cleanup ? try await cleanedUp(transcript, stage: stage) : nil
         return transcript
+    }
+
+    /// The models the stages after the words need, which the speech models don't include.
+    static func downloadModels(terms: [String], cohere: Bool, stage: @escaping @Sendable (Stage) -> Void) async throws {
+        // The judge is needed for dictionary terms. Names it only suggests, and Apple's words it only weighs, so
+        // without its model there are no name suggestions and Apple's words are offered unweighed.
+        if !JudgeFiles.areDownloaded {
+            if !terms.isEmpty {
+                try await JudgeFiles.download { stage(.downloadingJudge($0)) }
+            } else {
+                try? await JudgeFiles.download { stage(.downloadingJudge($0)) }
+            }
+        }
+        if cohere && !ModelFiles.cohere.areDownloaded {
+            try await ModelFiles.cohere.download { stage(.downloadingCohere($0)) }
+        }
+    }
+
+    /// The cleanup of a German transcript (`Cleanup`), or nil in other languages, when its model can't be downloaded
+    /// or when it fails: then the transcript stays as it is. Its model downloads the first time, as other languages
+    /// don't need it.
+    static func cleanedUp(_ transcript: Transcript, stage: @escaping @Sendable (Stage) -> Void) async throws
+        -> [Int: String]?
+    {
+        guard transcript.language == .german else { return nil }
+        if !ModelFiles.cleanup.areDownloaded {
+            try? await ModelFiles.cleanup.download { stage(.downloadingCleanup($0)) }
+            try Task.checkCancellation()
+            guard ModelFiles.cleanup.areDownloaded else { return nil }
+        }
+        stage(.cleaningUp(nil))
+        defer { Memory.clearCache() }
+        do {
+            // MLX's errors would otherwise end the app.
+            return try withError {
+                let model = try Tagger(directory: ModelFiles.cleanup.directory, adapter: Cleanup.adapter)
+                return try Cleanup.cleanup(of: transcript, model: model) { stage(.cleaningUp($0)) }
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
     }
 
     /// Apple's second opinion, or nil where there is none: a language it does not know, or no model for it and no
@@ -317,7 +357,8 @@ public enum Pipeline {
     }
     public static var speakerModelIsDownloaded: Bool { speakerModelIsCached() }
     public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }
-    public static var cohereIsDownloaded: Bool { CohereFiles.areDownloaded }
+    public static var cohereIsDownloaded: Bool { ModelFiles.cohere.areDownloaded }
+    public static var cleanupIsDownloaded: Bool { ModelFiles.cleanup.areDownloaded }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
     /// compiled model.
