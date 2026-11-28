@@ -1,124 +1,130 @@
 # Transcribe
 
-A macOS app that transcribes interviews on the Mac: the words with NVIDIA Parakeet TDT 0.6B v3 and the speakers
-with NVIDIA Nemotron 3, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
-and GPU, and the passages it is least sure of again with Cohere Transcribe through MLX on the GPU. Nothing is
-uploaded; the models download once, about 700 MB, and 2.4 GB more for Cohere. Apart from that, the app only asks
-GitHub for its latest release when it starts, and says once when there is a newer version. The channels of a stereo
-recording are mixed, so that an interview recorded with a microphone per person, each on a channel, keeps both voices.
+Transcribe is a macOS app that transcribes interviews on the Mac. NVIDIA Parakeet TDT 0.6B v3 recognizes the words and
+NVIDIA Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on
+the Neural Engine and GPU. The passages the app is least sure of are transcribed again by Cohere Transcribe, through
+MLX on the GPU. Nothing is uploaded; the models download once, about 700 MB, 2.4 GB more for Cohere and 580 MB for
+the cleanup of German transcripts. Apart from that, the app only asks GitHub for its latest release when it starts,
+and says once when there is a newer version. The channels of a stereo recording are mixed, so that an interview
+recorded with a microphone per person, each on its own channel, keeps both voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
-files. It holds the interviews with their dictionaries and the stretches of their recordings that have played
-(`Project.json`) and their transcripts
-(`Transcripts/<id>.transcript`, JSON). Each interview has its own dictionary: adding a term checks that interview
-only. Each transcript keeps a bookmark to its recording but does not contain it, and it keeps the
-recognized words unchanged: corrections, speaker names and colours, words given to another speaker, confirmed words,
-dictionary matches and laughter are stored on top of them. Recordings added to a project are transcribed one after another,
-one at a time across projects, with a notification when one is done while the app is in the background. Closing the
-window does not stop them: it hides until the last is done, then closes, or comes back when a recording failed;
-meanwhile the start window lists the project with its progress and Stop. A project never saved is saved first, as
-closing asks whether to keep it. Quitting asks first, and what is left waits in the project until it opens again. A
-`.transcript` from an earlier version opens as a project with one interview, which File > Save As… saves as a new
-project; the `.transcript` itself stays as it was.
+files. `Project.json` holds the interviews with their dictionaries and the stretches of their recordings that have
+played, and `Transcripts/<id>.transcript` (JSON) holds each interview's transcript. Because each interview has its own
+dictionary, adding a term checks that interview only. A transcript keeps a bookmark to its recording but does not
+contain it. It also keeps the recognized words unchanged and stores everything else on top of them: corrections,
+speaker names and colours, words given to another speaker, confirmed words, dictionary matches and laughter.
 
-The design is a typed page with pencil marks. Uncertain words have a wavy underline,
-corrections a pencil line, suggestions and words heard differently a dotted one; each speaker's turn has a
-stroke down the margin; the recording is a pencil waveform coloured by speaker.
+Recordings added to a project are transcribed one after another, and only one at a time across all projects; a
+notification says when one is done while the app is in the background. Closing the window does not stop them. The
+window hides until the last recording is done and then closes, or comes back if a recording failed; meanwhile the
+start window lists the project with its progress and Stop. A project that was never saved is saved first, since
+closing asks whether to keep it. Quitting asks first, and the recordings left wait in the project until it opens
+again. A `.transcript` from an earlier version opens as a project with one interview; File > Save As… saves it as a
+new project and leaves the `.transcript` as it was.
+
+The design is a typed page with pencil marks. Uncertain words have a wavy underline, corrections a pencil line, and
+suggestions and words heard differently a dotted one. A stroke down the margin marks each speaker's turn, and the
+recording is a pencil waveform coloured by speaker.
 
 Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s
-whose words Parakeet is least sure of, and its words replace Parakeet's there ("Transcribing unclear passages again",
-after the words, before the speakers). Words both models have keep Parakeet's times; Cohere's other words share the
-time of the words they replace. On the benchmark's public interview sample (3.3 hours) that takes 40 % of the
-stretches and brings the WER from 17.6 to 15.4 %, from 21.6 to 19.2 % on oral history recorded far from the speakers;
-on the phone conversations from 14.9 to 13.2 % (`bench-run app+cohere`). Clean recordings have few such stretches and
-stay about the same (5.9 and 6.0 % on the interview set). On an M3, an hour of the sample then takes 4.7 instead of 2.2
-minutes, and transcribing takes about 3.6 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for
-Macs with more than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the
-transcript is Parakeet's alone.
+whose words Parakeet is least sure of, and its words replace Parakeet's there. This step ("Transcribing unclear
+passages again") comes after the words and before the speakers. Words both models have keep Parakeet's times, and
+Cohere's other words share the time of the words they replace. On the benchmark's public interview sample (3.3 hours),
+Cohere takes 40 % of the stretches and brings the WER from 17.6 to 15.4 %, and from 21.6 to 19.2 % on oral history
+recorded far from the speakers; on the phone conversations it brings it from 14.9 to 13.2 % (`bench-run app+cohere`).
+Clean recordings have few such stretches and stay about the same (5.9 and 6.0 % on the interview set). On an M3, an
+hour of the sample then takes 4.7 instead of 2.2 minutes, and transcribing takes about 3.6 GB more memory, 4 to 5 GB
+in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with 8 GB. When it is
+off, Cohere is not downloaded and the transcript is Parakeet's alone.
 
-While a recording is transcribed, Apple's recognizer on the Mac listens to it too, as a second opinion (the Speech
-framework; the system downloads its model for the language once; "Checking words", after the speakers, before the
-transcript opens). Words it heard the same are not marked. Where it heard something else, or nothing, the words are
-marked when a score finds them worth a check: it weighs Parakeet's confidence in them, how likely Parakeet finds
-Apple's words (scoring both against the audio as it scores dictionary terms), how many words differ, and whether the
-system spell checker rejects one of them. Apple's words are offered in place of marked words ("Heard differently":
-Return keeps the words, Tab replaces them), unless Parakeet finds them far less likely or Cohere wrote the words (there
-Apple's words are right about one time in ten); then the words keep a plain mark. The score's cut-off favours marks
-worth a check over finding every wrong word: on the public interview sample about 65 marks per 45 minutes, nine in ten
-of them on wrong words (a fifth of all wrong words), with Cohere on or off; on the interview test set 26 marks per 45
-minutes, 68 % of them on wrong words (`bench-second-opinion` in `../bench`). In
-German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating what
-was said; Apple's words take the place of those stretches before the dictionary terms are judged.
+While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
+opinion. The system downloads its model for the language once, and the step ("Checking words") comes after the
+speakers, before the transcript opens. Words Apple heard the same are not marked. Where it heard something else, or
+nothing, the words are marked when a score finds them worth a check. The score weighs Parakeet's confidence in them,
+how likely Parakeet finds Apple's words (scoring both against the audio as it scores dictionary terms), how many words
+differ, and whether the system spell checker rejects one of them. Apple's words are offered in place of marked words
+("Heard differently": Return keeps the words, Tab replaces them). The words keep a plain mark instead when Parakeet
+finds Apple's words far less likely, or when Cohere wrote the words (there Apple's words are right about one time in
+ten). The score's cut-off favours marks worth a check over finding every wrong word. On the public interview sample it
+makes about 65 marks per 45 minutes, nine in ten of them on wrong words (a fifth of all wrong words), with Cohere on or
+off; on the interview test set it makes 26 marks per 45 minutes, 68 % of them on wrong words (`bench-second-opinion` in
+`../bench`).
 
-Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms: where
-Parakeet finds one of them likelier than other words, it is suggested there ("Name used elsewhere in this interview"),
-never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 51 names, 23 of
-which make the text better and 6 worse (`bench-thresholds --system app+names`); 39 are in 26 hours of oral history
-full of place names.
+In German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating
+what was said. Apple's words take the place of those stretches before the dictionary terms are judged.
 
-A word corrected once is corrected further on. When the user replaces a recognized word with one other word and
-moves on to another paragraph, the same recognized word later in the interview is replaced too, where nobody has
-changed it or said it is right; a note says how many, and the first ⌘Z takes those back and keeps the correction. It
-is for words the recognizer made up: at least 4 letters, which the system spell checker knows neither in the
-transcript's language nor in English, corrected to a name or another word it does not know. Words are compared with
-their case, apart from the first letter, and each keeps its punctuation. On the benchmark's oral history (26 hours)
-that replaces 11 words an hour, 85 % of them rightly and none that was right; the others get the name in another form
-("Zwickau" where "Zwickauer" was said). On the Forschergeist podcasts it replaces 10 an hour, 98 % rightly; on the
-interview test set 4 an hour, on the Zenodo interviews and the phone conversations fewer than 1. Earlier words, the
-project's other interviews and the words Parakeet finds likely to be the corrected one (judged as dictionary terms are)
-are left alone: replacing those too also changed right words, on the Zenodo interviews more often than wrong ones.
+Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms. Where
+Parakeet finds one of them likelier than other words, the name is suggested there ("Name used elsewhere in this
+interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 51
+names: 23 make the text better and 6 make it worse (`bench-thresholds --system app+names`). 39 are in 26 hours of oral
+history full of place names.
+
+A word corrected once is corrected further on. When the user replaces a recognized word with one other word and moves
+on to another paragraph, the same recognized word later in the interview is replaced too, wherever nobody has changed
+it or said it is right. A note says how many were replaced, and the first ⌘Z takes those back but keeps the
+correction. This is meant for words the recognizer made up: words of at least 4 letters that the system spell checker
+knows neither in the transcript's language nor in English, corrected to a name or another word it does not know.
+Words are compared with their case, apart from the first letter, and each keeps its punctuation. On the benchmark's
+oral history (26 hours) this replaces 11 words an hour, 85 % of them rightly and none that was right; the others get
+the name in another form ("Zwickau" where "Zwickauer" was said). On the Forschergeist podcasts it replaces 10 an hour,
+98 % rightly; on the interview test set 4 an hour, and on the Zenodo interviews and the phone conversations fewer
+than 1. Earlier words, the project's other interviews and words Parakeet finds likely to be the corrected one (judged
+as dictionary terms are) are left alone: replacing those too also changed right words, on the Zenodo interviews more
+often than wrong ones.
 
 Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
-(SoundAnalysis) listens for it in a few seconds while the recording is transcribed; transcripts from before listen
-when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)" or
-"(laughter)" until someone says who laughed, then "(lacht)", "(Anna lacht)", "(beide lachen)". The classifier
-hears laughter, not whose it is, so that is left to the user. On the interview test set it found 5 of the 6 laughs
-the reference transcripts note, and 3 they do not.
+(SoundAnalysis) listens for it while the recording is transcribed, a few seconds' work; for transcripts from before,
+it listens when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)"
+or "(laughter)" until someone says who laughed, then "(lacht)", "(Anna lacht)", "(beide lachen)". The classifier
+hears laughter but cannot tell whose it is, so saying who laughed is left to the user. On the interview test set it
+found 5 of the 6 laughs the reference transcripts note, and 3 they do not.
 
 German transcripts are cleaned up for reading ("Cleaning up", the last step; Settings has a switch for it, on by
-default): fillers, repetitions and sentences started again lose their extra words, and where words went, the next
-word starts its sentence with a capital and a sentence's end moves to the word before. A word tagger does it,
-mmBERT-small (580 MB, downloaded once) with an adapter fine-tuned for this on public German conversations, run by the
-app's own code on MLX: it reads each paragraph once and gives every word the probability that it goes. It adds nothing
-and rewords nothing, and never leaves out a negation, a number in digits, a capitalized word within a sentence (a
-noun or name), a modal verb outside a phrase like "muss ich sagen", or words that wait for a check. The recognized words stay under the cleaned text, so playback still
-follows it, corrections are made to it, and "Show original transcript" shows what was said. On a 28-minute interview
-with a transcript cleaned by hand, it leaves out 168 of 3,112 words and brings the WER against that transcript from
-55.4 to 51.2 % (the hand-cleaned one also rewords a lot, which the cleanup never does). On an M3 that takes about five
-seconds. The model downloads
-with the first German transcript; other languages are not cleaned up yet.
+default). Fillers, repetitions and sentences started again lose their extra words. Where words went, the next word
+starts its sentence with a capital, and a sentence's end moves to the word before. A word tagger does this:
+mmBERT-small (580 MB, downloaded once) with an adapter fine-tuned for the task on public German conversations, run on
+MLX by the app's own code. It reads each paragraph once and gives every word the probability that it goes. It adds
+nothing and rewords nothing, and it never leaves out a negation, a number in digits, a capitalized word within a
+sentence (a noun or name), a modal verb outside a phrase like "muss ich sagen", or words that wait for a check. The
+recognized words stay under the cleaned text, so playback still follows it, corrections are made to it, and "Show
+original transcript" shows what was said. On a 28-minute interview with a transcript cleaned by hand, the tagger leaves
+out 168 of 3,112 words and brings the WER against that transcript from 55.4 to 51.2 %; the hand-cleaned transcript
+also rewords a lot, which the cleanup never does. On an M3 that takes about five seconds. The model downloads with the
+first German transcript; other languages are not cleaned up yet.
 
 ## Editing
 
 - Correct the text in place; the breaks between paragraphs stay as they are.
-- ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover.
-  Return says an uncertain word is right or accepts a suggestion; Delete dismisses a suggestion. The
-  inspector (Review) lists them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U
-  keeps to what it lists. A term in the Dictionary tab opens Review on that term. The context menu reverts a
-  correction.
+- ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover. Return
+  says an uncertain word is right or accepts a suggestion; Delete dismisses a suggestion. The inspector (Review) lists
+  them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U keeps to what it lists. A term
+  in the Dictionary tab opens Review on that term. The context menu reverts a correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
 - In an interview of one person, the speaker who asks is called Interviewer and the other Participant ("Befragte
-  Person" in German) until they have names. The app decides only when two speakers have 5 % of the words or more and
-  one asks 5 questions or more, at least twice as many per word. On the benchmark's interviews whose references say
-  who interviews, that gave the right roles in 27 of 30, and none in 3: two with three speakers and a podcast where
-  the guest asks too. Of 31 excerpts of 10 minutes, 14 got roles, all right (18 with Cohere), and the rest had too
-  few questions. No conversation got roles; a talk show with two hosts does, the one who asks more as Interviewer.
-  The Interviewer box in the speaker's popover swaps the roles, or takes them away.
+  Person" in German) until they have names. The app assigns these roles only when exactly two speakers have 5 % of the
+  words or more and one of them asks 5 questions or more, at least twice as many per word as the other. On the
+  benchmark's interviews whose references say who interviews, that gave the right roles in 27 of 30 and none in 3: two
+  with three speakers, and a podcast where the guest asks too. Of 31 excerpts of 10 minutes, 14 got roles, all right
+  (18 with Cohere); the rest had too few questions. No conversation got roles, but a talk show with two hosts does,
+  with the one who asks more as Interviewer. The Interviewer box in the speaker's popover swaps the roles, or takes
+  them away.
 - To give words to another speaker, or to a new one, select them and pick the speaker under Speaker of Selection in
   their context menu; with only the caret, Speaker of Paragraph gives the whole paragraph. The paragraphs split and
-  join to match and keep their corrections. The speaker model gives 0.3 to 0.8 % of the words of the benchmark's
+  join to match, and keep their corrections. The speaker model gives 0.3 to 0.8 % of the words of the benchmark's
   interviews to the wrong speaker, most of them short replies such as "ja" in the other speaker's paragraph.
 - A laughter tag moves and deletes as one piece. Its context menu plays it, says who laughed, or removes it; a word's
   context menu adds one after the word.
-- Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L
-  skip 3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from
-  there; the play button by a paragraph's time, shown under the pointer, plays that paragraph.
-- The sidebar says how much of each recording has played ("1:30 played", then "all played"): the marks find only a
+- Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L skip
+  3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from there. The
+  play button by a paragraph's time, shown under the pointer, plays that paragraph.
+- The sidebar says how much of each recording has played ("1:30 played", then "all played"). The marks find only a
   part of the wrong words, so a careful check means listening to all of it. A project opens on the interview shown
-  last, with the caret and the playhead where they were; that place is kept in the app's settings, not the project.
+  last, with the caret and the playhead where they were; that place is kept in the app's settings rather than in the
+  project.
 - Find in Project… (⇧⌘F), the field above the sidebar, finds text in all of the project's transcripts as they read,
-  ignoring case; the sidebar lists the places by interview. Choosing one shows it in its transcript while the keyboard
-  stays in the list, so ↓ goes on to the next, and ⌘↩ plays from it. `transcribe search` finds the same.
+  ignoring case, and the sidebar lists the places by interview. Choosing one shows it in its transcript while the
+  keyboard stays in the list, so ↓ goes on to the next and ⌘↩ plays from it. `transcribe search` finds the same.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Export
@@ -129,11 +135,12 @@ File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it 
 - Subtitles (.srt): lines of up to about 70 characters and 5.5 seconds.
 
 Timestamps go on every paragraph, on each speaker's turn, or nowhere. Word and plain text can follow the layout of
-Dresing & Pehl's (2023) or Kuckartz & Rädiker's (2024) transcription rules: each turn one paragraph, opened by I: for
-the interviewer and B: for who is interviewed, Dresing & Pehl's turns numbered to cite them by, Kuckartz & Rädiker's
-with the time at their end. Pauses, stress and unclear words stay the user's to mark: measured against human
-transcripts, up to 3 in 4 gaps of 3 s or more between words held speech the recognizer had missed. With several
-transcribed interviews, all of them can be exported into a folder at once; existing files are not overwritten.
+Dresing & Pehl's (2023) or Kuckartz & Rädiker's (2024) transcription rules. Both put each turn in one paragraph, opened
+by I: for the interviewer and B: for the person interviewed; Dresing & Pehl's layout numbers the turns to cite them by,
+and Kuckartz & Rädiker's puts the time at the end of each turn. Pauses, stress and unclear words are left for the user
+to mark: measured against human transcripts, up to 3 in 4 gaps of 3 s or more between words held speech the recognizer
+had missed. With several transcribed interviews, all of them can be exported into a folder at once; existing files are
+not overwritten.
 
 ## Requirements
 
@@ -150,27 +157,28 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
   `--second-opinion` and `--cohere` add those steps as the app runs them.
-- `Transcribe/` is the SwiftUI app. Its icon, `AppIcon.icon`, is an Icon Composer document; `make-icon.mjs` drew it.
+- `Transcribe/` is the SwiftUI app. Its icon, `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 
 ## Tests
 
 `TESTING.md` in the repository's root says what the tests protect and the rules for changes. `../check` builds with
-warnings as errors and runs SwiftLint, ast-grep, the `TranscribeKitTests` on checked-in fixtures (the edit model,
-stored formats, the command line's places and subtitles, without models) and Ruff, in about 20 seconds.
+warnings as errors and runs SwiftLint, ast-grep, the `TranscribeKitTests` and Ruff, in about 20 seconds. The
+`TranscribeKitTests` run without models on checked-in fixtures and cover the edit model, the stored formats, and the
+command line's places and subtitles.
 
 Before a release, and after changes to the pipeline or the windows, two tests run the real pipeline end to end:
 
-- `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices):
-  it adds it to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word, corrects
-  and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies and
-  pastes, locates the recording when the bookmark is gone, and it cancels a 10-minute version and transcribes again.
-  It closes a new project's window while it transcribes a 30-minute version: deleted when asked whether to keep it,
-  the project stops; saved, the start window shows it until it is done and closed; Stop and Quit stop it.
-  On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on, gives a word and
-  a paragraph to another speaker, finds a word in the project and goes through its places with ↓, and swaps the
-  roles of interviewer and participant.
+- `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices).
+  It adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
+  corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
+  and pastes, locates the recording when the bookmark is gone, and cancels a 10-minute version and transcribes it
+  again. It also closes a new project's window while it transcribes a 30-minute version: if the project is deleted
+  when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and closed; Stop
+  and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on,
+  gives a word and a paragraph to another speaker, finds a word in the project and goes through its places with ↓,
+  and swaps the roles of interviewer and participant. Run it with
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
-- The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets;
-  its WER must match `parakeet-v3` and its DER `nemotron3-offline` where they have rows: in `../bench`, remove
-  `results/*/app`, then `uv run bench-run app` and `uv run bench-score`.
+- The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
+  WER must match `parakeet-v3`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
+  `results/*/app`, then run `uv run bench-run app` and `uv run bench-score`.
