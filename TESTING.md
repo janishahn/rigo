@@ -14,7 +14,7 @@ commands.
   the address of the one before.
 - **Export.** Subtitles stay within about 70 characters and 5.5 seconds, apart from the word that crosses the limit;
   a sentence's end ends a subtitle; times run forward.
-- **Accuracy.** The `app` system of the benchmark matches `parakeet-v3` in WER and `nemotron3-offline` in DER.
+- **Accuracy.** The `app` system of the benchmark matches `parakeet-ultra` in WER and `nemotron3-offline` in DER.
 - **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
   downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second opinion,
   which macOS downloads (`SecondOpinion.swift`).
@@ -83,10 +83,10 @@ xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginVa
 ```
 
 The benchmark keeps results it has, so the app's are removed first; `bench-score` then prints the tables, where the
-`app` rows must match `parakeet-v3` in WER and `nemotron3-offline` in DER on the sets that have rows for them, over
+`app` rows must match `parakeet-ultra` in WER and `nemotron3-offline` in DER on the sets that have rows for them, over
 the same recordings: one that failed leaves a `.log` in its results folder and no result, and is left out of the
-scores, so in the `app`, `parakeet-v3` and `nemotron3-offline` folders every `.log` must have its `.json`.
+scores, so in the `app`, `parakeet-ultra` and `nemotron3-offline` folders every `.log` must have its `.json`.
 
 ```bash
-bash -c 'rm -rf results/*/app' && uv run bench-run app && uv run bench-score
+bash -c 'rm -rf results/*/app' && uv run bench-run parakeet-ultra app && uv run bench-score
 ```

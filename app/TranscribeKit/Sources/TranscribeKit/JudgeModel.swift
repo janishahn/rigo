@@ -2,7 +2,7 @@ import Accelerate
 import Foundation
 import Synchronization
 
-/// Parakeet TDT v3's prediction network and joint in fp32 on the CPU, to score texts against encoder frames
+/// Parakeet Ultra's prediction network and joint in fp32 on the CPU, to score texts against encoder frames
 /// exactly: log P(text | frames) summed over all TDT alignments.
 struct JudgeModel: Sendable {
     static let hidden = 640
@@ -11,7 +11,7 @@ struct JudgeModel: Sendable {
     static let outputs = 8198  // 8192 tokens, blank, 5 duration logits
     static let durations = [0, 1, 2, 3, 4]
 
-    /// The tensors of Parakeet's MLX weights the judge needs, with their shapes: 72 MB of 2.5 GB.
+    /// The tensors the judge needs, with their shapes, named as in Parakeet's MLX weights: 72 MB in fp32.
     static let tensors: [String: [Int]] = {
         let lstm = "decoder.prediction.dec_rnn.lstm."
         return [

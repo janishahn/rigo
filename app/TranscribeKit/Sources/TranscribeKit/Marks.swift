@@ -18,7 +18,7 @@ extension Transcript {
     /// public interview sample: they are likelier wrong the lower their lowest confidence, the likelier the judge finds
     /// what was heard instead, the more words differ, and when the spell checker rejects one of them; less so where
     /// nothing was heard. Its cut-off favours marks worth checking over covering more wrong words: with Cohere on or
-    /// off, about nine in ten marks are on wrong words on the public sample and the phone sets, about 65 marks per 45
+    /// off, about nine in ten marks are on wrong words on the public sample and the phone sets, about 55 marks per 45
     /// minutes on the public sample. Without the judge's margin, whether a word is below 0.6 confidence.
     public func needsCheck(_ alternative: Alternative) -> Bool {
         let confidence = Double(words[alternative.words].map(\.confidence).min()!)

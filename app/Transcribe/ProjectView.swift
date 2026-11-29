@@ -563,12 +563,12 @@ struct ProgressDetail: View {
     @State private var height: CGFloat = 0
 
     /// The download size of both speech models, of the dictionary's part of the speech model, and of Cohere Transcribe.
-    static let modelMegabytes = 1030.0
-    static let judgeMegabytes = 72.0
+    static let modelMegabytes = 830.0
+    static let judgeMegabytes = 36.0
     static let cohereMegabytes = 2421.0
     static let cleanupMegabytes = 581.0
 
-    enum Step: CaseIterable { case download, load, transcribe, retranscribe, speakers, words, cleanup, done }
+    enum Step: CaseIterable { case download, load, transcribe, words, retranscribe, speakers, cleanup, done }
     enum State { case todo, now, done, failed }
 
     var body: some View {

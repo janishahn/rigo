@@ -38,10 +38,12 @@ func joinTokens(_ tokens: [Word]) -> [Word] {
 /// text); more workers gain nothing.
 let parakeetWorkers = 6
 
-func parakeetResult(_ audio: URL) async throws -> ASRResult {
+/// Parakeet v3, or the compiled models of a model that runs as v3 in `directory`.
+func parakeetResult(_ audio: URL, from directory: URL? = nil) async throws -> ASRResult {
     let version = AsrModelVersion.v3
     let asr = AsrManager(config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize, parallelChunkConcurrency: parakeetWorkers))
-    try await asr.loadModels(try await AsrModels.downloadAndLoad(version: version))
+    if let directory { try await asr.loadModels(try AsrModels.loadLocal(from: directory, version: version)) }
+    else { try await asr.loadModels(try await AsrModels.downloadAndLoad(version: version)) }
     var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
     return try await asr.transcribe(audio, decoderState: &state)
 }
@@ -218,6 +220,9 @@ let audio = URL(fileURLWithPath: args[2])
 let out = URL(fileURLWithPath: args[4])
 switch args[1] {
 case "parakeet-v3": try JSONEncoder().encode(["words": words(try await parakeetResult(audio))]).write(to: out)
+case "parakeet-ultra":
+    let models = URL(fileURLWithPath: args[5])
+    try JSONEncoder().encode(["words": words(try await parakeetResult(audio, from: models))]).write(to: out)
 case "parakeet-v3+judge", "parakeet-v3+judge-absent":
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys

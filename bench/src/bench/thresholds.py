@@ -43,8 +43,9 @@ def sweep(set_name, system):
     files = []
     for path in sorted((RESULTS / set_name / system).glob("*.json")):
         result = json.loads(path.read_text())
-        # Candidates index the words before replacement: the parakeet-v3 words of the same file and settings.
-        words = json.loads((RESULTS / set_name / "parakeet-v3" / path.name).read_text())["words"]
+        # Candidates index the words before replacement: those of the same speech model, file and settings.
+        asr = "parakeet-v3" if system.startswith("parakeet-v3") else "parakeet-ultra"
+        words = json.loads((RESULTS / set_name / asr / path.name).read_text())["words"]
         for c in result["candidates"]:
             assert " ".join(w["text"] for w in words[c["i"] : c["j"]]) == c["span"], (path, c)
         files.append((rows[path.stem], words, result))

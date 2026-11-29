@@ -4,13 +4,17 @@ import NaturalLanguage
 
 /// Cohere Transcribe, a larger speech model (2B parameters, in MLX at 8 bits), transcribes again the stretches of the
 /// recording Parakeet is least sure of, and its words replace Parakeet's there. It is wrong less often where the audio
-/// is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from 17.6 to 15.4 %, from 21.6 to
-/// 19.2 on oral history recorded far from the speakers; clean recordings have few such stretches and stay as they
-/// were. On an M3 it adds about 2.5 minutes per hour of that sample and 3.6 GB of memory while it runs.
+/// is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from 16.2 to 14.9 %, from 19.9 to
+/// 18.8 on oral history recorded far from the speakers. Clean recordings have few such stretches and change little,
+/// but not always for the better: on the interview test set, 6.3 to 6.7 %. On an M3 it adds about 1.5 minutes per hour
+/// of that sample and 3.9 GB of memory while it runs.
 enum Cohere {
-    /// Stretches whose words have a mean confidence below this are transcribed again: 40 % of those of the public
-    /// interview sample.
-    static let below: Float = 0.912
+    /// With Apple's words (`SecondOpinion`), stretches whose words they differ from in at least this many word edits
+    /// per word of ours are transcribed again: 40 % of the time of the public interview sample's stretches.
+    static let disagreeing = 0.155
+    /// Without them, stretches whose words have a mean confidence below this: as much of the sample. Where Apple heard
+    /// differently tells better where Cohere helps: the sample's WER is 14.9 % that way and 15.2 % this way.
+    static let below: Float = 0.9457
     /// The languages of both models.
     static let languages: Set<String> = ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "el"]
     /// Words Cohere now and then puts between those it hears, as labels from its training data: "Input transcript
@@ -34,11 +38,39 @@ enum Cohere {
         return stretches
     }
 
-    /// The stretches Parakeet is least sure of.
-    static func unsure(_ words: [Transcript.Word]) -> [Range<Int>] {
+    /// The stretches Parakeet is least sure of: by where Apple heard differently when it heard words, otherwise by
+    /// Parakeet's confidence. Words are compared without case and punctuation, Apple's in the audio Cohere would hear.
+    static func unsure(_ words: [Transcript.Word], heard: [SecondOpinion.Word]?) -> [Range<Int>] {
         stretches(words).filter { stretch in
-            words[stretch].map(\.confidence).reduce(0, +) / Float(stretch.count) < below
+            guard let heard, !heard.isEmpty else { return words[stretch].map(\.confidence).reduce(0, +) / Float(stretch.count) < below }
+            let (from, to) = clip(stretch, of: words)
+            let ours = words[stretch].map { key($0.text) }.filter { !$0.isEmpty }
+            let theirs = heard.filter { (from..<to).contains(($0.start + $0.end) / 2) }.map { key($0.text) }
+                .filter { !$0.isEmpty }
+            return Double(edits(ours, theirs)) / Double(max(ours.count, 1)) >= disagreeing
         }
+    }
+
+    /// The fewest words to insert, remove or replace to turn one list into the other.
+    static func edits(_ a: [String], _ b: [String]) -> Int {
+        var previous = Array(0...b.count)
+        for (i, x) in a.enumerated() {
+            var current = [i + 1]
+            for (j, y) in b.enumerated() {
+                current.append(min(previous[j + 1] + 1, current[j] + 1, previous[j] + (x == y ? 0 : 1)))
+            }
+            previous = current
+        }
+        return previous[b.count]
+    }
+
+    /// The audio of a stretch Cohere hears, in seconds: halfway to the words around it, but at most a second beyond
+    /// its own.
+    static func clip(_ stretch: Range<Int>, of words: [Transcript.Word]) -> (from: Double, to: Double) {
+        let first = words[stretch.lowerBound], last = words[stretch.upperBound - 1]
+        let before = stretch.lowerBound > 0 ? words[stretch.lowerBound - 1].end : 0
+        let after = stretch.upperBound < words.count ? words[stretch.upperBound].start : .infinity
+        return (max((before + first.start) / 2, first.start - 1), min((last.end + after) / 2, last.end + 1))
     }
 
     /// The language of the words, if Cohere knows it.
@@ -49,8 +81,7 @@ enum Cohere {
     }
 
     /// The words with Cohere's in place of those of the stretches, reporting the fraction of the stretches' time done.
-    /// Each stretch's audio reaches halfway to the words around it, but at most a second beyond its own. Cancelling the
-    /// calling task stops it within a stretch.
+    /// Each stretch's audio is its `clip`. Cancelling the calling task stops it within a stretch.
     static func retranscribe(
         _ words: [Transcript.Word], stretches: [Range<Int>], samples: [Float], language: String,
         model: CohereTranscribeModel, progress: (Double) -> Void
@@ -62,13 +93,10 @@ enum Cohere {
         for stretch in stretches {
             try Task.checkCancellation()
             let first = words[stretch.lowerBound], last = words[stretch.upperBound - 1]
-            let before = stretch.lowerBound > 0 ? words[stretch.lowerBound - 1].end : 0
-            let after = stretch.upperBound < words.count ? words[stretch.upperBound].start : .infinity
-            let from = max((before + first.start) / 2, first.start - 1)
-            let to = min((last.end + after) / 2, last.end + 1)
-            let clip = Array(samples[min(samples.count, Int(from * 16000))..<min(samples.count, Int(to * 16000))])
+            let (from, to) = clip(stretch, of: words)
+            let audio = Array(samples[min(samples.count, Int(from * 16000))..<min(samples.count, Int(to * 16000))])
             out += words[kept..<stretch.lowerBound]
-            out += merge(words[stretch], unlabelled(model.words(of: clip, language: language)), from: from, to: to)
+            out += merge(words[stretch], unlabelled(model.words(of: audio, language: language)), from: from, to: to)
             kept = stretch.upperBound
             done += last.end - first.start
             progress(done / max(total, 1))

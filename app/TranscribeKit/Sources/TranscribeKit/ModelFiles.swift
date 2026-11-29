@@ -17,6 +17,24 @@ struct ModelFiles: Sendable {
         self.files = files
     }
 
+    /// Parakeet Ultra, the speech model: Moondream's further training of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in
+    /// FluidInference's Core ML conversion, which has v3's files and runs as v3 does. Its compiled models, which load
+    /// as they are, and its vocabulary.
+    static let parakeet = ModelFiles(
+        name: "Parakeet", repository: "FluidInference/parakeet-ultra-coreml",
+        commit: "95eaa59a39d4394f047a4dc5cce480388a60d1b6",
+        files: [
+            ("Decoder.mlmodelc/analytics/coremldata.bin", 243), ("Decoder.mlmodelc/coremldata.bin", 560),
+            ("Decoder.mlmodelc/model.mil", 13110), ("Decoder.mlmodelc/weights/weight.bin", 23_604_992),
+            ("Encoder.mlmodelc/analytics/coremldata.bin", 243), ("Encoder.mlmodelc/coremldata.bin", 514),
+            ("Encoder.mlmodelc/model.mil", 1_002_653), ("Encoder.mlmodelc/weights/weight.bin", 594_211_328),
+            ("JointDecisionv3.mlmodelc/analytics/coremldata.bin", 243), ("JointDecisionv3.mlmodelc/coremldata.bin", 592),
+            ("JointDecisionv3.mlmodelc/model.mil", 11777), ("JointDecisionv3.mlmodelc/weights/weight.bin", 12_642_764),
+            ("Preprocessor.mlmodelc/analytics/coremldata.bin", 243), ("Preprocessor.mlmodelc/coremldata.bin", 486),
+            ("Preprocessor.mlmodelc/metadata.json", 2841), ("Preprocessor.mlmodelc/model.mil", 28181),
+            ("Preprocessor.mlmodelc/weights/weight.bin", 491_072), ("parakeet_vocab.json", 151_122),
+        ])
+
     /// Cohere Transcribe (`Cohere`): speech-swift's 8-bit MLX conversion.
     static let cohere = ModelFiles(
         name: "Cohere", repository: "aufklarer/Cohere-Transcribe-2B-MLX-8bit",
@@ -33,7 +51,12 @@ struct ModelFiles: Sendable {
         files: [("tokenizer.json", 17_525_329), ("model.safetensors", 563_604_304)])
 
     var areDownloaded: Bool {
-        files.allSatisfy { FileManager.default.fileExists(atPath: directory.appending(path: $0.0).path) }
+        files.allSatisfy { isComplete(directory.appending(path: $0.0), size: $0.1) }
+    }
+
+    /// Whether a file is there with its size; one cut short on the disk since is downloaded again.
+    private func isComplete(_ file: URL, size: Int) -> Bool {
+        (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == size
     }
 
     /// Downloads the files that are missing, reporting the fraction of their bytes done. A file is moved into place
@@ -45,7 +68,10 @@ struct ModelFiles: Sendable {
         var done = 0
         for (name, size) in files {
             let file = directory.appending(path: name)
-            if !FileManager.default.fileExists(atPath: file.path) {
+            if !isComplete(file, size: size) {
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.createDirectory(
+                    at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let base = done
                 try await download(source.appending(path: name), size: size, to: file) {
                     progress(Double(base + $0) / total)

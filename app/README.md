@@ -1,10 +1,11 @@
 # Transcribe
 
-Transcribe is a macOS app that transcribes interviews on the Mac. NVIDIA Parakeet TDT 0.6B v3 recognizes the words and
-NVIDIA Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on
-the Neural Engine and GPU. The passages the app is least sure of are transcribed again by Cohere Transcribe, through
-MLX on the GPU. Nothing is uploaded; the models download once, about 700 MB, 2.4 GB more for Cohere and 580 MB for
-the cleanup of German transcripts. Apart from that, the app only asks GitHub for its latest release when it starts,
+Transcribe is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA
+Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the
+Neural Engine and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further
+training of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages the app is
+least sure of are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the models
+download once, about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. Apart from that, the app only asks GitHub for its latest release when it starts,
 and says once when there is a newer version. The channels of a stereo recording are mixed, so that an interview
 recorded with a microphone per person, each on its own channel, keeps both voices.
 
@@ -28,37 +29,41 @@ suggestions and words heard differently a dotted one. A stroke down the margin m
 recording is a pencil waveform coloured by speaker.
 
 Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s
-whose words Parakeet is least sure of, and its words replace Parakeet's there. This step ("Transcribing unclear
-passages again") comes after the words and before the speakers. Words both models have keep Parakeet's times, and
-Cohere's other words share the time of the words they replace. On the benchmark's public interview sample (3.3 hours),
-Cohere takes 40 % of the stretches and brings the WER from 17.6 to 15.4 %, and from 21.6 to 19.2 % on oral history
-recorded far from the speakers; on the phone conversations it brings it from 14.9 to 13.2 % (`bench-run app+cohere`).
-Clean recordings have few such stretches and stay about the same (5.9 and 6.0 % on the interview set). On an M3, an
-hour of the sample then takes 4.7 instead of 2.2 minutes, and transcribing takes about 3.6 GB more memory, 4 to 5 GB
-in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with 8 GB. When it is
-off, Cohere is not downloaded and the transcript is Parakeet's alone.
+where Apple's recognizer (below) heard Parakeet's words most differently, and its words replace Parakeet's there. A
+stretch qualifies when it takes at least 0.155 word edits per word to turn Parakeet's words into Apple's; where Apple
+did not listen, when Parakeet's mean confidence in its words is below 0.9457. Both take 40 % of the time in the
+stretches of the benchmark's public interview sample, but where Apple heard differently tells better where Cohere helps: 14.9 % WER
+that way, 15.2 % by the confidence. This step ("Transcribing unclear passages again") comes after Apple has listened
+and before the speakers. Words both models have keep Parakeet's times, and Cohere's other words share the time of the
+words they replace. On the public interview sample (3.3 hours), Cohere brings the WER from 16.2 to 14.9 %, and from
+19.9 to 18.8 % on oral history recorded far from the speakers; on the phone conversations it stays about the same
+(12.7 and 13.2 %, 14.2 and 14.1 %; `bench-run app+cohere`). Clean recordings have few such stretches, but on the
+interview test set the WER goes from 6.3 to 6.7 %, mostly in one interview where Cohere adds words nobody said. On an
+M3, an hour of the sample then takes 2.9 instead of 1.4 minutes, and transcribing takes about 3.9 GB more memory, 4
+to 5 GB in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with 8 GB.
+When it is off, Cohere is not downloaded and the transcript is Parakeet's alone.
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
-opinion. The system downloads its model for the language once, and the step ("Checking words") comes after the
-speakers, before the transcript opens. Words Apple heard the same are not marked. Where it heard something else, or
+opinion. The system downloads its model for the language once, and the step ("Checking words") comes right after
+Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it heard something else, or
 nothing, the words are marked when a score finds them worth a check. The score weighs Parakeet's confidence in them,
 how likely Parakeet finds Apple's words (scoring both against the audio as it scores dictionary terms), how many words
 differ, and whether the system spell checker rejects one of them. Apple's words are offered in place of marked words
 ("Heard differently": Return keeps the words, Tab replaces them). The words keep a plain mark instead when Parakeet
 finds Apple's words far less likely, or when Cohere wrote the words (there Apple's words are right about one time in
 ten). The score's cut-off favours marks worth a check over finding every wrong word. On the public interview sample it
-makes about 65 marks per 45 minutes, nine in ten of them on wrong words (a fifth of all wrong words), with Cohere on or
-off; on the interview test set it makes 26 marks per 45 minutes, 68 % of them on wrong words (`bench-second-opinion` in
-`../bench`).
+makes about 55 marks per 45 minutes, nine in ten of them on wrong words (a sixth of all wrong words), with Cohere on or
+off; on the interview test set it makes 16 to 20 marks per 45 minutes, about 70 % of them on wrong words
+(`bench-second-opinion` in `../bench`).
 
 In German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating
 what was said. Apple's words take the place of those stretches before the dictionary terms are judged.
 
 Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms. Where
 Parakeet finds one of them likelier than other words, the name is suggested there ("Name used elsewhere in this
-interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 51
-names: 23 make the text better and 6 make it worse (`bench-thresholds --system app+names`). 39 are in 26 hours of oral
-history full of place names.
+interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 35
+names: 26 make the text better and 1 makes it worse (`bench-thresholds --system app+names`). 30 are in 26 hours of oral
+history full of place names. With Parakeet v3 it was 51 names, 6 of them worse.
 
 A word corrected once is corrected further on. When the user replaces a recognized word with one other word and moves
 on to another paragraph, the same recognized word later in the interview is replaced too, wherever nobody has changed
@@ -180,5 +185,5 @@ Before a release, and after changes to the pipeline or the windows, two tests ru
   `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
-  WER must match `parakeet-v3`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
-  `results/*/app`, then run `uv run bench-run app` and `uv run bench-score`.
+  WER must match `parakeet-ultra`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
+  `results/*/app`, then run `uv run bench-run parakeet-ultra app` and `uv run bench-score`.

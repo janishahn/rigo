@@ -581,13 +581,13 @@ enum CLI {
         }
         let models = [
             Model(
-                name: "Parakeet, the speech model", downloaded: Pipeline.speechModelIsDownloaded, size: "460 MB",
+                name: "Parakeet, the speech model", downloaded: Pipeline.speechModelIsDownloaded, size: "630 MB",
                 needed: "with the first transcription"),
             Model(
                 name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded, size: "190 MB",
                 needed: "with the first transcription"),
             Model(
-                name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "72 MB",
+                name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "36 MB",
                 needed: "with the first transcription, or the first dictionary check"),
             Model(
                 name: "Cohere Transcribe", downloaded: Pipeline.cohereIsDownloaded, size: "2.4 GB",

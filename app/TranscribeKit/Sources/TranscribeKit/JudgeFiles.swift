@@ -2,18 +2,36 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// The judge's files: the tensors of Parakeet TDT v3 it needs (72 MB of the 2.5 GB weights) and the tokenizer, from
-/// the MLX conversion on Hugging Face at a fixed commit, which the thresholds were measured with. They download the
-/// first time a dictionary is used, into Application Support.
+/// The judge's files: the tensors of Parakeet Ultra it needs (36 MB of its 1.3 GB weights, 72 MB once in fp32), from
+/// Moondream's weights on Hugging Face, and the tokenizer, which Ultra has from v3, from v3's MLX conversion; each at
+/// a fixed commit, which the thresholds were measured with. They download the first time, into Application Support.
 enum JudgeFiles {
-    static let commit = "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"
-    static let source = URL(string: "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/\(commit)/")!
+    static let commit = "73175eb7aeb0d82f1e2a6b53b3aabc10a90bcd0b"
+    static let source = URL(string: "https://huggingface.co/moondream/parakeet-ultra/resolve/\(commit)/model.safetensors")!
+    static let tokenizerSource = URL(
+        string: "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/tokenizer.model")!
     static let directory = URL.applicationSupportDirectory.appending(path: "Transcribe/Judge/\(commit)/")
-    /// Only the judge's tensors, in fp32, as safetensors.
+    /// Only the judge's tensors, in fp32 and with the names of Parakeet's MLX weights, as safetensors.
     static let weights = directory.appending(path: "judge.safetensors")
     static let tokenizer = directory.appending(path: "tokenizer.model")
     /// The tokenizer's SHA-256, as Hugging Face lists it, so a wrong download is never parsed.
     static let tokenizerSHA256 = "eacec2b0a77f336d4a2ca4a25a7047575d3c2b74de47e997f4c205126ed3135e"
+    /// The tensors of Ultra's weights each of the judge's tensors (`JudgeModel.tensors`) is made of, in fp16 or fp32:
+    /// one, or the LSTM's two biases, which the judge adds up.
+    static let sources: [String: [String]] = {
+        let lstm = "decoder.prediction.dec_rnn.lstm."
+        return [
+            "decoder.prediction.embed.weight": ["decoder.embedding.weight"],
+            lstm + "0.Wx": ["decoder.lstm.weight_ih_l0"], lstm + "0.Wh": ["decoder.lstm.weight_hh_l0"],
+            lstm + "0.bias": ["decoder.lstm.bias_ih_l0", "decoder.lstm.bias_hh_l0"],
+            lstm + "1.Wx": ["decoder.lstm.weight_ih_l1"], lstm + "1.Wh": ["decoder.lstm.weight_hh_l1"],
+            lstm + "1.bias": ["decoder.lstm.bias_ih_l1", "decoder.lstm.bias_hh_l1"],
+            "joint.enc.weight": ["encoder_projector.weight"], "joint.enc.bias": ["encoder_projector.bias"],
+            "joint.pred.weight": ["decoder.decoder_projector.weight"],
+            "joint.pred.bias": ["decoder.decoder_projector.bias"],
+            "joint.joint_net.2.weight": ["joint.head.weight"], "joint.joint_net.2.bias": ["joint.head.bias"],
+        ]
+    }()
 
     static var areDownloaded: Bool {
         [weights, tokenizer].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
@@ -25,7 +43,7 @@ enum JudgeFiles {
         progress(0)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: tokenizer.path) {
-            let url = source.appending(path: "tokenizer.model")
+            let url = tokenizerSource
             let (data, response) = try await URLSession.shared.data(from: url)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else { throw JudgeError.download(url, status: status) }
@@ -39,17 +57,18 @@ enum JudgeFiles {
         }
     }
 
-    /// Reads the judge's tensors from the model's safetensors with range requests: its header, then each run of
-    /// adjacent tensors the judge needs.
+    /// Reads the tensors the judge's are made of from Ultra's safetensors with range requests: its header, then each
+    /// run of adjacent tensors needed. Writes the judge's in fp32.
     private static func downloadWeights(progress: @escaping @Sendable (Double) -> Void) async throws {
-        let url = source.appending(path: "model.safetensors")
-        let length = try await bytes(0..<8, of: url)
+        let length = try await bytes(0..<8, of: source)
         let headerLength = Int(length.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) })
-        let header = try await SafeTensors(length + bytes(8..<8 + headerLength, of: url), url: url)
-        try header.check(JudgeModel.tensors)
+        let header = try await SafeTensors(length + bytes(8..<8 + headerLength, of: source), url: source)
+        let shapes = Dictionary(uniqueKeysWithValues: sources.flatMap { name, parts in
+            parts.map { ($0, JudgeModel.tensors[name]!) }
+        })
+        try header.check(shapes, dtypes: ["F16": 2, "F32": 4])
         var runs: [(bytes: Range<Int>, names: [String])] = []
-        let names = JudgeModel.tensors.keys.sorted { header.range(of: $0).lowerBound < header.range(of: $1).lowerBound }
-        for name in names {
+        for name in shapes.keys.sorted(by: { header.range(of: $0).lowerBound < header.range(of: $1).lowerBound }) {
             let range = header.range(of: name)
             if let last = runs.last, last.bytes.upperBound == range.lowerBound {
                 runs[runs.count - 1] = (last.bytes.lowerBound..<range.upperBound, last.names + [name])
@@ -58,19 +77,38 @@ enum JudgeFiles {
             }
         }
         let total = runs.map(\.bytes.count).reduce(0, +)
-        var data = Data(capacity: total)
-        var tensors: [String: SafeTensors.Tensor] = [:]
+        var done = 0
+        var values: [String: [Float]] = [:]
         for run in runs {
-            let base = data.count
+            let base = done
+            let data = try await bytes(run.bytes, of: source) { progress(Double(base + $0) / Double(total)) }
             for name in run.names {
-                let range = header.range(of: name), tensor = header.tensors[name]!
-                let start = base + range.lowerBound - run.bytes.lowerBound
-                tensors[name] = SafeTensors.Tensor(
-                    dtype: tensor.dtype, shape: tensor.shape, offsets: [start, start + range.count])
+                let range = header.range(of: name)
+                let tensor = data[range.lowerBound - run.bytes.lowerBound + data.startIndex..<range.upperBound
+                    - run.bytes.lowerBound + data.startIndex]
+                values[name] = header.tensors[name]!.dtype == "F16"
+                    ? copied(tensor, as: Float16.self).map(Float.init) : copied(tensor, as: Float.self)
             }
-            data += try await bytes(run.bytes, of: url) { progress(Double(base + $0) / Double(total)) }
+            done += run.bytes.count
+        }
+        var data = Data()
+        var tensors: [String: SafeTensors.Tensor] = [:]
+        for (name, shape) in JudgeModel.tensors.sorted(by: { $0.key < $1.key }) {
+            let parts = sources[name]!.map { values[$0]! }
+            let sum = parts.dropFirst().reduce(parts[0]) { zip($0, $1).map(+) }
+            tensors[name] = SafeTensors.Tensor(dtype: "F32", shape: shape, offsets: [data.count, data.count + 4 * sum.count])
+            data += sum.withUnsafeBytes { Data($0) }
         }
         try SafeTensors.file(tensors, data: data).write(to: weights, options: .atomic)
+    }
+
+    /// The values of the bytes, which need not be aligned for them.
+    private static func copied<T>(_ bytes: Data, as type: T.Type) -> [T] {
+        let count = bytes.count / MemoryLayout<T>.size
+        return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
+            _ = bytes.copyBytes(to: buffer)
+            initialized = count
+        }
     }
 
     /// Bytes `range` of the file at `url`. `received` gets the number of bytes received so far as they arrive, which
@@ -167,11 +205,13 @@ struct SafeTensors {
         dataStart = 8 + length
     }
 
-    /// Whether each of the tensors is there with its shape in fp32; the ranges of the others are not used.
-    func check(_ shapes: [String: [Int]]) throws {
+    /// Whether each of the tensors is there with its shape, in one of the `dtypes`, given with their sizes in bytes;
+    /// the ranges of the others are not used.
+    func check(_ shapes: [String: [Int]], dtypes: [String: Int] = ["F32": 4]) throws {
         for (name, shape) in shapes {
-            guard let tensor = tensors[name], tensor.dtype == "F32", tensor.shape == shape, tensor.offsets.count == 2,
-                tensor.offsets[0] >= 0, tensor.offsets[1] - tensor.offsets[0] == 4 * shape.reduce(1, *)
+            guard let tensor = tensors[name], let size = dtypes[tensor.dtype], tensor.shape == shape,
+                tensor.offsets.count == 2, tensor.offsets[0] >= 0,
+                tensor.offsets[1] - tensor.offsets[0] == size * shape.reduce(1, *)
             else { throw JudgeError.badFile(url) }
         }
     }

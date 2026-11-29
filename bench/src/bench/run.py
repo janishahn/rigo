@@ -19,6 +19,8 @@ SWIFT_BIN = SWIFT / ".build/release/bench-swift"
 APP_KIT = BENCH.parent / "app" / "TranscribeKit"
 APP_BIN = APP_KIT / ".build/release/transcribe"
 HEAD_MODEL = BENCH / "data" / "models" / "joint-head.mlmodelc"  # made by bench.export_head
+# The commit of the app's speech model, `ModelFiles.parakeet`.
+ULTRA = ("FluidInference/parakeet-ultra-coreml", "95eaa59a39d4394f047a4dc5cce480388a60d1b6")
 
 ASR_SETS = [
     "de-read",
@@ -45,6 +47,9 @@ PUBLIC_SAMPLE = ["de-public-sample"]
 LAUGH_SETS = ["de-interviews", "de-zenodo-vr", "de-wismut", "de-wismut-phone"]
 SYSTEMS = {
     "parakeet-v3": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
+    # Moondream's further training of v3, the app's speech model, from FluidInference's Core ML conversion at the
+    # app's commit (`ModelFiles.parakeet`).
+    "parakeet-ultra": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "apple": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "whisper-turbo": ASR_SETS + PUBLIC_SAMPLE,
     "qwen3-asr-1.7b": ASR_SETS,
@@ -84,6 +89,7 @@ SYSTEMS = {
 AUTO, REVIEW = 0.0, -5.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
+    "parakeet-ultra",
     "parakeet-v3+judge",
     "parakeet-v3+judge-absent",
     "apple",
@@ -252,6 +258,10 @@ def run(system, set_name):
             extra = [vocab]
         elif "+judge" in system:
             extra = [vocab, HEAD_MODEL]
+        elif system == "parakeet-ultra":
+            from huggingface_hub import snapshot_download
+
+            extra = [snapshot_download(ULTRA[0], revision=ULTRA[1])]
         else:
             extra = []
         vocab.write_text(json.dumps(vocabulary(rows[0]), ensure_ascii=False))
