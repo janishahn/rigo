@@ -472,11 +472,22 @@ struct TranscriptView: NSViewRepresentable {
             laughTags[p] = tags
             if showsOriginal {
                 tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
-                marks[p] = tokens[p].indices.compactMap { j in
-                    let word = tokens[p][j].word, index = tokens[p][j].recognized.lowerBound
-                    return transcript.isUncertain(index)
-                        ? Mark(kind: .uncertain(words: index..<index + 1, confidence: word.confidence), tokens: j..<j + 1)
-                        : nil
+                // Uncertain words marked together as they read are marked together here too, so that they have the
+                // same address.
+                let together = transcript.marks(in: paragraphs[p], tokens: transcript.tokens(of: paragraphs[p]))
+                    .compactMap { mark -> Range<Int>? in
+                        if case .uncertain(let words, _) = mark.kind { words } else { nil }
+                    }
+                marks[p] = []
+                var j = 0
+                while j < tokens[p].count {
+                    let index = tokens[p][j].recognized.lowerBound
+                    let words = together.first { $0.lowerBound == index } ?? index..<index + 1
+                    if words.count > 1 || transcript.isUncertain(index) {
+                        let confidence = transcript.words[words].map(\.confidence).min()!
+                        marks[p].append(Mark(kind: .uncertain(words: words, confidence: confidence), tokens: j..<j + words.count))
+                    }
+                    j += words.count
                 }
             } else {
                 tokens[p] = transcript.tokens(of: paragraphs[p])
@@ -889,7 +900,7 @@ struct TranscriptView: NSViewRepresentable {
             // A mark at the caret is next, but not one whose words are selected: ⌘U showed it, and Escape closed it.
             let isAfter = { (item: (Int, Mark)) in
                 item.0 > here.paragraph || (item.0 == here.paragraph && item.1.tokens.lowerBound > here.token)
-                    || (item.0 == here.paragraph && item.1.tokens.lowerBound == here.token && self.checking == nil
+                    || (item.0 == here.paragraph && item.1.tokens.contains(here.token) && self.checking == nil
                         && selection.length == 0)
             }
             let isBefore = { (item: (Int, Mark)) in

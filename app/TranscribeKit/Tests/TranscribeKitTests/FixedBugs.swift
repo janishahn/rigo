@@ -2,7 +2,7 @@ import CoreML
 @testable import FluidAudio
 import Foundation
 import Testing
-import TranscribeKit
+@testable import TranscribeKit
 
 /// Bugs that were fixed, each as the example that showed it, on the current fixture (`Fixture.interview`): its
 /// paragraphs are p0-9, p10-14, p15-26 (with two laughs at 15.9), p27-27, p28-36, p37-41 and p42-48.
@@ -242,5 +242,33 @@ import TranscribeKit
         #expect(three.transcript!.laughs!.prefix(3) == [laughs[0], laughs[1], laughs[0]])
         let removed = try applying(.laugh(old: laughs[1], new: nil), to: three)
         #expect(removed.undoing(three, removed) == three)
+    }
+
+    // MARK: Differences across paragraphs
+
+    @Test func differenceGoingOnInTheNextParagraphIsOneMarkInEach() throws {
+        var state = start
+        state.transcript!.alternatives!.append(.init(words: 14..<17, text: "1971. Meine Väter", margin: 5, misspelled: true))
+        let t = state.transcript!
+        let addresses = t.paragraphs.map { p in
+            let tokens = t.tokens(of: p)
+            return t.marks(in: p, tokens: tokens).map { t.address(of: $0, in: p, tokens: tokens) }
+        }
+        #expect(addresses[1].contains("u14") && addresses[2].contains("u15-16") && !addresses[2].contains("u15"))
+        let confirmed = try applying(.mark("u15-16", .confirm), to: state)
+        #expect(confirmed.transcript!.confirmed.isSuperset(of: 15..<17))
+    }
+
+    // MARK: Cohere's loops
+
+    @Test func cohereRunningInALoopKeepsOurWords() {
+        let ours = ["Die", "Umschichtung", "der", "Betriebe."].enumerated().map {
+            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
+        }
+        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
+        let loop = heard(["Die"] + Array(repeating: ["Umschichtung", "der"], count: 4).flatMap { $0 } + ["Betriebe."])
+        #expect(Cohere.replacing(ours[...], with: loop, from: 0, to: 4) == ours)
+        let other = Cohere.replacing(ours[...], with: heard(["Die", "Umschichtung", "des", "Betriebs."]), from: 0, to: 4)
+        #expect(other.map(\.text) == ["Die", "Umschichtung", "des", "Betriebs."])
     }
 }

@@ -96,7 +96,7 @@ enum Cohere {
             let (from, to) = clip(stretch, of: words)
             let audio = Array(samples[min(samples.count, Int(from * 16000))..<min(samples.count, Int(to * 16000))])
             out += words[kept..<stretch.lowerBound]
-            out += merge(words[stretch], unlabelled(model.words(of: audio, language: language)), from: from, to: to)
+            out += replacing(words[stretch], with: unlabelled(model.words(of: audio, language: language)), from: from, to: to)
             kept = stretch.upperBound
             done += last.end - first.start
             progress(done / max(total, 1))
@@ -148,6 +148,24 @@ enum Cohere {
             }
         }
         return out
+    }
+
+    /// Cohere's words for a stretch of ours (`merge`), or ours where Cohere runs in a loop that ours do not have. On
+    /// the benchmark's phone conversations one stretch does, whose 173 words take the WER from 12.2 to 13.2 %; no
+    /// other stretch of the benchmark's routed sets.
+    static func replacing(
+        _ ours: ArraySlice<Transcript.Word>, with theirs: [(text: String, probability: Float)], from: Double, to: Double
+    ) -> [Transcript.Word] {
+        loops(theirs.map(\.text)).isSubset(of: loops(ours.map(\.text))) ? merge(ours, theirs, from: from, to: to) : Array(ours)
+    }
+
+    /// The pairs of words that come four times in a row, compared without case and punctuation.
+    static func loops(_ texts: [String]) -> Set<[String]> {
+        let keys = texts.map(key).filter { !$0.isEmpty }
+        return Set((0..<max(keys.count - 7, 0)).compactMap { i in
+            let pair = Array(keys[i..<i + 2])
+            return Array(keys[i..<i + 8]) == pair + pair + pair + pair ? pair : nil
+        })
     }
 
     /// Cohere's words without its `labels`.

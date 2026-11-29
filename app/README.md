@@ -2,12 +2,13 @@
 
 Transcribe is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA
 Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the
-Neural Engine and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further
-training of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages the app is
-least sure of are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the models
-download once, about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. Apart from that, the app only asks GitHub for its latest release when it starts,
-and says once when there is a newer version. The channels of a stereo recording are mixed, so that an interview
-recorded with a microphone per person, each on its own channel, keeps both voices.
+Neural Engine and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training
+of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages the app is least sure
+of are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the models download once,
+about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. Apart from that, the app only
+asks GitHub for its latest release when it starts, and says once when there is a newer version. The channels of a stereo
+recording are mixed, so that an interview recorded with a microphone per person, each on its own channel, keeps both
+voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. `Project.json` holds the interviews with their dictionaries and the stretches of their recordings that have
@@ -28,33 +29,36 @@ The design is a typed page with pencil marks. Uncertain words have a wavy underl
 suggestions and words heard differently a dotted one. A stroke down the margin marks each speaker's turn, and the
 recording is a pencil waveform coloured by speaker.
 
-Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s
-where Apple's recognizer (below) heard Parakeet's words most differently, and its words replace Parakeet's there. A
-stretch qualifies when it takes at least 0.155 word edits per word to turn Parakeet's words into Apple's; where Apple
-did not listen, when Parakeet's mean confidence in its words is below 0.9457. Both take 40 % of the time in the
-stretches of the benchmark's public interview sample, but where Apple heard differently tells better where Cohere helps: 14.9 % WER
-that way, 15.2 % by the confidence. This step ("Transcribing unclear passages again") comes after Apple has listened
-and before the speakers. Words both models have keep Parakeet's times, and Cohere's other words share the time of the
-words they replace. On the public interview sample (3.3 hours), Cohere brings the WER from 16.2 to 14.9 %, and from
-19.9 to 18.8 % on oral history recorded far from the speakers; on the phone conversations it stays about the same
-(12.7 and 13.2 %, 14.2 and 14.1 %; `bench-run app+cohere`). Clean recordings have few such stretches, but on the
-interview test set the WER goes from 6.3 to 6.7 %, mostly in one interview where Cohere adds words nobody said. On an
-M3, an hour of the sample then takes 2.9 instead of 1.4 minutes, and transcribing takes about 3.9 GB more memory, 4
-to 5 GB in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with 8 GB.
-When it is off, Cohere is not downloaded and the transcript is Parakeet's alone.
+Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s where
+Apple's recognizer (below) heard Parakeet's words most differently, and its words replace Parakeet's there. A stretch
+qualifies when it takes at least 0.155 word edits per word to turn Parakeet's words into Apple's; where Apple did not
+listen, when Parakeet's mean confidence in its words is below 0.9457. Both take 40 % of the time in the stretches of the
+benchmark's public interview sample, but where Apple heard differently tells better where Cohere helps: 14.9 % WER that
+way, 15.2 % by the confidence. This step ("Transcribing unclear passages again") comes after Apple has listened and
+before the speakers. Words both models have keep Parakeet's times, and Cohere's other words share the time of the words
+they replace. On the public interview sample (3.3 hours), Cohere brings the WER from 16.2 to 14.9 %, and from 19.9 to
+18.8 % on oral history recorded far from the speakers; on the phone conversations from 12.7 to 12.2 % and from 14.2 to
+14.1 % (`bench-run app+cohere`). Where Cohere runs in a loop, writing a pair of words four times in a row that Parakeet
+did not, the stretch keeps Parakeet's words; that happens once on the phone conversations. Clean recordings have few
+such stretches, but on the interview test set the WER goes from 6.3 to 6.7 %, mostly in one interview where Cohere adds
+words nobody said. On an M3, an hour of the sample then takes 2.9 instead of 1.4 minutes, and transcribing takes about
+3.9 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off
+for those with 8 GB. When it is off, Cohere is not downloaded and the transcript is Parakeet's alone.
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
 opinion. The system downloads its model for the language once, and the step ("Checking words") comes right after
-Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it heard something else, or
-nothing, the words are marked when a score finds them worth a check. The score weighs Parakeet's confidence in them,
-how likely Parakeet finds Apple's words (scoring both against the audio as it scores dictionary terms), how many words
-differ, and whether the system spell checker rejects one of them. Apple's words are offered in place of marked words
-("Heard differently": Return keeps the words, Tab replaces them). The words keep a plain mark instead when Parakeet
-finds Apple's words far less likely, or when Cohere wrote the words (there Apple's words are right about one time in
-ten). The score's cut-off favours marks worth a check over finding every wrong word. On the public interview sample it
-makes about 55 marks per 45 minutes, nine in ten of them on wrong words (a sixth of all wrong words), with Cohere on or
-off; on the interview test set it makes 16 to 20 marks per 45 minutes, about 70 % of them on wrong words
-(`bench-second-opinion` in `../bench`).
+Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
+heard something else, or nothing, the words are marked when a score finds them worth a check. The score weighs
+Parakeet's confidence in them, how likely Parakeet finds Apple's words (scoring both against the audio as it scores
+dictionary terms), how many words differ, and whether the system spell checker rejects one of them. Apple's words are
+offered in place of marked words ("Heard differently": Return keeps the words, Tab replaces them). The words keep a
+plain mark instead when Parakeet finds Apple's words far less likely, or when Cohere wrote the words (there Apple's
+words are right about one time in ten). Words that cannot be offered together, as they go on in the next paragraph or
+some of them were changed or confirmed, keep one plain mark for those in a row, not one each: on the public sample the
+editor then stops at 63 places per 45 minutes instead of 106, on the same words. The score's cut-off favours marks worth
+a check over finding every wrong word. On the public interview sample it makes about 55 marks per 45 minutes, nine in
+ten of them on wrong words (a sixth of all wrong words), with Cohere on or off; on the interview test set it makes 16 to
+20 marks per 45 minutes, about 70 % of them on wrong words (`bench-second-opinion` in `../bench`).
 
 In German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating
 what was said. Apple's words take the place of those stretches before the dictionary terms are judged.

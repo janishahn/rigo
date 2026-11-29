@@ -134,9 +134,28 @@ extension Transcript {
                 continue
             }
             if uncertain(word) {
+                // A difference that does not fit as a whole (it goes on in the next paragraph, or some of its words
+                // were changed, confirmed, left out or suggested otherwise): its uncertain words in a row, marked
+                // together.
+                let suggested = { (word: Int) in
+                    self.matches.contains { $0.state == .pending && $0.words.contains(word) }
+                }
+                var end = j + 1
+                if let a = open?.first(where: { alternatives![$0].words.contains(word) }), !suggested(word) {
+                    while end < tokens.count, !tokens[end].changed,
+                        tokens[end].recognized.lowerBound == word + end - j,
+                        alternatives![a].words.contains(word + end - j), uncertain(word + end - j),
+                        !suggested(word + end - j)
+                    {
+                        end += 1
+                    }
+                }
+                let marked = word..<word + end - j
                 marks.append(Mark(
-                    kind: .uncertain(words: word..<word + 1, confidence: token.word.confidence),
-                    tokens: j..<j + 1))
+                    kind: .uncertain(words: marked, confidence: words[marked].map(\.confidence).min()!),
+                    tokens: j..<end))
+                j = end
+                continue
             }
             j += 1
         }
