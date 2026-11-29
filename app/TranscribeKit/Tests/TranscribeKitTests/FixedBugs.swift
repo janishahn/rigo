@@ -274,35 +274,21 @@ import Testing
 
     // MARK: Models earlier versions left
 
-    @Test func modelsEarlierVersionsDownloadedAreDeletedButNotOthers() throws {
+    @Test func modelsEarlierVersionsDownloadedAreDeletedOnlyInTheAppsFolder() throws {
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
-        let make = { (path: String) in
+        let paths = [
+            "Transcribe/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
+            "Transcribe/Judge/\(JudgeFiles.commit)/judge.safetensors",
+            "FluidAudio/Models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
+        ]
+        for path in paths {
             let file = support.appending(path: path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: file)
         }
-        let exists = { (path: String) in FileManager.default.fileExists(atPath: support.appending(path: path).path(percentEncoded: false)) }
-        let v3 = "FluidAudio/Models/parakeet-tdt-0.6b-v3/"
-        for path in ["Encoder.mlmodelc/model.mil", "Decoder.mlmodelc/model.mil", "JointDecisionv3.mlmodelc/model.mil",
-                     "Preprocessor.mlmodelc/model.mil", "config.json", "parakeet_vocab.json"] {
-            try make(v3 + path)
-        }
-        try make("Transcribe/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors")
-        try make("Transcribe/Judge/\(JudgeFiles.commit)/judge.safetensors")
-        try make("FluidAudio/Models/nemotron-3-diarization/learnable_sil_emb.bin")
         Pipeline.removeUnusedModels(in: support)
-        #expect(!exists(v3) && !exists("Transcribe/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"))
-        #expect(exists("Transcribe/Judge/\(JudgeFiles.commit)") && exists("FluidAudio/Models/nemotron-3-diarization"))
-
-        try make(v3 + "config.json")
-        Pipeline.removeUnusedModels(in: support)
-        #expect(exists(v3 + "config.json"))
-        for path in ["Encoder.mlmodelc/model.mil", "Decoder.mlmodelc/model.mil", "JointDecisionv3.mlmodelc/model.mil",
-                     "Preprocessor.mlmodelc/model.mil", "Encoder_v2.mlmodelc/model.mil"] {
-            try make(v3 + path)
-        }
-        Pipeline.removeUnusedModels(in: support)
-        #expect(exists(v3 + "Encoder.mlmodelc"))
+        #expect(paths.map { FileManager.default.fileExists(atPath: support.appending(path: $0).path(percentEncoded: false)) }
+            == [false, true, true])
     }
 }

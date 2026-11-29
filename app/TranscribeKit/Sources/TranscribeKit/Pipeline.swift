@@ -377,22 +377,12 @@ public enum Pipeline {
     public static var cohereIsDownloaded: Bool { ModelFiles.cohere.areDownloaded }
     public static var cleanupIsDownloaded: Bool { ModelFiles.cleanup.areDownloaded }
 
-    /// Deletes the models that earlier versions of the app downloaded and this one does not use. In the app's own
-    /// folder, those of the commits they used. Parakeet v3 they had FluidAudio download into its folder, which other
-    /// apps and tools share: there it goes only while it holds what they downloaded and nothing else, so a copy with
-    /// other files stays. Another app that uses those same files has FluidAudio download them again.
+    /// Deletes the models that earlier versions of the app downloaded into its own folder and this one does not use:
+    /// the folders of the commits they used. Parakeet v3, which they had FluidAudio download into its folder, stays:
+    /// other apps share that folder, and nothing tells whose copy it is.
     public static func removeUnusedModels(in support: URL = .applicationSupportDirectory) {
-        var unused = [support.appending(path: "Transcribe/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15")]
-        let v3 = support.appending(path: "FluidAudio/Models/parakeet-tdt-0.6b-v3")
-        let downloaded = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc"]
-        if let names = try? FileManager.default.contentsOfDirectory(atPath: v3.path(percentEncoded: false)),
-            Set(downloaded).isSubset(of: names), names.allSatisfy({
-                downloaded.contains($0) || $0.hasSuffix(".json") || $0.hasSuffix(".txt") || $0 == ".DS_Store"
-            })
-        {
-            unused.append(v3)
-        }
-        for folder in unused { try? FileManager.default.removeItem(at: folder) }
+        let unused = ["Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"]
+        for folder in unused { try? FileManager.default.removeItem(at: support.appending(path: "Transcribe/\(folder)")) }
     }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
