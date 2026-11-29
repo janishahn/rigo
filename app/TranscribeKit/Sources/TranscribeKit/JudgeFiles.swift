@@ -87,7 +87,7 @@ enum JudgeFiles {
                 let tensor = data[range.lowerBound - run.bytes.lowerBound + data.startIndex..<range.upperBound
                     - run.bytes.lowerBound + data.startIndex]
                 values[name] = header.tensors[name]!.dtype == "F16"
-                    ? copied(tensor, as: Float16.self).map(Float.init) : copied(tensor, as: Float.self)
+                    ? halves(tensor) : copied(tensor, as: Float.self)
             }
             done += run.bytes.count
         }
@@ -100,6 +100,16 @@ enum JudgeFiles {
             data += sum.withUnsafeBytes { Data($0) }
         }
         try SafeTensors.file(tensors, data: data).write(to: weights, options: .atomic)
+    }
+
+    /// The values of fp16 bytes. Intel Macs have no Float16; the app needs Apple Silicon, and this only lets a
+    /// universal build compile.
+    private static func halves(_ bytes: Data) -> [Float] {
+        #if arch(arm64)
+        copied(bytes, as: Float16.self).map { Float($0) }
+        #else
+        fatalError("Float16 needs Apple Silicon")
+        #endif
     }
 
     /// The values of the bytes, which need not be aligned for them.
