@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TranscribeKit
 
 /// The app's repository on GitHub, for issues and releases.
 let repository = "janishahn/transcribe"
@@ -58,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentServer.start()
         AgentCommand.repair()
+        Task.detached(priority: .background) { Pipeline.removeUnusedModels() }
         // Started by an agent, the app may have no one in front of it.
         if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Task { await announceUpdate() } }
     }

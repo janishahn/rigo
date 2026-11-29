@@ -5,10 +5,11 @@ Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.co
 Neural Engine and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training
 of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages the app is least sure
 of are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the models download once,
-about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. Apart from that, the app only
-asks GitHub for its latest release when it starts, and says once when there is a newer version. The channels of a stereo
-recording are mixed, so that an interview recorded with a microphone per person, each on its own channel, keeps both
-voices.
+about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. When it starts, it deletes the
+models earlier versions downloaded that it no longer uses: in FluidAudio's folder, which other apps share, Parakeet v3
+only while it holds exactly what those versions downloaded. Apart from that, the app only asks GitHub for its latest
+release when it starts, and says once when there is a newer version. The channels of a stereo recording are mixed, so
+that an interview recorded with a microphone per person, each on its own channel, keeps both voices.
 
 A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
 files. `Project.json` holds the interviews with their dictionaries and the stretches of their recordings that have
