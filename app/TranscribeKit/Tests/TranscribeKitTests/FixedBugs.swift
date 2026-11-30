@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreML
 @testable import FluidAudio
 import Foundation
@@ -290,5 +291,20 @@ import Testing
         Pipeline.removeUnusedModels(in: support)
         #expect(paths.map { FileManager.default.fileExists(atPath: support.appending(path: $0).path(percentEncoded: false)) }
             == [false, true, true])
+    }
+
+    // MARK: Waveform of stereo recordings
+
+    @Test func waveformShowsEachChannel() throws {
+        // One second of a tone on the left, then one on the right, as a microphone per person records two speakers.
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 2)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 32000)!
+        buffer.frameLength = 32000
+        for i in 0..<32000 { buffer.floatChannelData![i < 16000 ? 0 : 1][i] = 0.5 * sin(Float(i) * 0.3) }
+        do { try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer) }
+        let levels = try Levels.load(url)
+        #expect(levels.count == 40 && levels.allSatisfy { $0 > 0.9 })
     }
 }

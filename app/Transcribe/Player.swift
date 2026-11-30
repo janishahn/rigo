@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import Observation
+import TranscribeKit
 
 /// Plays a document's recording and reports the time about 20 times a second while it plays.
 @Observable @MainActor
