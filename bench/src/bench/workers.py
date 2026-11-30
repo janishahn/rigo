@@ -9,7 +9,6 @@ from mlx_audio.stt import load
 from mlx_qwen3_asr import transcribe
 from mlx_qwen3_asr.forced_aligner import ForcedAligner, ForcedAlignTextProcessor
 
-from bench import gillick
 from bench.interviews import quietest
 
 LANGUAGES = {"de": "German", "en": "English"}
@@ -92,6 +91,5 @@ if __name__ == "__main__":
     # MLX keeps freed GPU buffers for reuse without limit, which swaps on a 16 GB Mac.
     mx.set_cache_limit(2**30)
     system, audio, lang, out = sys.argv[1:]
-    result = {"laughter": gillick.laughter(audio)} if system == "gillick" else {"words": WORKERS[system](audio, lang)}
     with open(out, "w") as f:
-        json.dump(result, f, ensure_ascii=False)
+        json.dump({"words": WORKERS[system](audio, lang)}, f, ensure_ascii=False)

@@ -9,10 +9,9 @@ let package = Package(
         .package(path: "../../vendor/FluidAudio")
     ],
     targets: [
-        .target(name: "Kernels", path: "Kernels"),
         .executableTarget(
             name: "bench-swift",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio"), "Kernels"],
+            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
             path: "Sources"
         ),
     ]

@@ -81,9 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sets", nargs="+", help="default: the system's sets")
     parser.add_argument("--absent", action="store_true", help="the control: terms that are not in the file")
-    parser.add_argument(
-        "--system", default="parakeet-v3+judge", choices=["parakeet-v3+judge", "app+judge", "app+names"]
-    )
+    parser.add_argument("--system", default="app+judge", choices=["app+judge", "app+names"])
     args = parser.parse_args()
     system = args.system + ("-absent" if args.absent else "")
     for set_name in args.sets or SYSTEMS[args.system]:

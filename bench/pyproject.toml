@@ -4,10 +4,8 @@ version = "0.1.0"
 description = "Benchmarks for local ASR and diarization candidates"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "coremltools>=9.0",
     "huggingface-hub>=0.34",
     "jiwer>=4.0",
-    "librosa>=1.0.0",
     "mlx-audio>=0.5.5",
     "mlx-qwen3-asr>=0.4.4",
     "mlx-whisper>=0.4.3",
@@ -18,7 +16,6 @@ dependencies = [
     "scipy>=1.14",
     "sentencepiece>=0.2.2",
     "soundfile>=0.13",
-    "torch>=2.14.0",
 ]
 
 [project.scripts]

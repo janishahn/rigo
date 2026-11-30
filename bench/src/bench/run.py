@@ -18,7 +18,6 @@ SWIFT = BENCH / "swift"
 SWIFT_BIN = SWIFT / ".build/release/bench-swift"
 APP_KIT = BENCH.parent / "app" / "TranscribeKit"
 APP_BIN = APP_KIT / ".build/release/transcribe"
-HEAD_MODEL = BENCH / "data" / "models" / "joint-head.mlmodelc"  # made by bench.export_head
 # The commit of the app's speech model, `ModelFiles.parakeet`.
 ULTRA = ("FluidInference/parakeet-ultra-coreml", "95eaa59a39d4394f047a4dc5cce480388a60d1b6")
 
@@ -56,22 +55,18 @@ SYSTEMS = {
     "canary-1b-v2": ASR_SETS,
     "whisper-turbo-german": ASR_SETS,
     "cohere-transcribe": ASR_SETS + PUBLIC_SAMPLE,
-    # The same model through FluidAudio's Core ML port, as the app could run it, on pieces of at most 20 seconds.
-    "cohere-coreml-20": PUBLIC_SAMPLE,
     "parakeet-v3+vad": VAD_SETS,
-    "parakeet-v3+judge": VOCAB_SETS,
-    "parakeet-v3+judge-absent": VOCAB_SETS,
     "whisper-turbo+vad": VAD_SETS,
     "qwen3-asr-1.7b+vad": VAD_SETS,
     "nemotron3-fast128": DIAR_SETS,
     "nemotron3-offline": DIAR_SETS,
     "community1": DIAR_SETS,
-    # The app's pipeline end to end: its words should match parakeet-v3, its speakers nemotron3-offline.
+    # The app's pipeline end to end: its words should match parakeet-ultra, its speakers nemotron3-offline.
     "app": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     # The app's pipeline with the names it suggests (`Pipeline.recurringNames`) as candidates for bench-thresholds: it
     # never applies them, so its words are `app`'s.
     "app+names": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
-    # The app's pipeline with each file's dictionary: its judge should match parakeet-v3+judge.
+    # The app's pipeline with each file's dictionary, and with terms that are not in the file (absent_vocabulary).
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
     # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s with
@@ -81,24 +76,20 @@ SYSTEMS = {
     # The app as it runs with Cohere on (the default with more than 8 GB of memory): app+second, with Cohere
     # Transcribe's words in the stretches Parakeet is least sure of.
     "app+cohere": CONV_SETS + PUBLIC_SAMPLE,
-    # The confidence of laughter in each window, from the app's classifier and from Gillick et al.'s detector.
+    # The confidence of laughter in each window, from the app's classifier.
     "apple-laughter": LAUGH_SETS,
-    "gillick": LAUGH_SETS,
 }
 # Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
 AUTO, REVIEW = 0.0, -5.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
     "parakeet-ultra",
-    "parakeet-v3+judge",
-    "parakeet-v3+judge-absent",
     "apple",
     "nemotron3-fast128",
     "nemotron3-offline",
     "community1",
     "vad",
     "apple-laughter",
-    "cohere-coreml-20",
 }
 
 
@@ -210,33 +201,6 @@ def build_swift():
     subprocess.run(["swift", "build", "-c", "release", "--package-path", APP_KIT], check=True)
 
 
-def run_together(system, set_name, rows, out_dir):
-    """Runs a set's files in one process, for a system that takes minutes to start. Each file's time is measured in
-    the process, its memory is the process's peak."""
-    rows = [r for r in rows if not (out_dir / f"{r['id']}.json").exists()]
-    if not rows:
-        return
-    with tempfile.TemporaryDirectory() as d:
-        outs = [Path(d) / f"{r['id']}.json" for r in rows]
-        files = [a for r, out in zip(rows, outs) for a in (SETS / set_name / r["audio"], r["lang"], out)]
-        swap_before = swapped_out_mb()
-        try:
-            _, footprint_mb = timed([str(a) for a in [SWIFT_BIN, system, *files]])
-        except RuntimeError as e:
-            (out_dir / "run.log").write_text(str(e))
-            print(f"{set_name}/{system}: failed, see run.log")
-            footprint_mb = None
-        swap_mb = swapped_out_mb() - swap_before
-        for row, out in zip(rows, outs):
-            if not out.exists():
-                continue
-            result = json.loads(out.read_text())
-            result |= {"wall_s": result.pop("wall"), "footprint_mb": footprint_mb, "swap_mb": swap_mb}
-            result["duration"] = row["duration"]
-            (out_dir / f"{row['id']}.json").write_text(json.dumps(result, ensure_ascii=False))
-            print(f"{set_name}/{system}/{row['id']}: {row['duration'] / result['wall_s']:.0f}x real time")
-
-
 def run(system, set_name):
     manifest = SETS / set_name / "manifest.jsonl"
     # de-interviews is built from private recordings and is missing for everyone else.
@@ -246,9 +210,6 @@ def run(system, set_name):
     rows = [json.loads(line) for line in manifest.read_text().splitlines()]
     out_dir = RESULTS / set_name / system
     out_dir.mkdir(parents=True, exist_ok=True)
-    if system.startswith("cohere-coreml-"):
-        run_together(system, set_name, rows, out_dir)
-        return
     base = system.removesuffix("+vad")
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
@@ -256,8 +217,6 @@ def run(system, set_name):
         vocab = d / "vocabulary.json"
         if system.startswith("app+judge"):
             extra = [vocab]
-        elif "+judge" in system:
-            extra = [vocab, HEAD_MODEL]
         elif system == "parakeet-ultra":
             from huggingface_hub import snapshot_download
 
@@ -322,8 +281,6 @@ def main():
     systems = args.systems or list(SYSTEMS)
     if any(s in SWIFT_SYSTEMS or s.endswith("+vad") or s.startswith("app") for s in systems):
         build_swift()
-    if any(s.startswith("parakeet-v3+judge") for s in systems) and not HEAD_MODEL.exists():
-        subprocess.run([sys.executable, "-m", "bench.export_head"], check=True)
     for system in systems:
         for set_name in SYSTEMS[system]:
             if not args.sets or set_name in args.sets:

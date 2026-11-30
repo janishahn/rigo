@@ -1,3 +1,4 @@
+import argparse
 import json
 import re
 import unicodedata
@@ -9,7 +10,7 @@ from pyannote.core import Annotation, Segment
 from pyannote.metrics.diarization import DiarizationErrorRate
 from scipy.optimize import linear_sum_assignment
 
-from bench.run import RESULTS, SETS, vocabulary
+from bench.run import RESULTS, SETS, SYSTEMS, vocabulary
 
 ENGLISH = {"the", "and", "of", "is", "that", "this", "with", "for", "are", "be", "it", "you", "they", "we", "to", "a"}
 FILLERS = {"äh", "ähm", "öh", "öhm", "hm", "hmm", "mhm", "uh", "uhm", "erm", "ah"}
@@ -62,6 +63,9 @@ def occurrences(term, text):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Score the results and write results/summary.md.")
+    parser.add_argument("--all", action="store_true", help="also the results of systems no longer in bench-run")
+    args = parser.parse_args()
     manifests = {
         p.parent.name: {r["id"]: r for r in map(json.loads, p.read_text().splitlines())}
         for p in SETS.glob("*/manifest.jsonl")
@@ -71,6 +75,8 @@ def main():
     by_file = defaultdict(dict)
     for path in sorted(RESULTS.glob("*/*/*.json")):
         set_name, system = path.parent.parent.name, path.parent.name
+        if system not in SYSTEMS and not args.all:
+            continue
         ref = manifests[set_name][path.stem]
         res = json.loads(path.read_text())
         by_file[(set_name, path.stem)][system] = res

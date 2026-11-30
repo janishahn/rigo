@@ -108,81 +108,6 @@ func vad(_ audio: URL) async throws -> [[Double]] {
     return segments.map { [$0.startTime, $0.endTime] }
 }
 
-struct CoherePiece: Encodable {
-    let start: Double
-    let end: Double
-    let tokens: Int
-    let encoderSeconds: Double
-    let decoderSeconds: Double
-}
-
-struct CohereResult: Encodable {
-    let words: [Word]
-    let pieces: [CoherePiece]
-    let halved: Int
-    var wall = 0.0
-}
-
-/// Cohere Transcribe's models in FluidAudio's Core ML port, downloaded the first time.
-func cohereModels() async throws -> CoherePipeline.LoadedModels {
-    let base = URL.applicationSupportDirectory.appending(path: "FluidAudio/Models")
-    let dir = base.appending(path: Repo.cohereTranscribeCoreml.folderName)
-    if !FileManager.default.fileExists(atPath: dir.appending(path: ModelNames.CohereTranscribe.encoderCompiledFile).path) {
-        try await ModelHub.download(.cohereTranscribeCoreml, to: base)
-    }
-    return try await CoherePipeline.loadModels(encoderDir: dir, decoderDir: dir, vocabDir: dir)
-}
-
-/// Cohere Transcribe through FluidAudio's Core ML port, on pieces of at most `seconds` cut in pauses that Silero VAD
-/// finds. Its decoder holds 108 tokens with the prompt's 10, so a piece whose text needs more loses its end: such a
-/// piece has 99 tokens and is transcribed again in two halves, cut in its pause nearest the middle. No repetition
-/// penalty or n-gram ban, which drop words said twice. A piece's words share its time evenly. Cutting at the quietest
-/// point instead, as the benchmark does for the MLX model, gave 10.4 % WER instead of 9.6 % on de-forschergeist.
-func cohere(_ audio: URL, lang: String, seconds: Double, models: CoherePipeline.LoadedModels) async throws
-    -> CohereResult
-{
-    let samples = try AudioConverter().resampleAudioFile(audio)
-    // Stretches of speech of at most 10 seconds, which never need 99 tokens, so that a piece of several can be halved.
-    let speech = try await VadManager(config: VadConfig(defaultThreshold: 0.3)).segmentSpeech(
-        samples, config: VadSegmentationConfig(minSilenceDuration: 0.3, maxSpeechDuration: 10, speechPadding: 0.1))
-    var spans: [[(start: Double, end: Double)]] = []
-    for segment in speech {
-        if let first = spans.last?.first, segment.endTime - first.start <= seconds {
-            spans[spans.count - 1].append((segment.startTime, segment.endTime))
-        } else {
-            spans.append([(segment.startTime, segment.endTime)])
-        }
-    }
-    let pipeline = CoherePipeline()
-    var words: [Word] = []
-    var pieces: [CoherePiece] = []
-    var halved = 0
-    while !spans.isEmpty {
-        let span = spans.removeFirst()
-        let start = span.first!.start, end = span.last!.end
-        let piece = Array(samples[max(0, Int(start * 16000))..<min(samples.count, Int(end * 16000))])
-        let result = try await pipeline.transcribe(
-            audio: piece, models: models, language: CohereAsrConfig.Language(rawValue: lang)!, maxNewTokens: 108,
-            repetitionPenalty: 1, noRepeatNgram: 0)
-        if result.tokenIds.count == 99, span.count > 1 {
-            let middle = (start + end) / 2
-            let cut = (1..<span.count).min { abs(span[$0].start - middle) < abs(span[$1].start - middle) }!
-            spans.insert(contentsOf: [Array(span[..<cut]), Array(span[cut...])], at: 0)
-            halved += 1
-            continue
-        }
-        let texts = result.text.split(separator: " ")
-        let step = (end - start) / Double(max(texts.count, 1))
-        words += texts.enumerated().map { i, text in
-            Word(text: String(text), start: start + Double(i) * step, end: start + Double(i + 1) * step)
-        }
-        pieces.append(CoherePiece(
-            start: start, end: end, tokens: result.tokenIds.count, encoderSeconds: result.encoderSeconds,
-            decoderSeconds: result.decoderSeconds))
-    }
-    return CohereResult(words: words, pieces: pieces, halved: halved)
-}
-
 /// [start, end, confidence] of each window of Apple's sound classifier as the app's `Laughter` runs it: one-second
 /// windows every half second, the confidence of the likeliest of its laughter classes. The app keeps windows from 0.4.
 func appleLaughter(_ audio: URL) throws -> [[Double]] {
@@ -223,29 +148,11 @@ case "parakeet-v3": try JSONEncoder().encode(["words": words(try await parakeetR
 case "parakeet-ultra":
     let models = URL(fileURLWithPath: args[5])
     try JSONEncoder().encode(["words": words(try await parakeetResult(audio, from: models))]).write(to: out)
-case "parakeet-v3+judge", "parakeet-v3+judge-absent":
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = .sortedKeys
-    let result = try await parakeetJudge(
-        audio, vocabulary: URL(fileURLWithPath: args[5]), headModel: URL(fileURLWithPath: args[6]))
-    try encoder.encode(result).write(to: out)
 case "apple": try JSONEncoder().encode(["words": try await apple(audio, lang: args[3])]).write(to: out)
 case "nemotron3-fast128": try JSONEncoder().encode(["segments": try await nemotron(audio, config: .fast128)]).write(to: out)
 case "nemotron3-offline": try JSONEncoder().encode(["segments": try await nemotron(audio, config: .offline)]).write(to: out)
 case "community1": try JSONEncoder().encode(["segments": try await community1(audio)]).write(to: out)
 case "vad": try JSONEncoder().encode(["speech": try await vad(audio)]).write(to: out)
 case "apple-laughter": try JSONEncoder().encode(["laughter": try appleLaughter(audio)]).write(to: out)
-case let system where system.hasPrefix("cohere-coreml-"):
-    // Files in threes of audio, language and output, all in this process: Core ML spends two minutes on the encoder's
-    // first prediction in every process. `wall` is each file's time after that.
-    let seconds = Double(system.dropFirst("cohere-coreml-".count))!
-    let models = try await cohereModels()
-    _ = try await CoherePipeline().transcribe(audio: [Float](repeating: 0, count: 16000), models: models)
-    for i in stride(from: 2, to: args.count, by: 3) {
-        let started = ContinuousClock.now
-        var result = try await cohere(URL(fileURLWithPath: args[i]), lang: args[i + 1], seconds: seconds, models: models)
-        result.wall = (ContinuousClock.now - started) / .seconds(1)
-        try JSONEncoder().encode(result).write(to: URL(fileURLWithPath: args[i + 2]))
-    }
 default: fatalError("unknown system \(args[1])")
 }
