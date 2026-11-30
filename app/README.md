@@ -63,9 +63,6 @@ a check over finding every wrong word. On the public interview sample it makes a
 ten of them on wrong words (a sixth of all wrong words), with Cohere on or off; on the interview test set it makes 16 to
 20 marks per 45 minutes, about 70 % of them on wrong words (`bench-second-opinion` in `../bench`).
 
-In German recordings, Parakeet now and then goes on in English or Dutch where the audio is hard, mostly translating
-what was said. Apple's words take the place of those stretches before the dictionary terms are judged.
-
 Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms. Where
 Parakeet finds one of them likelier than other words, the name is suggested there ("Name used elsewhere in this
 interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 35

@@ -47,12 +47,11 @@ public enum Pipeline {
     static let speechDownloadShare = 0.76
 
     /// Transcribes the recording, reporting each stage. With `secondOpinion`, it has Apple's recognizer listen too, in
-    /// `alternatives`, each judged against the words it would replace (`Judge`), and in German Apple's words replace
-    /// stretches where Parakeet left the language. With `cohere`, Cohere Transcribe transcribes again the stretches
-    /// Parakeet is least sure of, where Apple heard most differently if it listened, and its words replace Parakeet's
-    /// there (`Cohere`). With dictionary terms, it then finds
-    /// the words that may be one of them and judges them against the audio, in `matches`; it does the same for names
-    /// the transcript has more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
+    /// `alternatives`, each judged against the words it would replace (`Judge`). With `cohere`, Cohere Transcribe
+    /// transcribes again the stretches Parakeet is least sure of, where Apple heard most differently if it listened,
+    /// and its words replace Parakeet's there (`Cohere`). With dictionary terms, it then finds the words that may be
+    /// one of them and judges them against the audio, in `matches`; it does the same for names the transcript has
+    /// more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
     /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded.
     /// Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph.
     public static func transcribe(
@@ -142,15 +141,13 @@ public enum Pipeline {
         async let opinion = Self.opinion(on: transcribed, heard: heardWords)
         let turns = try await speakers
         let checked = await opinion
-        // The judge judges the words the transcript keeps.
-        let kept = checked?.words ?? recognized
         let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
         do {
             judgeFiles = try await judge
         } catch _ where terms.isEmpty {
             judgeFiles = nil
         }
-        let times = kept.map { ($0.text, $0.start, $0.end) }
+        let times = recognized.map { ($0.text, $0.start, $0.end) }
         let matches =
             try terms.isEmpty
             ? []
@@ -159,27 +156,27 @@ public enum Pipeline {
             } ?? []
         // A name recognized elsewhere is suggested where the judge finds it likelier than the words, outside the
         // dictionary's matches. Respellings are left out: "er, ich" has the letters of "Erich".
-        let names = recurringNames(in: kept).filter { !terms.contains($0) }
+        let names = recurringNames(in: recognized).filter { !terms.contains($0) }
         let heardNames = judgeFiles.flatMap {
             try? Judge.matches(times, terms: names, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
         } ?? []
         let nameMatches = heardNames.filter { match in
             (match.margin ?? -.infinity) > Judge.auto && !matches.contains { $0.words.overlaps(match.words) }
         }.map { Transcript.Match(words: $0.words, text: $0.text, term: $0.term, margin: $0.margin, source: .name) }
-        var alternatives = checked?.alternatives
+        var alternatives = checked
         if let judgeFiles, let checked,
             let margins = try? Judge.margins(
-                of: checked.alternatives, in: times, windows: windows.sorted, model: judgeFiles.model,
+                of: checked, in: times, windows: windows.sorted, model: judgeFiles.model,
                 tokenizer: judgeFiles.tokenizer)
         {
-            alternatives = zip(checked.alternatives, margins).map { alternative, margin in
+            alternatives = zip(checked, margins).map { alternative, margin in
                 var alternative = alternative
                 alternative.margin = margin
                 return alternative
             }
         }
         try Task.checkCancellation()
-        let words = kept.map { word in
+        let words = recognized.map { word in
             var word = word
             word.speaker = speaker(from: word.start, to: word.end, turns: turns)
             return word
@@ -274,18 +271,13 @@ public enum Pipeline {
         return (try? await SecondOpinion.words(of: audio, locale: locale, progress: progress)).map { (locale, $0) }
     }
 
-    /// Apple's second opinion on the words, from what it `heard`: in German, Apple's words replace the stretches where
-    /// ours left the language (`SecondOpinion.replacingForeign`); the alternatives are where Apple heard the words kept
-    /// differently.
+    /// Apple's second opinion on the words, from what it `heard`: where Apple heard them differently.
     static func opinion(on words: [Transcript.Word], heard: (locale: Locale, words: [SecondOpinion.Word])?) async
-        -> (words: [Transcript.Word], alternatives: [Transcript.Alternative])?
+        -> [Transcript.Alternative]?
     {
         guard let heard else { return nil }
-        let kept =
-            heard.locale.language.languageCode == .german
-            ? SecondOpinion.replacingForeign(words, with: heard.words) : words
-        let alternatives = SecondOpinion.alternatives(kept, heard.words)
-        return (kept, await SecondOpinion.checkingSpelling(alternatives, of: kept, locale: heard.locale))
+        let alternatives = SecondOpinion.alternatives(words, heard.words)
+        return await SecondOpinion.checkingSpelling(alternatives, of: words, locale: heard.locale)
     }
 
     /// The language of the recording's first minute, as Apple's recognizer knows it, from Parakeet's words for it.

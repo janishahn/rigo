@@ -93,58 +93,6 @@ public enum SecondOpinion {
         return words.filter { !$0.text.isEmpty }
     }
 
-    /// English and Dutch words that German does not have, as `key` writes them.
-    static let foreign: Set<String> = [
-        "the", "and", "of", "that", "its", "we", "with", "have", "this", "they", "you", "what", "when", "there", "which",
-        "would", "because", "then", "than", "our", "their", "from", "been", "were", "are", "or", "but", "just", "very",
-        "about", "think", "know", "people", "had", "has", "my", "your", "his", "she", "him", "them", "who", "how",
-        "een", "het", "niet", "wij", "zijn", "ook", "maar", "nog", "dus", "heb", "hebben", "toen", "waar", "naar",
-        "voor", "uit", "zo", "jij", "hij", "zij", "ze", "mijn", "geen", "bedrijf", "zou", "kunnen", "moet",
-    ]
-
-    /// Our German words with Apple's in place of the stretches where ours left German. Parakeet goes on in English or
-    /// Dutch now and then where the audio is hard, mostly translating what was said; Apple's recognizer, set to German,
-    /// does not. A stretch has two of these words in six that Apple heard differently, and reaches out to four words
-    /// in a row that Apple heard the same. On the benchmark's real interviews this replaces 1–8 stretches an hour and
-    /// lowers the WER by 0.1–1.2 points, on simulated phone conversations by 2–3; German speech full of English terms
-    /// keeps its terms.
-    static func replacingForeign(_ ours: [Transcript.Word], with theirs: [Word]) -> [Transcript.Word] {
-        let differ = Set(alternatives(ours, theirs).flatMap(\.words))
-        let agreed = { (range: Range<Int>) in !range.contains(where: differ.contains) }
-        var stretches: [Range<Int>] = []
-        var i = 0
-        while i < ours.count {
-            let flagged = (i..<min(i + 6, ours.count)).filter { differ.contains($0) && foreign.contains(key(ours[$0].text)) }
-            guard flagged.count >= 2 else {
-                i += 1
-                continue
-            }
-            var a = flagged.first!, b = flagged.last! + 1
-            while a > 0, !agreed(max(0, a - 4)..<a) { a -= 1 }
-            while b < ours.count, !agreed(b..<min(b + 4, ours.count)) { b += 1 }
-            if let last = stretches.last, a <= last.upperBound {
-                stretches[stretches.count - 1] = last.lowerBound..<b
-            } else {
-                stretches.append(a..<b)
-            }
-            i = b
-        }
-        // Apple's words in the time of a stretch, cut halfway between its words and the ones around it.
-        var out: [Transcript.Word] = []
-        var kept = 0
-        for stretch in stretches {
-            let from = stretch.lowerBound > 0 ? (ours[stretch.lowerBound - 1].end + ours[stretch.lowerBound].start) / 2 : 0
-            let to = stretch.upperBound < ours.count
-                ? (ours[stretch.upperBound - 1].end + ours[stretch.upperBound].start) / 2 : .infinity
-            out += ours[kept..<stretch.lowerBound]
-            out += theirs.filter { (from..<to).contains(($0.start + $0.end) / 2) }.map {
-                Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
-            }
-            kept = stretch.upperBound
-        }
-        return out + ours[kept...]
-    }
-
     /// Where Apple's words differ from ours: our words of each difference with what Apple heard there. Words are
     /// compared without case, punctuation and hyphens, and a run of words is the same as another with the same
     /// letters, so "Home-Office", "Homeoffice" and "Home Office" agree.
