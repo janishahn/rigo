@@ -89,8 +89,8 @@ final class ProjectDocument: ReferenceFileDocument {
     @MainActor
     private func changeTranscript(_ id: UUID, _ body: (inout Transcript) -> Void) {
         change { project in
-            guard project.transcripts[id] != nil else { return }
-            body(&project.transcripts[id]!)
+            guard let i = project.transcripts.index(forKey: id) else { return }
+            body(&project.transcripts.values[i])
             project.revisions[id, default: 0] += 1
         }
     }
