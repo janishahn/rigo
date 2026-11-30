@@ -140,9 +140,9 @@ enum Cohere {
                 continue
             }
             guard j > j0 else { continue }
-            // Words of ours replaced, or else the gap between the words around.
-            let start = i > i0 ? ours[i0].start : out.last?.end ?? from
+            // Words of ours replaced, or else the gap between the words around, which is none where they overlap.
             let end = i > i0 ? ours[i - 1].end : i < ours.count ? ours[i].start : to
+            let start = min(i > i0 ? ours[i0].start : out.last?.end ?? from, end)
             let letters = theirs[j0..<j].map { Double(max(1, $0.text.count)) }
             let step = max(0, end - start) / letters.reduce(0, +)
             var time = start

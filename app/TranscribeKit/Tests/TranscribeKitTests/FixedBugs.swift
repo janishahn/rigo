@@ -273,6 +273,16 @@ import Testing
         #expect(other.map(\.text) == ["Die", "Umschichtung", "des", "Betriebs."])
     }
 
+    @Test func cohereWordBetweenOverlappingWordsStartsInOrder() {
+        // Parakeet's words may overlap; a word Cohere adds between them started after the next one, which playback
+        // then never reached.
+        let ours = [("Das", 0.0, 1.2), ("war", 1.0, 2.0)].map {
+            Transcript.Word(text: $0, start: $1, end: $2, confidence: 0.5, speaker: 0)
+        }
+        let merged = Cohere.merge(ours[...], [("Das", 0.9), ("also", 0.9), ("war", 0.9)], from: 0, to: 2)
+        #expect(merged.map(\.text) == ["Das", "also", "war"] && merged[1].start <= merged[2].start)
+    }
+
     // MARK: Words Apple and Cohere leave out
 
     @Test func wordsAppleLeftOutDoNotSendAStretchToCohere() {
