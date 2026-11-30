@@ -79,7 +79,7 @@ enum CLI {
             summary: "Which speech models are on this Mac, and which the app downloads the first time it needs them.", run: models),
         Command(
             name: "settings", arguments: [], options: [json],
-            summary: "The app's settings: Cohere Transcribe for unclear passages, and how far the player goes back when it resumes.",
+            summary: "The app's settings: Cohere Transcribe for unclear passages, the cleanup of German transcripts, and how far the player goes back when it resumes.",
             run: showSettings),
         Command(
             name: "settings set", arguments: ["setting", "value"], options: [json],
@@ -633,7 +633,7 @@ enum CLI {
     private static func changeSetting(_ invocation: Invocation) throws {
         let name = invocation.arguments[0], value = invocation.arguments[1]
         guard let setting = Agent.settings.first(where: { $0.name == name }) else {
-            throw Failure.usage("There is no setting “\(name)”; there are " + Agent.settings.map(\.name).joined(separator: " and ") + ".")
+            throw Failure.usage("There is no setting “\(name)”; there are " + Agent.settings.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en"))) + ".")
         }
         guard setting.values.contains(value) else {
             throw Failure.usage("\(name) is " + setting.values.joined(separator: ", ") + ", not “\(value)”.")
