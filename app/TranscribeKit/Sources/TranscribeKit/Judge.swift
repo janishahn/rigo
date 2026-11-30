@@ -8,8 +8,10 @@ import Synchronization
 public enum Judge {
     /// Matches with a margin above this are applied automatically when the user allows it.
     public static let auto = 0.0
-    /// Matches with a margin above this are suggested; the others are left out.
-    public static let review = -5.0
+    /// Matches with a margin above this are suggested; the others are left out. On the benchmark's term sets and
+    /// interviews, the 13 matches from −8 to −5 all made the text better, and the controls with absent terms had one
+    /// there; below −8, wrong ones begin.
+    public static let review = -8.0
 
     /// Recognized words scored on each side of a candidate, and words before those that condition the prediction
     /// network without being scored.
