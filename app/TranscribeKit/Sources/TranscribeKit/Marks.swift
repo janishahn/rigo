@@ -2,8 +2,8 @@ import Foundation
 
 extension Transcript {
     /// Without a second opinion, words recognized with less confidence than this may be wrong. On the interview test
-    /// set (48 minutes, corrected by hand), 0.5 marks about 120 words per 45 minutes, 40 % of which are wrong: a fifth
-    /// of all wrong words (at 0.6: 320, three quarters of them right).
+    /// set (48 minutes, corrected by hand), 0.5 marks about 45 words per 45 minutes, 56 % of which are wrong: a ninth of
+    /// all wrong words (at 0.6: 200, seven in ten of them right).
     public static let uncertainBelow: Float = 0.5
 
     /// Whether a recognized word may be wrong: not confirmed, and below the cut-off, or, with a second opinion, in an
@@ -18,16 +18,16 @@ extension Transcript {
     /// public interview sample: they are likelier wrong the lower their lowest confidence, the likelier the judge finds
     /// what was heard instead, the more words differ, and when the spell checker rejects one of them; less so where
     /// nothing was heard. Its cut-off favours marks worth checking over covering more wrong words: with Cohere on or
-    /// off, about nine in ten marks are on wrong words on the public sample and the phone sets, about 55 marks per 45
+    /// off, about nine in ten marks are on wrong words on the public sample and the phone sets, 60 to 66 marks per 45
     /// minutes on the public sample. Without the judge's margin, whether a word is below 0.6 confidence.
     public func needsCheck(_ alternative: Alternative) -> Bool {
         let confidence = Double(words[alternative.words].map(\.confidence).min()!)
         guard let margin = alternative.margin else { return confidence < 0.6 }
         let p = min(max(confidence, 0.001), 0.999)
         let score =
-            1.296 - 0.532 * log(p / (1 - p)) + 0.068 * min(max(margin, -15), 5)
-            - (alternative.text.isEmpty ? 0.476 : 0) + 1.048 * log(Double(alternative.words.count))
-            + (alternative.misspelled ? 1.226 : 0)
+            1.478 - 0.378 * log(p / (1 - p)) + 0.080 * min(max(margin, -15), 5)
+            - (alternative.text.isEmpty ? 0.615 : 0) + 1.118 * log(Double(alternative.words.count))
+            + (alternative.misspelled ? 1.212 : 0)
         return score >= 2.2
     }
 }

@@ -1,7 +1,7 @@
 """The app's marks on uncertain words, with and without Apple's recognizer as a second opinion (`app+second` in
 `bench-run`). Without one, each word below a confidence cut-off; for each cut-off, the marks per 45 minutes, the share
 of them on a wrong word, and the share of all wrong words they cover. With one, as the app shows them: each difference
-Apple heard that needs a check (`needs_check`, Review.swift's `needsCheck`), as one mark, with Apple's words as the
+Apple heard that needs a check (`needs_check`, Marks.swift's `needsCheck`), as one mark, with Apple's words as the
 proposal where it heard some, the judge does not reject them (margin below REJECTED_BELOW) and Cohere did not write
 the words; also how often Apple's proposal is the reference's text, the proposals that differ from the recognized words
 only in spelling after the benchmark's normalization (numbers, compounds), and the wrong words where Apple heard the
@@ -28,19 +28,19 @@ CONFIDENCES = [0.5, 0.7, 0.9]
 
 
 def needs_check(alternative, conf):
-    """Review.swift's `needsCheck`: a score for the words of a difference, fit on de-public-sample, above which they
-    are marked; without the judge's margin, a cut-off at 0.6."""
+    """Marks.swift's `needsCheck`: a score for the words of a difference, a logistic regression without regularization
+    fit on `app+second`'s de-public-sample, above which they are marked; without the judge's margin, a cut-off at 0.6."""
     lowest = min(conf[i] for i in range(*alternative["words"]))
     if alternative.get("margin") is None:
         return lowest < 0.6
     p = min(max(lowest, 0.001), 0.999)
     score = (
-        1.296
-        - 0.532 * math.log(p / (1 - p))
-        + 0.068 * min(max(alternative["margin"], -15), 5)
-        - (0.476 if not alternative["text"] else 0)
-        + 1.048 * math.log(alternative["words"][1] - alternative["words"][0])
-        + (1.226 if alternative.get("misspelled") else 0)
+        1.478
+        - 0.378 * math.log(p / (1 - p))
+        + 0.080 * min(max(alternative["margin"], -15), 5)
+        - (0.615 if not alternative["text"] else 0)
+        + 1.118 * math.log(alternative["words"][1] - alternative["words"][0])
+        + (1.212 if alternative.get("misspelled") else 0)
     )
     return score >= 2.2
 

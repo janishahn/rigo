@@ -273,6 +273,33 @@ import Testing
         #expect(other.map(\.text) == ["Die", "Umschichtung", "des", "Betriebs."])
     }
 
+    // MARK: Words Apple and Cohere leave out
+
+    @Test func wordsAppleLeftOutDoNotSendAStretchToCohere() {
+        let texts = "Ja, also das war damals schon so, dass wir uns jeden Tag getroffen haben.".split(separator: " ")
+        let ours = texts.enumerated().map {
+            Transcript.Word(text: String($1), start: Double($0), end: Double($0) + 1, confidence: 0.99, speaker: 0)
+        }
+        let heard = { (kept: [Int], texts: [String]) in
+            zip(kept, texts).map { SecondOpinion.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.9) }
+        }
+        let left = Array(3..<14)
+        #expect(Cohere.unsure(ours, heard: heard(left, left.map { String(texts[$0]) })).isEmpty)
+        let differently = ours.map(\.text).enumerated().map { $0 == 12 ? "betroffen" : $0 == 7 ? "das" : $1 }
+        #expect(Cohere.unsure(ours, heard: heard(Array(0..<14), differently)) == [0..<14])
+    }
+
+    @Test func cohereLeavingOutAFifthOfOurWordsKeepsThem() {
+        let sentence = ["Haben", "Sie", "sich", "schon", "Gedanken", "gemacht?"]
+        let ours = (sentence + sentence).enumerated().map {
+            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
+        }
+        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
+        #expect(Cohere.replacing(ours[...], with: heard(sentence), from: 0, to: 12) == ours)
+        let shorter = sentence.filter { $0 != "Sie" }
+        #expect(Cohere.replacing(ours[...], with: heard(shorter + shorter), from: 0, to: 12).map(\.text) == shorter + shorter)
+    }
+
     // MARK: Models earlier versions left
 
     @Test func modelsEarlierVersionsDownloadedAreDeletedOnlyInTheAppsFolder() throws {
