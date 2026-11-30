@@ -42,6 +42,7 @@ import Testing
         #expect(cleaned("Das war gut. Ich meine, es war viel.", gone: [3]) == "Das war gut. Ich meine, es war viel.")
         #expect(cleaned("Ja, ich ich meine, es war viel.", gone: [1]) == "Ja, ich meine, es war viel.")
         #expect(cleaned("Das war gut, ich muss sagen.", gone: [3, 4, 5]) == "Das war gut.")
+        #expect(cleaned("Dann hat er es verstanden.", gone: [2, 3]) == "Dann hat er es verstanden.")
     }
 
     @Test func commasBeforeSubordinateClausesMove() {

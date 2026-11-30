@@ -91,12 +91,17 @@ enum Cleanup {
         var gone = words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) }
         let sayings = gone.filter { says.contains(key(words[$0])) }
         gone.removeAll { i in modals.contains(key(words[i])) && !sayings.contains { abs($0 - i) <= 3 } }
-        let going = Set(gone)
-        gone.removeAll { i in
+        // From the end, so that whether the word after a pronoun goes is already settled: "er es verstanden".
+        var going = Set(gone)
+        for i in gone.reversed() {
             let k = key(words[i])
-            return pronouns.contains(k) && words[i].last?.isLetter == true && !going.contains(i + 1)
+            if pronouns.contains(k) && words[i].last?.isLetter == true && !going.contains(i + 1)
                 && (i + 1 == words.count || key(words[i + 1]) != k)
+            {
+                going.remove(i)
+            }
         }
+        gone.removeAll { !going.contains($0) }
         guard gone.count < words.count else { return [:] }
         var out = Dictionary(uniqueKeysWithValues: gone.map { ($0, "") })
         let staying = words.indices.filter { out[$0] == nil }
