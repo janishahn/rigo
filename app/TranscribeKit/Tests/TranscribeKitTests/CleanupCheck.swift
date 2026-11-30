@@ -33,7 +33,24 @@ import Testing
         #expect(cleaned("Wir müssen gehen.", gone: [1]) == "Wir müssen gehen.")
         #expect(cleaned("Das war gut, muss ich sagen.", gone: [3, 4, 5]) == "Das war gut.")
         #expect(cleaned("Ich muss das Haus heute sagen.", gone: [1]) == "Ich muss das Haus heute sagen.")
-        #expect(cleaned("Ich muss das Haus sagen.", gone: [1]) == "Ich das Haus sagen.")
+        // The modal stays where "sagen" does.
+        #expect(cleaned("Ich muss das Haus sagen.", gone: [1]) == "Ich muss das Haus sagen.")
+        #expect(cleaned("Weil man muss natürlich eins sagen, ein", gone: [2, 4]) == "Weil man muss natürlich sagen, ein")
+    }
+
+    @Test func pronounsGoOnlyWithTheWordAfter() {
+        #expect(cleaned("Das war gut. Ich meine, es war viel.", gone: [3]) == "Das war gut. Ich meine, es war viel.")
+        #expect(cleaned("Ja, ich ich meine, es war viel.", gone: [1]) == "Ja, ich meine, es war viel.")
+        #expect(cleaned("Das war gut, ich muss sagen.", gone: [3, 4, 5]) == "Das war gut.")
+    }
+
+    @Test func commasBeforeSubordinateClausesMove() {
+        #expect(cleaned("Das Problem ist einfach, dass es fehlt.", gone: [3]) == "Das Problem ist, dass es fehlt.")
+        #expect(cleaned("Ich weiß äh, ja wo er ist.", gone: [2, 3]) == "Ich weiß, wo er ist.")
+        // Not after the start of a clause, and not before a main clause.
+        #expect(cleaned("Und ja, dass es fehlt.", gone: [1]) == "Und dass es fehlt.")
+        #expect(cleaned("Oder was war denn der, was hat dich", gone: [2, 3, 4]) == "Oder was was hat dich")
+        #expect(cleaned("Das war einfach, es fehlt.", gone: [2]) == "Das war es fehlt.")
     }
 
     @Test func capitalsAndSentenceEndsMove() {

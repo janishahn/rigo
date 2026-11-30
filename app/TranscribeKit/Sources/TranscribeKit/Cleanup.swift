@@ -3,8 +3,8 @@ import Foundation
 /// Cleans up a transcript for reading: a word tagger (`Tagger`, fine-tuned for this) gives each word the probability
 /// that it is a filler, a repetition, part of a restarted sentence or an empty phrase, and the likely ones go, apart
 /// from words that change what is said. Nothing is added or reworded, so the words keep their times, and "Show
-/// original transcript" shows what was said. Where words went, the next word starts its sentence with a capital, and
-/// a sentence's end that went moves to the word before.
+/// original transcript" shows what was said. Where words went, the next word starts its sentence with a capital, a
+/// sentence's end that went moves to the word before, and so does a comma before a subordinate clause.
 enum Cleanup {
     /// The fine-tuning: LoRA factors (rank 64) of the model's linear layers, and the head and classifier.
     static let adapter = Bundle.module.url(forResource: "Cleanup", withExtension: "safetensors")!
@@ -83,10 +83,20 @@ enum Cleanup {
     }
 
     /// What goes of a paragraph's `words`, given each one's probability of going: an empty text for each word that
-    /// goes, and the new form of a word whose capital or sentence end changes with it. Words that are `kept` or that
-    /// `mayGo` refuses stay, and nothing goes where all would.
+    /// goes, and the new form of a word whose capital, sentence end or comma changes with it. Words that are `kept` or
+    /// that `mayGo` refuses stay, and nothing goes where all would. A modal verb goes only with a form of "sagen" near
+    /// it ("muss ich sagen"), and then a subject pronoun only with the word after it ("ich meine"), unless a
+    /// punctuation mark ends it or that word repeats it.
     static func cleaned(_ words: [String], probabilities: [Float], kept: (Int) -> Bool) -> [Int: String] {
-        let gone = words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) }
+        var gone = words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) }
+        let sayings = gone.filter { says.contains(key(words[$0])) }
+        gone.removeAll { i in modals.contains(key(words[i])) && !sayings.contains { abs($0 - i) <= 3 } }
+        let going = Set(gone)
+        gone.removeAll { i in
+            let k = key(words[i])
+            return pronouns.contains(k) && words[i].last?.isLetter == true && !going.contains(i + 1)
+                && (i + 1 == words.count || key(words[i + 1]) != k)
+        }
         guard gone.count < words.count else { return [:] }
         var out = Dictionary(uniqueKeysWithValues: gone.map { ($0, "") })
         let staying = words.indices.filter { out[$0] == nil }
@@ -98,6 +108,12 @@ enum Cleanup {
             guard let last = gap.last else { continue }
             if let previous, let mark = words[last].last, ".?!".contains(mark), !endsSentence(form(previous)) {
                 out[previous] = String(form(previous).reversed().drop { ",;:".contains($0) }.reversed()) + String(mark)
+            } else if let previous, i < words.count, words[gap].contains(where: { $0.hasSuffix(",") }),
+                clauseOpeners.contains(key(words[i])), case let k = key(words[previous]),
+                !clauseOpeners.contains(k), !conjunctions.contains(k), form(previous).last?.isPunctuation == false
+            {
+                // "ist einfach, dass": "ist, dass"; but not "und ja, dass" or "was war, was", the start of a clause.
+                out[previous] = form(previous) + ","
             }
             if i < words.count, previous.map({ endsSentence(form($0)) }) ?? true, let first = words[i].first, first.isLowercase {
                 out[i] = first.uppercased() + words[i].dropFirst()
@@ -106,14 +122,12 @@ enum Cleanup {
         return out
     }
 
-    /// Whether a word may go: never a negation, a number or a capital within a sentence (a noun or a name), and a
-    /// modal verb only next to a form of "sagen" ("muss ich sagen"), where the phrase goes.
+    /// Whether a word may go: never a negation, a number or a capital within a sentence (a noun or a name).
     static func mayGo(_ words: [String], _ i: Int) -> Bool {
         let k = key(words[i])
         if negations.contains(k) || k.hasPrefix("kein") || k.contains(where: \.isNumber) { return false }
         if words[i].first?.isUppercase == true, i > 0, !endsSentence(words[i - 1]) { return false }
-        guard modals.contains(k) else { return true }
-        return (words[max(0, i - 3)..<i] + words[(i + 1)..<min(words.count, i + 4)]).contains { says.contains(key($0)) }
+        return true
     }
 
     /// A word's letters and digits in lower case.
@@ -129,4 +143,12 @@ enum Cleanup {
         durfte möchte möchten will wollen wollte wollten
         """.split(separator: " ").map(String.init))
     static let says: Set = ["sagen", "sage", "sag", "gesagt"]
+    static let pronouns: Set = ["ich", "du", "er", "sie", "es", "wir", "ihr", "man"]
+    /// Words that open a subordinate clause, which takes a comma before it.
+    static let clauseOpeners = Set("""
+        dass daß weil ob wo was wie wenn als obwohl obgleich damit während bevor nachdem sodass falls warum wieso \
+        weshalb wer wem wen wessen wohin woher womit worauf worüber wofür woran wodurch welche welcher welches welchen \
+        welchem seitdem sobald solange indem sondern
+        """.split(separator: " ").map(String.init))
+    static let conjunctions: Set = ["und", "oder", "aber", "denn", "sondern"]
 }
