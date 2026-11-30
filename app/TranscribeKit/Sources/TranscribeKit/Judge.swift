@@ -290,10 +290,10 @@ public enum Judge {
                 if s == t {
                     let stripped = string(
                         span.unicodeScalars.filter { isWord($0) || $0.properties.isWhitespace || $0 == "-" })
-                    let variant = punct[i].lead + term + punct[i + m - 1].trail
-                    if stripped.lowercased() != term.lowercased() && variant.lowercased() != span.lowercased() {
+                    if stripped.lowercased() != term.lowercased() && !span.lowercased().contains(term.lowercased()) {
                         out.append(Candidate(
-                            words: i..<i + m, term: term, span: span, variants: [variant], isRespelling: true))
+                            words: i..<i + m, term: term, span: span,
+                            variants: [punct[i].lead + term + punct[i + m - 1].trail], isRespelling: true))
                     }
                     continue
                 }

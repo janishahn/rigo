@@ -319,6 +319,7 @@ import Testing
 
     @Test func termWithPunctuationIsNoRespellingOfItself() {
         #expect(candidates(of: "mobile.de", in: "auf mobile.de, da").isEmpty)
+        #expect(candidates(of: "Yahoo!", in: "bei Yahoo! gearbeitet").isEmpty)
         #expect(candidates(of: "mobile.de", in: "auf mobile de da").contains("mobile de -> mobile.de"))
     }
 
