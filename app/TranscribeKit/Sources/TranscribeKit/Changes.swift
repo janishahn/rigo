@@ -741,9 +741,7 @@ extension Transcript {
         else { return false }
         var words = tokens.map(\.word.text)
         words.replaceSubrange(first..<first + match.words.count, with: [match.text])
-        let text = words.joined(separator: " ")
-        edits.removeAll { $0.words == paragraph.words }
-        edits.append(Edit(words: paragraph.words, text: text))
+        store(words.joined(separator: " "), in: paragraph.words)
         return true
     }
 }

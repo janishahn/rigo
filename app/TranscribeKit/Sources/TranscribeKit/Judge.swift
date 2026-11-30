@@ -277,7 +277,9 @@ public enum Judge {
         let termWords = term.split(whereSeparator: \.isWhitespace)
         let n = termWords.count
         let tWords = Array(termWords.map { string(letters(String($0))) }.joined(separator: " ").unicodeScalars)
-        for m in Set([max(1, n - 1), n, n + 1]).sorted() where m <= words.count {
+        // Spoken, the parts of a hyphenated term may be words of their own: "Mecklenburg vor Pommern".
+        let parts = term.split { $0.isWhitespace || $0 == "-" }.count
+        for m in max(1, n - 1)...parts + 1 where m <= words.count {
             for i in 0...(words.count - m) {
                 // Everything below needs this ratio, except a respelling, which has ratio 1.
                 let count = letterCount[i + m] - letterCount[i]
@@ -288,10 +290,10 @@ public enum Judge {
                 if s == t {
                     let stripped = string(
                         span.unicodeScalars.filter { isWord($0) || $0.properties.isWhitespace || $0 == "-" })
-                    if stripped.lowercased() != term.lowercased() {
+                    let variant = punct[i].lead + term + punct[i + m - 1].trail
+                    if stripped.lowercased() != term.lowercased() && variant.lowercased() != span.lowercased() {
                         out.append(Candidate(
-                            words: i..<i + m, term: term, span: span,
-                            variants: [punct[i].lead + term + punct[i + m - 1].trail], isRespelling: true))
+                            words: i..<i + m, term: term, span: span, variants: [variant], isRespelling: true))
                     }
                     continue
                 }
@@ -306,7 +308,7 @@ public enum Judge {
                 if containsWord(joined, tWords) { continue }
                 let lead = punct[i].lead, core = punct[i + m - 1].core, trail = punct[i + m - 1].trail
                 if m > n {
-                    let sub = [i, i + m - n].map { k in similarity(Array(wordLetters[k..<k + n].joined()), t) }
+                    let sub = [i, i + 1].map { k in similarity(Array(wordLetters[k..<k + m - 1].joined()), t) }
                     if sub.max()! >= chars { continue }
                 }
                 var variants = [lead + term + trail]

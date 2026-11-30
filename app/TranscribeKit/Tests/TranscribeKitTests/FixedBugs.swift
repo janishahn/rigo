@@ -307,4 +307,33 @@ import Testing
         let levels = try Levels.load(url)
         #expect(levels.count == 40 && levels.allSatisfy { $0 > 0.9 })
     }
+
+    // MARK: Dictionary candidates
+
+    /// The judge's candidates of `term` in `text`, as "span -> first variant".
+    func candidates(of term: String, in text: String) -> [String] {
+        let words = text.split(separator: " ").enumerated()
+            .map { (text: String($1), start: Double($0), end: Double($0) + 1) }
+        return Judge.candidates(words, terms: [term]).map { "\($0.span) -> \($0.variants[0])" }
+    }
+
+    @Test func termWithPunctuationIsNoRespellingOfItself() {
+        #expect(candidates(of: "mobile.de", in: "auf mobile.de, da").isEmpty)
+        #expect(candidates(of: "mobile.de", in: "auf mobile de da").contains("mobile de -> mobile.de"))
+    }
+
+    @Test func hyphenatedTermIsFoundInItsPartsSpokenApart() {
+        #expect(candidates(of: "Mecklenburg-Vorpommern", in: "in Mecklenburg vor Pommern passiert")
+            .contains("Mecklenburg vor Pommern -> Mecklenburg-Vorpommern"))
+        #expect(candidates(of: "Mecklenburg-Vorpommern", in: "in Mecklenburg Vorpommern passiert")
+            == ["Mecklenburg Vorpommern -> Mecklenburg-Vorpommern"])
+        #expect(candidates(of: "Mecklenburg-Vorpommern", in: "also Mecklenburg-Vorpommern, Sachsen-Anhalt,").isEmpty)
+    }
+
+    @Test func acceptingMatchOfTheWordsAsTheyAreStoresNoCorrection() throws {
+        var t = start.transcript!
+        t.add(match: Transcript.Match(words: 30..<31, text: t.words[30].text, term: t.words[30].text, margin: 10))
+        t.acceptClearMatches()
+        #expect(t.edits == start.transcript!.edits)
+    }
 }
