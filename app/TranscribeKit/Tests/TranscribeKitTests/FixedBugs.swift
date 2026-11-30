@@ -359,6 +359,8 @@ import Testing
         // A respelling is accepted without the judge, so it must not join two sentences.
         #expect(!candidates(of: "E-Mail-Adresse", in: "eine E Mail. Adresse steht")
             .contains("E Mail. Adresse -> E-Mail-Adresse"))
+        // Hyphens standing alone make more words than parts, which stopped the search with an empty range.
+        _ = candidates(of: "Müller - Schmidt - Weber - Partner", in: "bei Müller Schmidt Weber")
     }
 
     @Test func acceptingMatchOfTheWordsAsTheyAreStoresNoCorrection() throws {

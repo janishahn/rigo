@@ -281,7 +281,7 @@ public enum Judge {
         let tWords = Array(termWords.map { string(letters(String($0))) }.joined(separator: " ").unicodeScalars)
         // Spoken, the parts of a hyphenated term may be words of their own: "Mecklenburg vor Pommern".
         let parts = term.split { $0.isWhitespace || $0 == "-" }.count
-        for m in max(1, n - 1)...parts + 1 where m <= words.count {
+        for m in max(1, n - 1)...max(n, parts) + 1 where m <= words.count {
             for i in 0...(words.count - m) {
                 // Everything below needs this ratio, except a respelling, which has ratio 1.
                 let count = letterCount[i + m] - letterCount[i]
