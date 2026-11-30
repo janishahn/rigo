@@ -17,16 +17,6 @@ public enum SecondOpinion {
         public var confidence: Float
     }
 
-    /// Where Apple hears the recording differently from `words`, or nil when it does not know their language. The
-    /// system downloads Apple's model for the language the first time. Reports the fraction of the recording heard;
-    /// cancelling the calling task stops it.
-    public static func alternatives(
-        of audio: URL, words: [Transcript.Word], progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [Transcript.Alternative]? {
-        guard let locale = await locale(of: words) else { return nil }
-        return alternatives(words, try await self.words(of: audio, locale: locale, progress: progress))
-    }
-
     /// Apple's locale for the language of the words, if it has one.
     static func locale(of words: [Transcript.Word]) async -> Locale? {
         let recognizer = NLLanguageRecognizer()
