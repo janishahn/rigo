@@ -105,8 +105,8 @@ enum Cleanup {
         for (n, i) in (staying + [words.count]).enumerated() {
             let previous = n > 0 ? staying[n - 1] : nil
             let gap = (previous.map { $0 + 1 } ?? 0)..<i
-            guard let last = gap.last else { continue }
-            if let previous, let mark = words[last].last, ".?!".contains(mark), !endsSentence(form(previous)) {
+            guard !gap.isEmpty else { continue }
+            if let previous, let mark = words[gap].last(where: endsSentence)?.last, !endsSentence(form(previous)) {
                 out[previous] = String(form(previous).reversed().drop { ",;:".contains($0) }.reversed()) + String(mark)
             } else if let previous, i < words.count, words[gap].contains(where: { $0.hasSuffix(",") }),
                 clauseOpeners.contains(key(words[i])), case let k = key(words[previous]),

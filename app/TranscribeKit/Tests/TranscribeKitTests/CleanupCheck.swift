@@ -51,6 +51,8 @@ import Testing
         #expect(cleaned("Und ja, dass es fehlt.", gone: [1]) == "Und dass es fehlt.")
         #expect(cleaned("Oder was war denn der, was hat dich", gone: [2, 3, 4]) == "Oder was was hat dich")
         #expect(cleaned("Das war einfach, es fehlt.", gone: [2]) == "Das war es fehlt.")
+        // A sentence's end among the words that go stays, rather than a comma.
+        #expect(cleaned("Das stimmt ja. Äh, wenn ich mich irre", gone: [2, 3]) == "Das stimmt. Wenn ich mich irre")
     }
 
     @Test func capitalsAndSentenceEndsMove() {
