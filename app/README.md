@@ -47,7 +47,7 @@ the time of the words they replace. On the public interview sample (3.3 hours), 
 Apple left out, as earlier versions did, the interview test set went to 6.7 % instead. Where Cohere runs in a loop,
 writing a pair of words four times in a row that Parakeet did not, or writes fewer than four in five of Parakeet's
 words, the stretch keeps Parakeet's words: on the phone conversations once for a loop and three times for too few words.
-On an M3, an hour of the sample then takes about 3.3 instead of 1.4 minutes, and transcribing takes about 3.8 GB more
+On an M3, an hour of the sample then takes about 3.9 instead of 1.5 minutes, and transcribing takes about 3.8 GB more
 memory, 4 to 5 GB in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with
 8 GB. When it is off, Cohere is not downloaded and the transcript is Parakeet's alone.
 

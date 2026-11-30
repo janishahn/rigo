@@ -6,7 +6,7 @@ import NaturalLanguage
 /// recording Parakeet is least sure of, and its words replace Parakeet's there. It is wrong less often where the audio
 /// is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from 16.2 to 14.8 %, from 19.9 to
 /// 18.8 on oral history recorded far from the speakers. Clean recordings have fewer such stretches and change little:
-/// on the interview test set, 6.3 to 6.2 %. On an M3 it adds about 2 minutes per hour of that sample and 3.8 GB of
+/// on the interview test set, 6.3 to 6.2 %. On an M3 it adds about 2.4 minutes per hour of that sample and 3.8 GB of
 /// memory while it runs.
 enum Cohere {
     /// With Apple's words (`SecondOpinion`), stretches where at least this many of Apple's words per word of ours are
@@ -56,8 +56,8 @@ enum Cohere {
         }
     }
 
-    /// The fewest words to insert or replace to turn one list into the other, where removing words is free: the words of
-    /// the second that the first lacks or has differently.
+    /// The fewest words to insert or replace to turn one list into the other, where removing words is free: the words
+    /// of the second that the first lacks or has differently.
     static func edits(_ a: [String], _ b: [String]) -> Int {
         var previous = Array(0...b.count)
         for x in a {
@@ -156,12 +156,12 @@ enum Cohere {
         return out
     }
 
-    /// Cohere's words for a stretch of ours (`merge`), or ours where Cohere runs in a loop that ours do not have, or has
-    /// fewer than four in five of our words. On the benchmark's phone conversations one stretch runs in a loop, whose
-    /// 173 words would add a point to the WER. Three have too few words: twice where a speaker says a sentence again
-    /// and Cohere writes it once, once where it stops before the last sentence. Keeping ours there takes the WER from
-    /// 12.5 to 12.1 %, and from 14.1 to 14.0 on the long conversation. No other stretch of the benchmark's routed sets
-    /// does either.
+    /// Cohere's words for a stretch of ours (`merge`), or ours where Cohere runs in a loop that ours do not have, or
+    /// has fewer than four in five of our words. On the benchmark's phone conversations one stretch runs in a loop,
+    /// whose 173 words would add a point to the WER. Three have too few words: twice where a speaker says a sentence
+    /// again and Cohere writes it once, once where it stops before the last sentence. Keeping ours there takes the WER
+    /// from 12.5 to 12.1 %, and from 14.1 to 14.0 on the long conversation. No other stretch of the benchmark's routed
+    /// sets does either.
     static func replacing(
         _ ours: ArraySlice<Transcript.Word>, with theirs: [(text: String, probability: Float)], from: Double, to: Double
     ) -> [Transcript.Word] {
