@@ -139,11 +139,11 @@ public enum SecondOpinion {
     /// dialect forms ("nich", "ooch") count too.
     @MainActor static func checkingSpelling(
         _ alternatives: [Transcript.Alternative], of words: [Transcript.Word], locale: Locale
-    ) -> [Transcript.Alternative] {
+    ) async -> [Transcript.Alternative] {
         let checker = NSSpellChecker.shared
         guard let language = locale.language.languageCode?.identifier, checker.availableLanguages.contains(language)
         else { return alternatives }
-        checker.loadWords(of: language)
+        await checker.loadWords(of: language)
         return alternatives.map { alternative in
             var alternative = alternative
             let text = words[alternative.words].map(\.text).joined(separator: " ")
@@ -166,11 +166,24 @@ extension NSSpellChecker {
     /// of them, names and colloquial forms among them, in the background when it first checks a language, and
     /// rejects them until then; a check it does not answer within 0.4 s counts as accepted. macOS stops the service
     /// when memory runs short, as while Cohere runs, so it often starts afresh. Completions are answered from those
-    /// words, loaded first, so it is asked for them until it answers.
-    public func loadWords(of language: String) {
+    /// words, loaded first, so it is asked for them every 50 ms until it answers; cancelling the calling task stops the
+    /// wait.
+    @MainActor public func loadWords(of language: String) async {
         let deadline = ContinuousClock.now + .seconds(10)
-        while (completions(
+        while !hasLoadedWords(of: language), ContinuousClock.now < deadline {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        }
+    }
+
+    /// `loadWords(of:)` for a caller that cannot wait for it: it blocks the thread meanwhile.
+    public func loadWordsBlocking(of language: String) {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !hasLoadedWords(of: language), ContinuousClock.now < deadline { Thread.sleep(forTimeInterval: 0.05) }
+    }
+
+    private func hasLoadedWords(of language: String) -> Bool {
+        !(completions(
             forPartialWordRange: NSRange(location: 0, length: 0), in: "", language: language, inSpellDocumentWithTag: 0
-        ) ?? []).isEmpty, ContinuousClock.now < deadline {}
+        ) ?? []).isEmpty
     }
 }

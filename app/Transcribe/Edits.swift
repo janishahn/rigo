@@ -51,7 +51,7 @@ extension Transcript {
     func laterCorrections(since earlier: [Int: String], in visited: Range<Int>, language: String) -> [Change.Correction] {
         var loaded: Set<String> = []
         return laterCorrections(since: earlier, in: visited, language: language) { word, language in
-            if loaded.insert(language).inserted { NSSpellChecker.shared.loadWords(of: language) }
+            if loaded.insert(language).inserted { NSSpellChecker.shared.loadWordsBlocking(of: language) }
             return NSSpellChecker.shared.checkSpelling(
                 of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
             ).location != NSNotFound
