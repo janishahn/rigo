@@ -144,6 +144,7 @@ public enum SecondOpinion {
         guard let language = locale.language.languageCode?.identifier, checker.availableLanguages.contains(language)
         else { return alternatives }
         await checker.loadWords(of: language)
+        guard !Task.isCancelled else { return alternatives }
         return alternatives.map { alternative in
             var alternative = alternative
             let text = words[alternative.words].map(\.text).joined(separator: " ")
@@ -167,7 +168,7 @@ extension NSSpellChecker {
     /// rejects them until then; a check it does not answer within 0.4 s counts as accepted. macOS stops the service
     /// when memory runs short, as while Cohere runs, so it often starts afresh. Completions are answered from those
     /// words, loaded first, so it is asked for them every 50 ms until it answers; cancelling the calling task stops the
-    /// wait.
+    /// wait. Some languages never answer, French and Italian among them on macOS 27, and wait the full 10 s.
     @MainActor public func loadWords(of language: String) async {
         let deadline = ContinuousClock.now + .seconds(10)
         while !hasLoadedWords(of: language), ContinuousClock.now < deadline {

@@ -69,18 +69,17 @@ SYSTEMS = {
     # The app's pipeline with each file's dictionary, and with terms that are not in the file (absent_vocabulary).
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
-    # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s with
-    # Apple's in place of stretches where Parakeet left German, and each of Apple's alternatives has the judge's margin;
-    # bench-second-opinion scores the marks.
+    # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s, and
+    # each of Apple's alternatives has the judge's margin; bench-second-opinion scores the marks.
     "app+second": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE + ["de-terms", "de-terms-tts-phone"],
     # The app as it runs with Cohere on (the default with more than 8 GB of memory): app+second, with Cohere
-    # Transcribe's words in the stretches Parakeet is least sure of.
+    # Transcribe's words in the stretches where Apple heard most differently.
     "app+cohere": CONV_SETS + PUBLIC_SAMPLE,
     # The confidence of laughter in each window, from the app's classifier.
     "apple-laughter": LAUGH_SETS,
 }
 # Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
-AUTO, REVIEW = 0.0, -5.0
+AUTO, REVIEW = 0.0, -8.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
     "parakeet-ultra",

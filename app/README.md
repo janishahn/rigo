@@ -39,17 +39,18 @@ Parakeet's that Apple left out do not count, as Apple leaves out words in crosst
 right, and Cohere, sent there, leaves them out too. Where Apple did not listen, a stretch qualifies when Parakeet's mean
 confidence in its words is below 0.9457. The first takes 53 % of the time in the stretches of the benchmark's public
 interview sample and the second 40 %, but where Apple heard differently tells better where Cohere helps even at the same
-share: 14.8 % WER that way, 14.9 % by the confidence. This step ("Transcribing unclear passages again") comes after
-Apple has listened and before the speakers. Words both models have keep Parakeet's times, and Cohere's other words share
-the time of the words they replace. On the public interview sample (3.3 hours), Cohere brings the WER from 16.2 to
-14.8 %, and from 19.9 to 18.8 % on oral history recorded far from the speakers; on the phone conversations from 12.7 to
-12.1 % and from 14.2 to 14.0 %; on the interview test set from 6.3 to 6.2 % (`bench-run app+cohere`). Counting the words
-Apple left out, as earlier versions did, the interview test set went to 6.7 % instead. Where Cohere runs in a loop,
-writing a pair of words four times in a row that Parakeet did not, or writes fewer than four in five of Parakeet's
-words, the stretch keeps Parakeet's words: on the phone conversations once for a loop and three times for too few words.
-On an M3, an hour of the sample then takes about 3.9 instead of 1.5 minutes, and transcribing takes about 3.8 GB more
-memory, 4 to 5 GB in all, so Settings has a switch for it: on for Macs with more than 8 GB of memory, off for those with
-8 GB. When it is off, Cohere is not downloaded and the transcript is Parakeet's alone.
+share: 14.8 % WER that way, 14.9 % by the confidence (below 0.958, which takes 53 % too). This step ("Transcribing
+unclear passages again") comes after Apple has listened and before the speakers. Words both models have keep Parakeet's
+times, and Cohere's other words share the time of the words they replace. On the public interview sample (3.3 hours),
+Cohere brings the WER from 16.2 to 14.8 %, and from 19.9 to 18.8 % on oral history recorded far from the speakers; on
+the phone conversations from 12.7 to 12.1 % and from 14.2 to 14.0 %; on the interview test set from 6.3 to 6.2 %
+(`bench-run app+cohere`). Counting the words Apple left out, as earlier versions did, the interview test set went to
+6.7 % instead. Where Cohere runs in a loop, writing a pair of words four times in a row that Parakeet did not, or writes
+fewer than four in five of Parakeet's words, the stretch keeps Parakeet's words: on the phone conversations once for a
+loop and three times for too few words. On an M3, an hour of the sample then takes about 3.9 instead of 1.5 minutes, and
+transcribing takes about 3.8 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for Macs with more
+than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the transcript is Parakeet's
+alone.
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
 opinion. The system downloads its model for the language once, and the step ("Checking words") comes right after

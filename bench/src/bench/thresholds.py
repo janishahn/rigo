@@ -1,8 +1,7 @@
-"""Margin thresholds of the dictionary judge (`parakeet-v3+judge` in `bench-run`, or the app's, `app+judge`), from
-the candidates stored in its results: for each threshold, the WER, the dictionary terms found, extra term
-occurrences, and how many replacements change the text, each on its own making it better or worse. With --absent,
-the control, where every change is a false replacement. With `--system app+names`, the names the app suggests, as if
-they were applied."""
+"""Margin thresholds of the app's dictionary judge (`app+judge` in `bench-run`), from the candidates stored in its
+results: for each threshold, the WER, the dictionary terms found, extra term occurrences, and how many replacements
+change the text, each on its own making it better or worse. With --absent, the control, where every change is a false
+replacement. With `--system app+names`, the names the app suggests, as if they were applied."""
 
 import argparse
 import json
@@ -43,9 +42,8 @@ def sweep(set_name, system):
     files = []
     for path in sorted((RESULTS / set_name / system).glob("*.json")):
         result = json.loads(path.read_text())
-        # Candidates index the words before replacement: those of the same speech model, file and settings.
-        asr = "parakeet-v3" if system.startswith("parakeet-v3") else "parakeet-ultra"
-        words = json.loads((RESULTS / set_name / asr / path.name).read_text())["words"]
+        # Candidates index the words before replacement: Parakeet's of the same file.
+        words = json.loads((RESULTS / set_name / "parakeet-ultra" / path.name).read_text())["words"]
         for c in result["candidates"]:
             assert " ".join(w["text"] for w in words[c["i"] : c["j"]]) == c["span"], (path, c)
         files.append((rows[path.stem], words, result))
