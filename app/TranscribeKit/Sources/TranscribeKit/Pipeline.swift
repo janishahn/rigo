@@ -111,8 +111,9 @@ public enum Pipeline {
         async let laughs = try? Laughter.laughs(in: audio)
 
         let windows = Judge.Windows()
+        // Parakeet's models go before Cohere's load.
         let result = try await recognize(
-            audio, models: asrModels, encoderOutput: judging ? windows : nil, stage: stage)
+            audio, models: consume asrModels, encoderOutput: judging ? windows : nil, stage: stage)
         var recognized = words(result.tokenTimings ?? []).map {
             Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
         }

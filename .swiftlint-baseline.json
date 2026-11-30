@@ -1,1 +1,1 @@
-[{"violation":{"ruleName":"Function Body Length","severity":"warning","location":{"line":50,"character":19,"file":"app/TranscribeKit/Sources/TranscribeKit/Pipeline.swift"},"reason":"Function body should span 120 lines or less excluding comments and whitespace: currently spans 128 lines","ruleIdentifier":"function_body_length","ruleDescription":"Function bodies should not span too many lines"},"text":"    public static func transcribe("}]
+[]
