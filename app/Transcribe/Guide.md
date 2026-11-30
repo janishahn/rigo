@@ -71,7 +71,7 @@ These moments need the user, not you; tell them what to expect:
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Transcribe may.
 - At the first transcription, macOS asks whether Transcribe may send notifications, which it sends when a transcription ends.
-- The first transcription downloads the speech models, about 830 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `transcribe models` tells which are on this Mac.
+- The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `transcribe models` tells which are on this Mac.
 - When a newer version is out, the app says so once, when it starts; `transcribe version --check` asks GitHub too. The user downloads the new version and replaces the app.
 - Removing an interview with a transcript asks first: it cannot be undone.
 - Installing the app for agents in Settings: macOS may ask for the user's password when the folder for commands (/usr/local/bin) is protected.
