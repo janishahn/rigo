@@ -64,7 +64,7 @@ def occurrences(term, text):
 
 def main():
     parser = argparse.ArgumentParser(description="Score the results and write results/summary.md.")
-    parser.add_argument("--all", action="store_true", help="also the results of systems no longer in bench-run")
+    parser.add_argument("--all", action="store_true", help="also results of systems or sets bench-run no longer runs")
     args = parser.parse_args()
     manifests = {
         p.parent.name: {r["id"]: r for r in map(json.loads, p.read_text().splitlines())}
@@ -75,7 +75,7 @@ def main():
     by_file = defaultdict(dict)
     for path in sorted(RESULTS.glob("*/*/*.json")):
         set_name, system = path.parent.parent.name, path.parent.name
-        if system not in SYSTEMS and not args.all:
+        if not args.all and set_name not in SYSTEMS.get(system, []):
             continue
         ref = manifests[set_name][path.stem]
         res = json.loads(path.read_text())
