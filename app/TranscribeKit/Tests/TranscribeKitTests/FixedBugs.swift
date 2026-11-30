@@ -356,6 +356,9 @@ import Testing
         #expect(candidates(of: "Mecklenburg-Vorpommern", in: "in Mecklenburg Vorpommern passiert")
             == ["Mecklenburg Vorpommern -> Mecklenburg-Vorpommern"])
         #expect(candidates(of: "Mecklenburg-Vorpommern", in: "also Mecklenburg-Vorpommern, Sachsen-Anhalt,").isEmpty)
+        // A respelling is accepted without the judge, so it must not join two sentences.
+        #expect(!candidates(of: "E-Mail-Adresse", in: "eine E Mail. Adresse steht")
+            .contains("E Mail. Adresse -> E-Mail-Adresse"))
     }
 
     @Test func acceptingMatchOfTheWordsAsTheyAreStoresNoCorrection() throws {

@@ -292,7 +292,11 @@ public enum Judge {
                 if s == t {
                     let stripped = string(
                         span.unicodeScalars.filter { isWord($0) || $0.properties.isWhitespace || $0 == "-" })
-                    if stripped.lowercased() != term.lowercased() && !span.lowercased().contains(term.lowercased()) {
+                    // Not across the end of a sentence: "eine E Mail. Adresse steht" is no "E-Mail-Adresse".
+                    let ends = punct[i..<i + m - 1].contains { $0.trail.contains(where: ".?!".contains) }
+                    if stripped.lowercased() != term.lowercased() && !span.lowercased().contains(term.lowercased())
+                        && !ends
+                    {
                         out.append(Candidate(
                             words: i..<i + m, term: term, span: span,
                             variants: [punct[i].lead + term + punct[i + m - 1].trail], isRespelling: true))
