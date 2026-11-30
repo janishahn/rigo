@@ -103,10 +103,6 @@ struct ProjectView: View {
         })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
         .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })
-        .focusedSceneValue(\.review, ReviewActions(showInspector: { tab in
-            inspectorTab = tab
-            showsInspector = true
-        }))
         .onAppear {
             transcriber.document = document
             transcriber.undoManager = undoManager

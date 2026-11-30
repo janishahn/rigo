@@ -202,7 +202,6 @@ extension FocusedValues {
     @Entry var addRecording: AddRecordingAction?
     /// Asks the front window to export the open transcript.
     @Entry var export: ExportAction?
-    @Entry var review: ReviewActions?
     /// The history of the interview the front window shows.
     @Entry var history: HistoryActions?
     /// Shows the front window's search.
@@ -255,11 +254,6 @@ struct ExportAction {
 
 struct FindInProjectAction {
     let run: () -> Void
-}
-
-/// What the front window's inspector can be asked to do.
-struct ReviewActions {
-    let showInspector: (InspectorTab) -> Void
 }
 
 struct AddRecordingButton: View {
@@ -323,7 +317,6 @@ struct FindCommands: View {
 
 struct ReviewCommands: View {
     @FocusedValue(\.editor) private var editor
-    @FocusedValue(\.review) private var review
 
     var body: some View {
         Button("Next Word to Check") { editor?.transcriptView?.step(1) }
