@@ -5,7 +5,7 @@ Apple heard that needs a check (`needs_check`, Marks.swift's `needsCheck`), as o
 proposal where it heard some, the judge does not reject them (margin below REJECTED_BELOW) and Cohere did not write
 the words; also how often Apple's proposal is the reference's text, the proposals that differ from the recognized words
 only in spelling after the benchmark's normalization (numbers, compounds), and the wrong words where Apple heard the
-same, which are never marked.
+same, which are never marked. Recordings without a second opinion are counted apart and left out.
 
 Then what applying Apple's proposals would do where the judge's margin, or Apple's own confidence, is above a
 threshold: of the proposals that change the text, how many, how often Apple is right, and the alternatives fixed minus
@@ -76,7 +76,7 @@ def score(rows):
     for key in CUTOFFS + ["app"]:
         total[key] = dict.fromkeys(["marks", "hit", "found", "proposals", "right", "spelling"], 0)
     for transcript, ref in rows:
-        words, alts = transcript["words"], transcript["alternatives"] or []
+        words, alts = transcript["words"], transcript["alternatives"]
         wrong, refs = reference_of(words, ref)
         conf = [w["confidence"] for w in words]
         covered = {i for a in alts for i in range(*a["words"])}
@@ -93,7 +93,7 @@ def score(rows):
             marked["app"].append(span)
             if (
                 a["text"]
-                and a.get("margin", 0) >= REJECTED_BELOW
+                and (a.get("margin") or 0) >= REJECTED_BELOW
                 and not any(words[i].get("retranscribed") for i in span)
             ):
                 s["proposals"] += 1
@@ -149,14 +149,15 @@ def proposals(rows):
             said = " ".join(ref[r] for r in sorted({r for i in span for r in refs[i]}))
             right = squash(a["text"]) == said.replace(" ", "")
             marked = needs_check(a, conf)
-            out.append((a["margin"], a["confidence"], marked, right, not any(wrong[i] for i in span)))
+            out.append((a.get("margin"), a["confidence"], marked, right, not any(wrong[i] for i in span)))
     return out
 
 
 def arbitration(rows):
     per = 45 * 60 / sum(transcript["duration"] for transcript, _ in rows)
     found = proposals(rows)
-    rules = [(f"margin > {m}", lambda p, m=m: p[0] > m) for m in MARGINS]
+    # Alternatives the judge did not score have no margin and stay out of the margin rules.
+    rules = [(f"margin > {m}", lambda p, m=m: p[0] is not None and p[0] > m) for m in MARGINS]
     rules += [(f"Apple's confidence > {c}", lambda p, c=c: p[1] > c) for c in CONFIDENCES]
     lines = [
         (
@@ -194,4 +195,10 @@ def main():
     for set_name in CONV_SETS + PUBLIC_SAMPLE:
         if (RESULTS / set_name / system).exists():
             rows = results(set_name, system)
-            print(f"## {set_name}\n\n{table(score(rows))}\n\nApplying Apple's proposals:\n\n{arbitration(rows)}\n")
+            # A transcript has no alternatives where Apple did not listen, as where it does not know the language.
+            heard = [row for row in rows if row[0].get("alternatives") is not None]
+            print(f"## {set_name}\n")
+            if len(heard) < len(rows):
+                print(f"{len(rows) - len(heard)} of {len(rows)} recordings have no second opinion and are left out.\n")
+            if heard:
+                print(f"{table(score(heard))}\n\nApplying Apple's proposals:\n\n{arbitration(heard)}\n")
