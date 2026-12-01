@@ -1,4 +1,4 @@
-This patch modifies FluidAudio (https://github.com/FluidInference/FluidAudio, Apache License 2.0) at commit 1f2ad03:
+This patch modifies FluidAudio (https://github.com/FluidInference/FluidAudio, Apache License 2.0) at v0.17.2:
 it hands each window's encoder output to a callback (for the dictionary judge), gives each parallel window its own
 decoder and joint, lets Nemotron 3 stop when cancelled and report progress, averages the channels of stereo audio,
 retries Core ML predictions that fail with a generic error, and leaves out the LuxTTS lexicon, which is unused here.

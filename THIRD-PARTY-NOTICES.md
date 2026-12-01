@@ -5,7 +5,7 @@ licence.
 
 ## Code compiled into the app
 
-- FluidAudio (commit 1f2ad03) by the FluidInference Team, Apache License 2.0. Modified by vendor/fluidaudio.patch: it
+- FluidAudio 0.17.2 by the FluidInference Team, Apache License 2.0. Modified by vendor/fluidaudio.patch: it
   hands each window's encoder output to a callback, gives each parallel window its own decoder and joint, lets
   Nemotron 3 stop when cancelled and report progress, averages the channels of stereo audio, retries Core ML
   predictions that fail with a generic error, and leaves out the LuxTTS lexicon. FluidAudio includes:

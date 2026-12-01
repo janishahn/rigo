@@ -79,12 +79,11 @@ audio.
 To add a system, add it to `SYSTEMS` in `src/bench/run.py` with the sets it runs on, and then either add a
 function to `WORKERS` in `src/bench/workers.py`, or add a case to `swift/Sources/main.swift` and the name to
 `SWIFT_SYSTEMS`. A system writes `words` (text, start, end), `segments` (speaker, start, end) or both.
-FluidAudio is a local clone in `vendor/`, shared with the app, pinned to a commit that fixes Nemotron 3 on macOS 27
-([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with `vendor/fluidaudio.patch`,
-which gives the judge the encoder output, lets Nemotron 3 stop when its task is cancelled, and gives each parallel
-window its own decoder and joint model: Core ML's synchronous prediction is not thread-safe, and FluidAudio shares
-one instance between its windows.
-Move the pin to a release when that fix is released, and update the patch.
+FluidAudio is a local clone in `vendor/`, shared with the app, pinned to release 0.17.2, the first with the fix for
+Nemotron 3 on macOS 27 ([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with
+`vendor/fluidaudio.patch`, which gives the judge the encoder output, lets Nemotron 3 stop when its task is cancelled,
+and gives each parallel window its own decoder and joint model: Core ML's synchronous prediction is not thread-safe,
+and FluidAudio shares one instance between its windows.
 
 ## Sets
 
