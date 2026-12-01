@@ -343,7 +343,12 @@ public enum Judge {
 
     // MARK: Encoder frames
 
+    #if arch(arm64)
     typealias Feature = Float16
+    #else
+    /// Intel Macs have no Float16. The app is built for Apple Silicon only; this lets its package compile for Intel.
+    typealias Feature = Float
+    #endif
 
     /// One encoder window: frame-major features [frames x 1024] in fp16, which holds the Neural Engine's output
     /// exactly; local frame f is global frame f + globalFrameOffset.

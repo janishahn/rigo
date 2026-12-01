@@ -102,9 +102,14 @@ enum JudgeFiles {
         try SafeTensors.file(tensors, data: data).write(to: weights, options: .atomic)
     }
 
-    /// The values of fp16 bytes.
+    /// The values of fp16 bytes. Intel Macs have no Float16; the app is built for Apple Silicon only, and this lets
+    /// its package compile for Intel too, which Xcode's Release build does.
     private static func halves(_ bytes: Data) -> [Float] {
+        #if arch(arm64)
         copied(bytes, as: Float16.self).map { Float($0) }
+        #else
+        fatalError("Float16 needs Apple Silicon")
+        #endif
     }
 
     /// The values of the bytes, which need not be aligned for them.
