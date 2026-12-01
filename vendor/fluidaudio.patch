@@ -1,3 +1,20 @@
+diff --git a/Package@swift-6.2.swift b/Package@swift-6.2.swift
+index 79c2365..9774702 100644
+--- a/Package@swift-6.2.swift
++++ b/Package@swift-6.2.swift
+@@ -47,11 +47,7 @@ let package = Package(
+                 .target(name: "NemoTextProcessing", condition: .when(traits: ["NemoTextProcessing"])),
+             ],
+             path: "Sources/FluidAudio",
+-            exclude: ["ASR/Parakeet/Unified/benchmark.md"],
+-            resources: [
+-                // Keep .process: .copy of a Resources-named directory breaks Apple code signing on iOS.
+-                .process("TTS/LuxTts/G2p/Resources")
+-            ]
++            exclude: ["ASR/Parakeet/Unified/benchmark.md", "TTS/LuxTts/G2p/Resources"]
+         ),
+         // Byte-exact NeMo text normalization (FST engine, all 7 languages).
+         // Prebuilt xcframework from FluidInference/text-processing-rs v0.3.1
 diff --git a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift b/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
 index 7b849b0..4b0efe9 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
@@ -313,3 +330,27 @@ index b94ca8f..340bcd6 100644
 +        return try await predict()
      }
  }
+diff --git a/Sources/FluidAudio/TTS/LuxTts/G2p/LuxTtsG2p.swift b/Sources/FluidAudio/TTS/LuxTts/G2p/LuxTtsG2p.swift
+index 19e46c3..a80c898 100644
+--- a/Sources/FluidAudio/TTS/LuxTts/G2p/LuxTtsG2p.swift
++++ b/Sources/FluidAudio/TTS/LuxTts/G2p/LuxTtsG2p.swift
+@@ -73,17 +73,9 @@ public struct LuxTtsG2p: Sendable {
+ 
+     // MARK: - Loading
+ 
+-    /// Load the bundled lexicon + aux tables.
++    /// The lexicon is not bundled in this build.
+     public init() throws {
+-        guard
+-            let lexiconURL = Bundle.module.url(
+-                forResource: "luxtts_en_us_lexicon.tsv", withExtension: "zz"),
+-            let auxURL = Bundle.module.url(
+-                forResource: "luxtts_en_us_g2p_aux", withExtension: "json")
+-        else {
+-            throw LuxTtsError.tokenizerFailed("bundled G2P resources missing")
+-        }
+-        try self.init(lexiconURL: lexiconURL, auxURL: auxURL)
++        throw LuxTtsError.tokenizerFailed("bundled G2P resources missing")
+     }
+ 
+     init(lexiconURL: URL, auxURL: URL) throws {

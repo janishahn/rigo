@@ -5,8 +5,9 @@ let package = Package(
     name: "bench",
     platforms: [.macOS(.v26)],
     dependencies: [
-        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up.
-        .package(path: "../../vendor/FluidAudio")
+        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up. Without its default trait,
+        // which links a text normalizer only its text-to-speech uses.
+        .package(path: "../../vendor/FluidAudio", traits: [])
     ],
     targets: [
         .executableTarget(

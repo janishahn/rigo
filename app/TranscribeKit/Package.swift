@@ -13,8 +13,9 @@ let package = Package(
         .executable(name: "transcribe", targets: ["transcribe"]),
     ],
     dependencies: [
-        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up.
-        .package(path: "../../vendor/FluidAudio"),
+        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up. Without its default trait,
+        // which links a text normalizer only its text-to-speech uses.
+        .package(path: "../../vendor/FluidAudio", traits: []),
         // Building its Metal shaders needs Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.31.6"),
     ],
