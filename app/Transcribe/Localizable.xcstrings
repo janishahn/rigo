@@ -36,16 +36,6 @@
         }
       }
     },
-    "%@ of the recording transcribed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ der Aufnahme transkribiert"
-          }
-        }
-      }
-    },
     "%@ played": {
       "localizations": {
         "de": {
@@ -144,16 +134,6 @@
     },
     "%@%@%@": {
       "shouldTranslate": false
-    },
-    "%lld MB of %@ GB downloaded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld MB von %@ GB heruntergeladen"
-          }
-        }
-      }
     },
     "%lld Seconds": {
       "localizations": {
@@ -291,36 +271,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld Min. angehört"
-          }
-        }
-      }
-    },
-    "%lld of %lld MB of Cohere Transcribe downloaded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld von %lld MB von Cohere Transcribe heruntergeladen"
-          }
-        }
-      }
-    },
-    "%lld of %lld MB of the cleanup model downloaded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld von %lld MB des Modells zum Bereinigen heruntergeladen"
-          }
-        }
-      }
-    },
-    "%lld of %lld MB of the word-checking model downloaded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld von %lld MB des Wortprüfmodells heruntergeladen"
           }
         }
       }
@@ -774,16 +724,6 @@
         }
       }
     },
-    "Checking words · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wörter prüfen · %lld %%"
-          }
-        }
-      }
-    },
     "Checking…": {
       "localizations": {
         "de": {
@@ -824,32 +764,12 @@
         }
       }
     },
-    "Cleaned up; finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereinigt; wird abgeschlossen …"
-          }
-        }
-      }
-    },
     "Cleaning up": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Bereinigen"
-          }
-        }
-      }
-    },
-    "Cleaning up · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereinigen · %lld %%"
           }
         }
       }
@@ -1084,22 +1004,22 @@
         }
       }
     },
-    "Downloading Cohere Transcribe · %lld %%": {
+    "Downloading the cleanup model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe wird heruntergeladen · %lld %%"
+            "value": "Modell zum Bereinigen herunterladen"
           }
         }
       }
     },
-    "Downloading models · %lld %%": {
+    "Downloading the model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modelle werden heruntergeladen · %lld %%"
+            "value": "Modell herunterladen"
           }
         }
       }
@@ -1110,26 +1030,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprachmodelle herunterladen"
-          }
-        }
-      }
-    },
-    "Downloading the cleanup model · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Modell zum Bereinigen wird heruntergeladen · %lld %%"
-          }
-        }
-      }
-    },
-    "Downloading the word-checking model · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wortprüfmodell wird heruntergeladen · %lld %%"
           }
         }
       }
@@ -1566,16 +1466,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Modell zum Bereinigen wird geladen …"
-          }
-        }
-      }
-    },
-    "Loading the models…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Modelle werden geladen …"
           }
         }
       }
@@ -2502,16 +2392,6 @@
         }
       }
     },
-    "Speakers told apart; finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personen unterschieden; wird abgeschlossen …"
-          }
-        }
-      }
-    },
     "Speed": {
       "localizations": {
         "de": {
@@ -2612,16 +2492,6 @@
         }
       }
     },
-    "Telling speakers apart · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Personen unterscheiden · %lld %%"
-          }
-        }
-      }
-    },
     "Terracotta": {
       "localizations": {
         "de": {
@@ -2712,26 +2582,6 @@
         }
       }
     },
-    "Transcribing unclear passages again · %lld %%": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unklare Stellen noch einmal transkribieren · %lld %%"
-          }
-        }
-      }
-    },
-    "Transcribing · %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkribieren · %@"
-          }
-        }
-      }
-    },
     "Transcript": {
       "localizations": {
         "de": {
@@ -2818,16 +2668,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unsicher · %@"
-          }
-        }
-      }
-    },
-    "Unclear passages transcribed again; finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unklare Stellen noch einmal transkribiert; wird abgeschlossen …"
           }
         }
       }
@@ -2954,16 +2794,6 @@
     },
     "Word": {
       "shouldTranslate": false
-    },
-    "Words checked; finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wörter geprüft; wird abgeschlossen …"
-          }
-        }
-      }
     },
     "You have version %@.": {
       "localizations": {

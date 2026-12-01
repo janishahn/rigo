@@ -396,40 +396,22 @@ struct InterviewRow: View {
             }
         }
         if let job = transcriber.job(interview.id) {
-            let duration = interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0
+            let step: String
             switch job.stage {
-            case .downloading(let fraction): return (String(localized: "Downloading models · \(Int(fraction * 100)) %"), false, fraction)
-            case .downloadingJudge(let fraction):
-                return (String(localized: "Downloading the word-checking model · \(Int(fraction * 100)) %"), false, fraction)
-            case .downloadingCohere(let fraction):
-                return (String(localized: "Downloading Cohere Transcribe · \(Int(fraction * 100)) %"), false, fraction)
-            case .downloadingCleanup(let fraction):
-                return (String(localized: "Downloading the cleanup model · \(Int(fraction * 100)) %"), false, fraction)
-            case _ where job.kind == .dictionaryCheck:
-                if case .transcribing(let fraction) = job.stage { return (String(localized: "Checking the dictionary"), false, fraction) }
-                return (String(localized: "Checking the dictionary"), false, nil)
-            case _ where job.kind == .laughter:
-                return (String(localized: "Listening for laughter"), false, nil)
-            case .preparing: return (String(localized: "Loading models"), false, nil)
-            case .transcribing(let fraction):
-                return (String(localized: "Transcribing · \(ProgressDetail.progress(fraction * duration, of: duration))"), false, fraction)
-            case .retranscribing(let fraction):
-                return (
-                    fraction.map { String(localized: "Transcribing unclear passages again · \(Int($0 * 100)) %") }
-                        ?? String(localized: "Loading Cohere Transcribe"), false, fraction)
-            case .findingSpeakers(let fraction):
-                return (
-                    fraction.map { String(localized: "Telling speakers apart · \(Int($0 * 100)) %") }
-                        ?? String(localized: "Telling speakers apart"), false, fraction)
-            case .checkingWords(let fraction):
-                return (
-                    fraction.map { String(localized: "Checking words · \(Int($0 * 100)) %") } ?? String(localized: "Checking words"),
-                    false, fraction)
-            case .cleaningUp(let fraction):
-                return (
-                    fraction.map { String(localized: "Cleaning up · \(Int($0 * 100)) %") } ?? String(localized: "Cleaning up"),
-                    false, fraction)
+            case .downloading, .downloadingJudge, .downloadingCohere: step = String(localized: "Downloading speech models")
+            case .downloadingCleanup: step = String(localized: "Downloading the cleanup model")
+            case _ where job.kind == .dictionaryCheck: step = String(localized: "Checking the dictionary")
+            case _ where job.kind == .laughter: return (String(localized: "Listening for laughter"), false, nil)
+            case .preparing: step = String(localized: "Loading models")
+            case .transcribing: step = String(localized: "Transcribing")
+            case .retranscribing(nil): step = String(localized: "Loading Cohere Transcribe")
+            case .retranscribing: step = String(localized: "Transcribing unclear passages again")
+            case .findingSpeakers: step = String(localized: "Telling speakers apart")
+            case .checkingWords: step = String(localized: "Checking words")
+            case .cleaningUp: step = String(localized: "Cleaning up")
             }
+            let fraction = job.stage.fraction
+            return (fraction.map { step + " · " + ProgressDetail.percent($0) } ?? step, false, fraction)
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
@@ -580,17 +562,19 @@ struct ProgressDetail: View {
                 .padding(.bottom, 24)
             // Updated every second, so the time left counts down between reports.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
-                VStack(alignment: .leading, spacing: 8) {
-                    RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
-                    status(transcript, duration: duration)
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
+                        status(transcript)
+                    }
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(steps, id: \.self) { step in
+                            row(step)
+                        }
+                    }
+                    .padding(.top, 24)
                 }
             }
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(steps, id: \.self) { step in
-                    row(step)
-                }
-            }
-            .padding(.top, 24)
             actions
                 .padding(.top, 28)
         }
@@ -670,92 +654,61 @@ struct ProgressDetail: View {
         }
         switch job?.stage {
         case .transcribing(let fraction): return .transcribing(fraction)
-        case .retranscribing: return .transcribing(1)
-        case .findingSpeakers(let fraction): return .speakers(fraction ?? 0)
-        case .checkingWords(let fraction): return .checking(fraction ?? 0)
-        case .downloadingCleanup, .cleaningUp: return .checking(1)
+        case .checkingWords(let fraction), .retranscribing(let fraction), .findingSpeakers(let fraction), .cleaningUp(let fraction):
+            return .underlining(fraction ?? 0)
+        case .downloadingCleanup: return .underlining(0)
         default: return .waiting
         }
     }
 
-    /// Where the step under way is, and how long it will take: always there, under the waveform.
-    @ViewBuilder
-    private func status(_ transcript: Transcript?, duration: TimeInterval) -> some View {
-        let (what, left) = statusTexts(transcript, duration: duration)
-        HStack(alignment: .firstTextBaseline) {
-            Text(what)
-                .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
-            Spacer()
-            Text(left).foregroundStyle(.secondary)
-        }
-        .monospacedDigit()
+    /// Under the waveform: how the transcription ended, why it stopped, or what it waits for. A blank line meanwhile, so
+    /// the steps below stay where they are.
+    private func status(_ transcript: Transcript?) -> some View {
+        Text(statusText(transcript) ?? " ")
+            .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
+            .monospacedDigit()
     }
 
-    private func statusTexts(_ transcript: Transcript?, duration: TimeInterval) -> (String, String) {
+    private func statusText(_ transcript: Transcript?) -> String? {
         if transcriber.finished.contains(interview.id), let transcript {
             let checks = transcript.review.filter(\.mark.needsCheck).count
             let speakers = transcript.speakerCount
-            return (String(localized: "Done · \(speakers) speakers") + " · "
-                + (checks == 0 ? String(localized: "no marks") : String(localized: "\(checks) words to check")), "")
+            return String(localized: "Done · \(speakers) speakers") + " · "
+                + (checks == 0 ? String(localized: "no marks") : String(localized: "\(checks) words to check"))
         }
-        if let failure { return (message(failure), "") }
+        if let failure { return message(failure) }
+        guard job == nil else { return nil }
+        if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
+            return String(localized: "Waiting · starts after \(running.title)")
+        }
+        return String(localized: "Waiting")
+    }
+
+    /// Under the step under way: how far it has got and how long it will take, in the same form for every step, such
+    /// as "37 % · about 2 min left"; or the model it loads before it can tell.
+    private func caption() -> String? {
+        guard failure == nil, let job else { return nil }
         // The last percent includes putting the results together, which reports no progress.
-        let left = (job?.stage.fraction ?? 0) >= 0.99 || job?.secondsLeft == 0 ? String(localized: "finishing…")
-            : job?.secondsLeft.map { String(localized: "about \(Self.remaining($0)) left") }
+        let left = (job.stage.fraction ?? 0) >= 0.99 || job.secondsLeft == 0 ? String(localized: "finishing…")
+            : job.secondsLeft.map { String(localized: "about \(Self.remaining($0)) left") }
                 ?? String(localized: "estimating the time left…")
-        switch job?.stage {
-        case .downloading(let fraction)?:
-            let gigabytes = (Self.modelMegabytes / 1000).formatted(.number.precision(.fractionLength(1)))
-            return (String(localized: "\(Int(fraction * Self.modelMegabytes)) MB of \(gigabytes) GB downloaded"), left)
-        case .downloadingJudge(let fraction)?:
-            return (
-                String(localized: "\(Int(fraction * Self.judgeMegabytes)) of \(Int(Self.judgeMegabytes)) MB of the word-checking model downloaded"),
-                left)
-        case .downloadingCohere(let fraction)?:
-            return (
-                String(localized: "\(Int(fraction * Self.cohereMegabytes)) of \(Int(Self.cohereMegabytes)) MB of Cohere Transcribe downloaded"),
-                left)
-        case .downloadingCleanup(let fraction)?:
-            return (
-                String(localized: "\(Int(fraction * Self.cleanupMegabytes)) of \(Int(Self.cleanupMegabytes)) MB of the cleanup model downloaded"),
-                left)
-        case .preparing?:
-            return (String(localized: "Loading the models…"), "")
-        case .transcribing(let fraction)?:
-            return (String(localized: "\(Self.progress(fraction * duration, of: duration)) of the recording transcribed"), left)
-        case .retranscribing(nil)?:
-            return (String(localized: "Loading Cohere Transcribe…"), "")
-        case .retranscribing(let fraction?)?:
-            return (
-                fraction >= 1
-                    ? String(localized: "Unclear passages transcribed again; finishing…")
-                    : String(localized: "Transcribing unclear passages again · \(Int(fraction * 100)) %"),
-                fraction >= 1 ? "" : left)
-        case .findingSpeakers(nil)?:
-            return (String(localized: "Loading the speaker model…"), left)
-        case .findingSpeakers(let fraction?)?:
-            return (
-                fraction >= 1
-                    ? String(localized: "Speakers told apart; finishing…")
-                    : String(localized: "Telling speakers apart · \(Int(fraction * 100)) %"),
-                fraction >= 1 ? "" : left)
-        case .checkingWords(nil)?:
-            return (String(localized: "Loading the speech recognizer…"), left)
-        case .checkingWords(let fraction?)?:
-            return (
-                fraction >= 1 ? String(localized: "Words checked; finishing…") : String(localized: "Checking words · \(Int(fraction * 100)) %"),
-                fraction >= 1 ? "" : left)
-        case .cleaningUp(nil)?:
-            return (String(localized: "Loading the cleanup model…"), "")
-        case .cleaningUp(let fraction?)?:
-            return (
-                fraction >= 1 ? String(localized: "Cleaned up; finishing…") : String(localized: "Cleaning up · \(Int(fraction * 100)) %"),
-                fraction >= 1 ? "" : left)
-        case nil:
-            if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
-                return (String(localized: "Waiting · starts after \(running.title)"), "")
-            }
-            return (String(localized: "Waiting"), "")
+        let download = { (fraction: Double, megabytes: Double) in
+            String(localized: "\(Self.percent(fraction)) of \(Self.size(megabytes))") + " · " + left
+        }
+        switch job.stage {
+        case .downloading(let fraction): return download(fraction, Self.modelMegabytes)
+        case .downloadingJudge(let fraction): return download(fraction, Self.judgeMegabytes)
+        case .downloadingCohere(let fraction): return download(fraction, Self.cohereMegabytes)
+        case .downloadingCleanup(let fraction):
+            return String(localized: "Downloading the model") + " · " + download(fraction, Self.cleanupMegabytes)
+        case .preparing: return nil
+        case .retranscribing(nil): return String(localized: "Loading Cohere Transcribe…")
+        case .findingSpeakers(nil): return String(localized: "Loading the speaker model…")
+        case .checkingWords(nil): return String(localized: "Loading the speech recognizer…")
+        case .cleaningUp(nil): return String(localized: "Loading the cleanup model…")
+        case .transcribing(let fraction), .retranscribing(let fraction?), .findingSpeakers(let fraction?),
+            .checkingWords(let fraction?), .cleaningUp(let fraction?):
+            return Self.percent(fraction) + " · " + left
         }
     }
 
@@ -773,7 +726,12 @@ struct ProgressDetail: View {
                 switch state {
                 case _ where skipped: Color.clear
                 case .done: SketchedCheck()
-                case .now: SketchedCircle()
+                case .now:
+                    if let fraction = job?.stage.fraction {
+                        SketchedRing(fraction: fraction)
+                    } else {
+                        SketchedCircle()
+                    }
                 case .failed: SketchedCross()
                 case .todo: Color.clear
                 }
@@ -793,6 +751,11 @@ struct ProgressDetail: View {
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
+                }
+                if state == .now, let caption = caption() {
+                    Text(caption)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
             }
         }
@@ -879,6 +842,16 @@ struct ProgressDetail: View {
         // Whole minutes down, so it does not read as the whole length before it is.
         return played < 600
             ? String(localized: "\(length(played.rounded(.down))) played") : String(localized: "\(Int(played / 60)) min played")
+    }
+
+    /// "37 %", as the language writes it.
+    nonisolated static func percent(_ fraction: Double) -> String {
+        fraction.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    /// A download's size, such as "830 MB" or "2.42 GB".
+    static func size(_ megabytes: Double) -> String {
+        Int64(megabytes * 1_000_000).formatted(.byteCount(style: .file))
     }
 
     static func remaining(_ seconds: Double) -> String {

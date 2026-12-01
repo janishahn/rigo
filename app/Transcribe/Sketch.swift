@@ -117,14 +117,13 @@ extension Transcript {
 }
 
 /// A recording on its way to a transcript: its waveform in pencil, inked as far as it is transcribed; underlined by
-/// a second pen as far as the speakers are told apart; in the speakers' colours once it is done. Minute marks below.
+/// a second pen as far as each later step has got; in the speakers' colours once it is done. Minute marks below.
 struct RecordingProgress: View {
     enum Phase: Equatable {
         case waiting
         case transcribing(Double)
-        case speakers(Double)
-        /// Apple's recognizer listening for a second opinion on the words, as far as it has heard.
-        case checking(Double)
+        /// A step after the transcription, as far as it has got.
+        case underlining(Double)
         case done([SpeakerSpan])
     }
 
@@ -158,16 +157,12 @@ struct RecordingProgress: View {
                         context.stroke(pen, with: .color(.accentColor), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     }
                     .frame(height: Self.height)
-                case .speakers(let fraction), .checking(let fraction):
+                case .underlining(let fraction):
                     PencilWaveform(levels: levels, duration: duration, progress: 1, ink: ink, height: Self.height)
-                    // A second pen underlines the recording as far as the speakers are told apart; dotted, like the
-                    // words heard differently, as far as Apple's recognizer has heard it.
-                    let dotted = if case .checking = phase { true } else { false }
                     Canvas { context, size in
+                        guard fraction > 0 else { return }
                         let pen = Sketch.line(from: 0, to: max(1, size.width * CGFloat(fraction)), middle: size.height - 1.5, seed: 7)
-                        context.stroke(
-                            pen, with: .color(.accentColor),
-                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: dotted ? [2, 2.5] : []))
+                        context.stroke(pen, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     }
                     .frame(height: Self.height + 6)
                 case .waiting:
@@ -331,21 +326,39 @@ struct SketchedCircle: View {
 
     var body: some View {
         Canvas { context, size in
-            let r = min(size.width, size.height) / 2 - 1.5
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let points = (0...24).map { k -> CGPoint in
-                let a = Double(k) / 24 * 2 * .pi - .pi / 2
-                let rr = r * (1 + Sketch.wobble(k % 24) * 0.05)
-                return CGPoint(x: center.x + rr * cos(a), y: center.y + rr * sin(a))
-            }
-            let circle = Sketch.stroke(through: points, seed: 11, bend: 0.4)
             context.stroke(
-                circle.trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
+                Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
                 style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
         .rotationEffect(.degrees(turn ? 360 : 0))
         .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turn)
         .onAppear { turn = true }
+    }
+
+    /// A circle drawn by hand, from the top clockwise.
+    static func circle(in size: CGSize) -> Path {
+        let r = min(size.width, size.height) / 2 - 1.5
+        let center = CGPoint(x: size.width / 2, y: size.height / 2)
+        let points = (0...24).map { k -> CGPoint in
+            let a = Double(k) / 24 * 2 * .pi - .pi / 2
+            let rr = r * (1 + Sketch.wobble(k % 24) * 0.05)
+            return CGPoint(x: center.x + rr * cos(a), y: center.y + rr * sin(a))
+        }
+        return Sketch.stroke(through: points, seed: 11, bend: 0.4)
+    }
+}
+
+/// The hand-drawn circle of a step that tells its progress, inked clockwise as far as it has got.
+struct SketchedRing: View {
+    let fraction: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let circle = SketchedCircle.circle(in: size)
+            let style = StrokeStyle(lineWidth: 2, lineCap: .round)
+            context.stroke(circle, with: .color(Color(nsColor: .quaternaryLabelColor)), style: style)
+            context.stroke(circle.trimmedPath(from: 0, to: max(0.02, min(1, fraction))), with: .color(.accentColor), style: style)
+        }
     }
 }
 
