@@ -611,7 +611,10 @@ struct ProgressDetail: View {
         }
         .task(id: interview.id) {
             settings = job.map { ($0.cohere, $0.cleanup) }
-            levels = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
+            let loaded = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
+            // Another interview may have been chosen while it was read.
+            guard !Task.isCancelled else { return }
+            levels = loaded
         }
         .task(id: transcriber.finished.contains(interview.id)) {
             // A moment of "done", then the transcript.

@@ -171,7 +171,9 @@ final class Playback {
         player.store = store
         state = .ready(player)
         Task {
-            levels = try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
+            let loaded = try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
+            // Another recording may have opened, or this one closed, while it was read.
+            if self.player === player { levels = loaded }
         }
         return stale ? try? url.bookmarkData() : nil
     }

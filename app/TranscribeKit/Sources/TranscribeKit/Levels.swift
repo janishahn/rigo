@@ -12,7 +12,8 @@ public enum Levels {
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(slice))!
         var levels: [Float] = []
         while levels.count < count, file.framePosition < file.length {
-            try file.read(into: buffer, frameCount: AVAudioFrameCount(slice))
+            // AVAudioFile's length is an estimate for AAC and MP3, so reading the last frames can fail.
+            do { try file.read(into: buffer, frameCount: AVAudioFrameCount(slice)) } catch { break }
             var sum: Float = 0
             for c in 0..<Int(format.channelCount) {
                 let channel = buffer.floatChannelData![c]
@@ -20,6 +21,7 @@ public enum Levels {
             }
             levels.append((sum / Float(max(1, buffer.frameLength * format.channelCount))).squareRoot())
         }
+        guard !levels.isEmpty else { return [] }
         // Scaled to the loud end of speech, so one shout does not flatten the rest.
         let loud = levels.sorted()[min(levels.count - 1, levels.count * 98 / 100)]
         return levels.map { min(1, $0 / max(loud, 1e-6)) }

@@ -331,7 +331,7 @@ import Testing
             == [false, true, true])
     }
 
-    // MARK: Waveform of stereo recordings
+    // MARK: Waveforms
 
     @Test func waveformShowsEachChannel() throws {
         // One second of a tone on the left, then one on the right, as a microphone per person records two speakers.
@@ -344,6 +344,15 @@ import Testing
         do { try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer) }
         let levels = try Levels.load(url)
         #expect(levels.count == 40 && levels.allSatisfy { $0 > 0.9 })
+    }
+
+    @Test func waveformOfARecordingWithoutSoundIsEmpty() throws {
+        // A file with only its header, as a recorder leaves when it stops at once.
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
+        do { _ = try AVAudioFile(forWriting: url, settings: format.settings) }
+        #expect(try Levels.load(url).isEmpty)
     }
 
     // MARK: Dictionary candidates
