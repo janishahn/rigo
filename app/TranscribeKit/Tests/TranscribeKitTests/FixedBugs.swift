@@ -299,7 +299,7 @@ import Testing
         #expect(Cohere.unsure(ours, heard: heard(Array(0..<14), differently)) == [0..<14])
     }
 
-    @Test func cohereLeavingOutAFifthOfOurWordsKeepsThem() {
+    @Test func cohereLeavingOutATenthOfOurWordsKeepsThem() {
         let sentence = ["Haben", "Sie", "sich", "schon", "Gedanken", "gemacht?"]
         let ours = (sentence + sentence).enumerated().map {
             Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
@@ -307,7 +307,8 @@ import Testing
         let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
         #expect(Cohere.replacing(ours[...], with: heard(sentence), from: 0, to: 12) == ours)
         let shorter = sentence.filter { $0 != "Sie" }
-        #expect(Cohere.replacing(ours[...], with: heard(shorter + shorter), from: 0, to: 12).map(\.text) == shorter + shorter)
+        #expect(Cohere.replacing(ours[...], with: heard(shorter + shorter), from: 0, to: 12) == ours)
+        #expect(Cohere.replacing(ours[...], with: heard(sentence + shorter), from: 0, to: 12).map(\.text) == sentence + shorter)
     }
 
     // MARK: Models earlier versions left

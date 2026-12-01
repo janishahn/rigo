@@ -3,22 +3,23 @@ import Foundation
 import NaturalLanguage
 
 /// Cohere Transcribe, a larger speech model (2B parameters, in MLX at 8 bits), transcribes again the stretches of the
-/// recording Parakeet is least sure of, and its words replace Parakeet's there. It is wrong less often where the audio
-/// is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from 16.2 to 14.8 %, from 19.9 to
-/// 18.8 on oral history recorded far from the speakers. Clean recordings have fewer such stretches and change little:
-/// on the interview test set, 6.3 to 6.2 %. On an M3 it adds about 2.4 minutes per hour of that sample and 3.8 GB of
-/// memory while it runs.
+/// recording where Apple heard Parakeet's words most differently, and its words replace Parakeet's there. It is wrong
+/// less often where the audio is hard: on the benchmark's sample of public interviews (3.3 hours), the WER goes from
+/// 16.2 to 14.8 %, from 19.9 to 18.5 on oral history recorded far from the speakers. Clean recordings have fewer such
+/// stretches and change little: on the interview test set, 6.3 to 6.2 %. On an M3 it adds about 1.8 minutes per hour of
+/// that sample and 3.8 GB of memory while it runs.
 enum Cohere {
     /// With Apple's words (`SecondOpinion`), stretches where at least this many of Apple's words per word of ours are
-    /// missing from ours or different (`edits`) are transcribed again: 53 % of the time of the public interview
+    /// missing from ours or different (`edits`) are transcribed again: 44 % of the time of the public interview
     /// sample's stretches. Words of ours that Apple left out do not count: it leaves out words Parakeet has right in
     /// crosstalk and fast speech, and Cohere, sent there, leaves them out too. Counting them, at 0.155, the interview
-    /// test set went from 6.3 to 6.7 % instead of 6.2, and the phone conversations to 12.2 and 14.1 % instead of 12.1
-    /// and 14.0.
-    static let disagreeing = 0.08
+    /// test set went from 6.3 to 6.7 % instead of 6.2. At 0.08, which takes 53 %, the interview test set and the
+    /// public sample come out a little worse (6.22 and 14.80 % against 6.16 and 14.78), the phone conversations a
+    /// little better (12.13 and 14.00 against 12.22 and 14.07).
+    static let disagreeing = 0.09
     /// Without them, stretches whose words have a mean confidence below this: 40 % of the time of the sample's
-    /// stretches, with a WER of 15.2 %. Where Apple heard differently tells better where Cohere helps: at 0.958, which
-    /// takes 53 % as Apple's words do, it is 14.9 % against their 14.8.
+    /// stretches, with a WER of 15.2 %. Where Apple heard differently tells better where Cohere helps: at 0.95, which
+    /// takes 44 % as Apple's words do, it is 15.1 % against their 14.8.
     static let below: Float = 0.9457
     /// The languages of both models.
     static let languages: Set<String> = ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "el"]
@@ -157,17 +158,16 @@ enum Cohere {
     }
 
     /// Cohere's words for a stretch of ours (`merge`), or ours where Cohere runs in a loop that ours do not have, or
-    /// has fewer than four in five of our words. On the benchmark's phone conversations one stretch runs in a loop,
-    /// whose 173 words would add a point to the WER. Three have too few words: twice where a speaker says a sentence
-    /// again and Cohere writes it once, once where it stops before the last sentence. Keeping ours there takes the WER
-    /// from 12.5 to 12.1 %, and from 14.1 to 14.0 on the long conversation. No other stretch of the benchmark's routed
-    /// sets does either.
+    /// has fewer than nine in ten of our words: where a speaker says a sentence again and Cohere writes it once, or it
+    /// stops before the last sentence. On the benchmark's phone conversations one stretch ran in a loop whose 173
+    /// words would add a point to the WER; too few words, 3 stretches of the phone conversations and 16 of the public
+    /// sample, where keeping ours takes the WER from 12.50 to 12.22 % and from 14.80 to 14.78.
     static func replacing(
         _ ours: ArraySlice<Transcript.Word>, with theirs: [(text: String, probability: Float)], from: Double, to: Double
     ) -> [Transcript.Word] {
         let count = { (texts: [String]) in texts.filter { !key($0).isEmpty }.count }
         guard loops(theirs.map(\.text)).isSubset(of: loops(ours.map(\.text))),
-            5 * count(theirs.map(\.text)) >= 4 * count(ours.map(\.text))
+            10 * count(theirs.map(\.text)) >= 9 * count(ours.map(\.text))
         else { return Array(ours) }
         return merge(ours, theirs, from: from, to: to)
     }
