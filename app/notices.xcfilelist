@@ -7,5 +7,7 @@ $(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/KokoroAneSpanishFrenchG2P-LIC
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/LICENSE
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/Source/Cmlx/mlx/LICENSE
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/ACKNOWLEDGMENTS.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/Source/Cmlx/fmt/LICENSE
+$(BUILD_DIR)/../../SourcePackages/checkouts/swift-numerics/LICENSE.txt
 $(SRCROOT)/TranscribeKit/Sources/CohereTranscribe/LICENSE
 $(SRCROOT)/TranscribeKit/Sources/CohereTranscribe/LICENSE-mlx-audio-swift
