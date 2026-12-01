@@ -253,7 +253,12 @@ struct EditorView: View {
 
     private func commitTitle() {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty { _ = try? document.apply(.title(title), to: id, by: .user, undoManager: undoManager) }
+        if title.isEmpty {
+            // An interview keeps a name: the field shows it again.
+            self.title = document.project.interviews.first { $0.id == id }?.title ?? ""
+        } else {
+            _ = try? document.apply(.title(title), to: id, by: .user, undoManager: undoManager)
+        }
         editor.transcriptView?.textView?.window?.makeFirstResponder(editor.transcriptView?.textView)
     }
 
