@@ -794,10 +794,6 @@ struct ProgressDetail: View {
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
-                if step == .download, state == .now {
-                    Text("Each model downloads only once.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
             }
         }
         .font(.title3)

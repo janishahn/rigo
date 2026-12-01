@@ -1893,16 +1893,6 @@
         }
       }
     },
-    "Each model downloads only once.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jedes Modell wird nur einmal heruntergeladen."
-          }
-        }
-      }
-    },
     "Open Project…": {
       "localizations": {
         "de": {
