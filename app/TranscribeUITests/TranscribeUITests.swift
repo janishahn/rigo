@@ -2,10 +2,11 @@ import AVFoundation
 import AppKit
 import XCTest
 
-/// End to end through the app's windows, on a short recording of two synthetic German voices (macOS's Anna and Reed,
-/// `interview.m4a`). The first run downloads the models, about 1 GB.
+/// End to end through the app's windows, on a short interview of two synthetic German voices that the tests record
+/// first (`speak()`). The first run downloads the models, about 1 GB.
 final class TranscribeUITests: XCTestCase {
-    let recording = Bundle(for: TranscribeUITests.self).url(forResource: "interview", withExtension: "m4a")!
+    static let interview = Result { try speak() }
+    var recording: URL { get throws { try Self.interview.get() } }
 
     override func setUp() {
         // A failed step stops the test, so it does not go on typing into whatever window is in front.
@@ -18,7 +19,7 @@ final class TranscribeUITests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var app = launch()
 
-        start(with: recording, in: app)
+        try start(with: recording, in: app)
         screenshot("progress", of: app)
         let transcript = app.textViews["Transcript"]
         XCTAssert(transcript.waitForExistence(timeout: 900), "no transcript")
@@ -114,7 +115,7 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(missing.waitForExistence(timeout: 10), "no notice about the missing recording")
         screenshot("missing", of: app)
         app.buttons["Locate…"].click()
-        goTo(recording.path, in: app)
+        try goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(plays(app), "no playback after locating the recording")
     }
@@ -319,7 +320,7 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey(.escape, modifierFlags: [])
         screenshot("cancelled", of: app)
         XCTAssert(app.staticTexts["Drop a recording here"].waitForExistence(timeout: 60), "cancel did not return")
-        add(recording, in: app)
+        try add(recording, in: app)
         XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "no transcript after cancelling")
     }
 
@@ -386,6 +387,47 @@ final class TranscribeUITests: XCTestCase {
         screenshot("quit", of: app)
         quit.click()
         XCTAssert(app.wait(for: .notRunning, timeout: 30), "the app did not quit")
+    }
+
+    /// Two of macOS's German voices, Anna and Reed, taking turns with 0.7 seconds between them, as `interview.wav` in a
+    /// new temporary folder. Their licence does not allow publishing a recording of them, so none is checked in.
+    private static func speak() throws -> URL {
+        let turns = [
+            ("Anna", "Schön, dass Sie heute Zeit haben. Wie sind Sie zu Ihrer Forschung gekommen?"),
+            ("Reed (German (Germany))", "Eigentlich eher zufällig. Nach dem Studium habe ich in einem kleinen Team "
+                + "angefangen, und die Fragen haben mich nicht mehr losgelassen."),
+            ("Anna", "Was war dabei die größte Überraschung?"),
+            ("Reed (German (Germany))", "Wie viel man lernt, wenn man einfach zuhört."),
+        ]
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "interview.wav")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+        let pause = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 11_200))
+        pause.frameLength = pause.frameCapacity
+        pause.floatChannelData?[0].update(repeating: 0, count: Int(pause.frameLength))
+        // The file is complete once it is closed, at the end of this function.
+        let output = try AVAudioFile(forWriting: url, settings: format.settings)
+        for (index, (voice, text)) in turns.enumerated() {
+            let part = folder.appending(path: "\(index).wav")
+            let say = Process()
+            say.executableURL = URL(filePath: "/usr/bin/say")
+            say.arguments = ["-v", voice, "-o", part.path, "--file-format=WAVE", "--data-format=LEI16@16000", text]
+            try say.run()
+            say.waitUntilExit()
+            guard say.terminationStatus == 0 else {
+                throw NSError(domain: "say", code: Int(say.terminationStatus), userInfo: [
+                    NSLocalizedDescriptionKey: "say -v \"\(voice)\" failed; is the voice installed?",
+                ])
+            }
+            let source = try AVAudioFile(forReading: part)
+            let buffer = try XCTUnwrap(
+                AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: AVAudioFrameCount(source.length)))
+            try source.read(into: buffer)
+            if index > 0 { try output.write(from: pause) }
+            try output.write(from: buffer)
+        }
+        return url
     }
 
     /// The test recording that many times over, as one file.
