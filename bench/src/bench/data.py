@@ -26,7 +26,7 @@ SETS = DATA / "sets"
 TERMS_SENTENCES = DATA.parent / "terms-sentences.json"
 TTS_MODEL = "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16"
 
-VOXCONVERSE_ZIP = "https://www.robots.ox.ac.uk/~vgg/data/voxconverse/data/voxconverse_test_wav.zip"
+VOXCONVERSE_ZIP = "https://mm.kaist.ac.kr/datasets/voxconverse/data/voxconverse_test_wav.zip"
 VOXCONVERSE_LABELS = "https://github.com/joonson/voxconverse.git"
 AMI_AUDIO = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/{m}/audio/{m}.{channel}.wav"
 AMI_RTTM = "https://raw.githubusercontent.com/nttcslab-sp/diar-forced-alignment/master/AMI/test/{m}.rttm"
@@ -416,6 +416,10 @@ def ami(rng):
 def main():
     from bench.public_interviews import forschergeist, public_sample, wismut, zenodo_vr  # it imports this module
 
+    # Partial manifests left by an interrupted run would be promoted after the next builder; missing() rebuilds those
+    # sets anyway.
+    for partial in SETS.glob("*/manifest.partial.jsonl"):
+        partial.unlink()
     for build in [
         fleurs_read,
         fleurs_events,
