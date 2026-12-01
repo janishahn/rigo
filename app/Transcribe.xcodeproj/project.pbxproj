@@ -87,6 +87,7 @@
 				7A00000000000000000000C0 /* Sources */,
 				7A00000000000000000000C1 /* Frameworks */,
 				7A00000000000000000000C2 /* Resources */,
+				7A00000000000000000000C6 /* Notices */,
 			);
 			buildRules = (
 			);
@@ -183,6 +184,30 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		7A00000000000000000000C6 /* Notices */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"$(SRCROOT)/notices.xcfilelist",
+			);
+			inputPaths = (
+				"$(SRCROOT)/notices.sh",
+			);
+			name = Notices;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/THIRD-PARTY-NOTICES.md",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/notices.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		7A00000000000000000000C0 /* Sources */ = {

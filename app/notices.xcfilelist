@@ -1,0 +1,11 @@
+$(SRCROOT)/../THIRD-PARTY-NOTICES.md
+$(SRCROOT)/../vendor/FluidAudio/LICENSE
+$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/fastcluster-LICENSE.md
+$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/vbx-LICENSE.md
+$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/JapaneseG2P-LICENSE.md
+$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/KokoroAneSpanishFrenchG2P-LICENSE.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/LICENSE
+$(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/Source/Cmlx/mlx/LICENSE
+$(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/ACKNOWLEDGMENTS.md
+$(SRCROOT)/TranscribeKit/Sources/CohereTranscribe/LICENSE
+$(SRCROOT)/TranscribeKit/Sources/CohereTranscribe/LICENSE-mlx-audio-swift
