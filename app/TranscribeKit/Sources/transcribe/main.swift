@@ -4,8 +4,8 @@ import TranscribeKit
 /// Transcribes a recording with the app's pipeline and writes the transcript document, which the app opens. Its
 /// matches include the names it suggests; with `--terms`, a JSON array of dictionary terms, the judge's matches of
 /// those too. With `--second-opinion`, as in the app, what Apple heard differently, each with the judge's margin. With
-/// `--cohere`, as in the app with Cohere on, Cohere Transcribe's words where Parakeet is least sure. With `--cleanup`,
-/// as in the app with the cleanup on, the transcript cleaned up for reading. The benchmark runs it as the systems
+/// `--cohere`, as in the app with Cohere on, Cohere Transcribe's words where Apple heard most differently. With
+/// `--cleanup`, as in the app with the cleanup on, the transcript cleaned up for reading. The benchmark runs it as the systems
 /// `app`, `app+names`, `app+judge`, `app+second` and `app+cohere`.
 var args = Array(CommandLine.arguments.dropFirst())
 var terms: [String] = []
