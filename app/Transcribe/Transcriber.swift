@@ -11,7 +11,7 @@ import UserNotifications
 /// project again resumes it.
 @Observable @MainActor
 final class Transcriber {
-    /// A transcription, or a check for new dictionary terms, under way.
+    /// A transcription, a check for new dictionary terms, or listening for laughter, under way.
     struct Job {
         enum Kind { case transcription, dictionaryCheck, laughter }
         var kind = Kind.transcription

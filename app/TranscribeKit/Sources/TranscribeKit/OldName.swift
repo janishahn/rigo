@@ -3,8 +3,8 @@ import Foundation
 /// Rigo was called Transcribe before it went public, with the bundle identifier `io.github.janishahn.Transcribe`. The
 /// first time Rigo runs, it takes over what Transcribe kept, each only while Rigo has none of its own.
 public enum OldName {
-    /// Moves Transcribe's folder in Application Support, with the models, to Rigo's. A socket in it stays behind, as
-    /// a Transcribe that still runs answers on it, and Rigo would take it for another copy of itself.
+    /// Moves Transcribe's folder in Application Support, with the models, to Rigo's, and removes the socket that came
+    /// along: a Transcribe that still runs answers on it, and Rigo would take it for another copy of itself.
     public static func moveFolder(in support: URL = .applicationSupportDirectory) {
         let new = support.appending(path: "Rigo")
         guard !FileManager.default.fileExists(atPath: new.path(percentEncoded: false)),

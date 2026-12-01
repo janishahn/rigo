@@ -985,7 +985,7 @@ struct TranscriptView: NSViewRepresentable {
             make(.laugh(old: old, new: laugh), showing: .keep)
         }
 
-        /// The menu for a laughter tag: playing it, who laughed, and removing it, above Cut, Copy and Paste.
+        /// The menu for a laughter tag: playing it, who laughed, and removing it, above Cut and Copy.
         func menu(forTag range: NSRange, laugh: Transcript.Laugh) -> NSMenu {
             let menu = NSMenu()
             func item(_ title: String, checked: Bool = false, _ action: @escaping () -> Void) {
@@ -1213,7 +1213,6 @@ struct TranscriptView: NSViewRepresentable {
     }
 }
 
-/// A menu item that runs a closure.
 extension NSAttributedString.Key {
     /// A laughter tag's `LaughTag`, on its characters and the space that separates it.
     static let laugh = NSAttributedString.Key("TranscribeLaugh")
@@ -1229,6 +1228,7 @@ final class LaughTag: NSObject {
     }
 }
 
+/// A menu item that runs a closure.
 final class ClosureMenuItem: NSMenuItem {
     private let run: () -> Void
 
@@ -1243,7 +1243,7 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func runAction() { run() }
 }
 
-/// A button's title with the key that presses it, dimmed after it, as the design reference shows them: "Keep ↩".
+/// A button's title with the key that presses it, dimmed after it: "Keep ↩".
 struct KeyLabel: View {
     let title: LocalizedStringKey
     let key: String

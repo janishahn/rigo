@@ -199,8 +199,7 @@ struct EditorView: View {
 
     private func header(_ transcript: Transcript) -> some View {
         HStack(spacing: 16) {
-            // As wide as the name, up to 240 pt as in the design reference; a longer name ends in an ellipsis, and
-            // the speakers stay in view.
+            // As wide as the name, up to 240 pt; a longer name ends in an ellipsis, and the speakers stay in view.
             Text(title.isEmpty ? "Name" : title)
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)

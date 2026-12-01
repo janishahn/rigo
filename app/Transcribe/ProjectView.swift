@@ -80,7 +80,7 @@ struct ProjectView: View {
                 .badge(reviewCount)
             }
         }
-                .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { add(urls) }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -558,7 +558,8 @@ struct ProgressDetail: View {
     @State private var levels: [Float]?
     @State private var height: CGFloat = 0
 
-    /// The download size of both speech models, of the dictionary's part of the speech model, and of Cohere Transcribe.
+    /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
+    /// of the cleanup model.
     static let modelMegabytes = 830.0
     static let judgeMegabytes = 36.0
     static let cohereMegabytes = 2421.0
@@ -595,8 +596,7 @@ struct ProgressDetail: View {
         }
         .frame(maxWidth: 640, alignment: .leading)
         .padding(.horizontal, 40)
-        // At a fixed height from the top, as in the design reference, so steps and messages appearing below do not
-        // move the waveform.
+        // At a fixed height from the top, so steps and messages appearing below do not move the waveform.
         .padding(.top, max(48, height * 0.22))
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

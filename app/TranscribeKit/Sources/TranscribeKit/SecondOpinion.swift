@@ -134,8 +134,8 @@ public enum SecondOpinion {
         return out
     }
 
-    /// The differences, each with whether the system spell checker rejects one of our words in it; as they are where
-    /// it has no dictionary for the language. A word it rejects is often one the recognizer made up ("rosisch"), but
+    /// The differences, each with whether the system spell checker rejects one of our words in it; unmarked where it
+    /// has no dictionary for the language. A word it rejects is often one the recognizer made up ("rosisch"), but
     /// dialect forms ("nich", "ooch") count too.
     @MainActor static func checkingSpelling(
         _ alternatives: [Transcript.Alternative], of words: [Transcript.Word], locale: Locale

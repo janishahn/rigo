@@ -3,7 +3,7 @@ import SwiftUI
 import TranscribeKit
 import UniformTypeIdentifiers
 
-/// The export sheet of the design reference: a format, transcription rules or which paragraphs get their time,
+/// The export sheet: a format, transcription rules or which paragraphs get their time,
 /// optionally every transcribed interview at once, and the start of the file as a preview.
 struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
