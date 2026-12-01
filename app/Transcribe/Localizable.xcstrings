@@ -1670,12 +1670,12 @@
         }
       }
     },
-    "Move Transcribe to the Applications folder first; until then, macOS runs it from a temporary place.": {
+    "Move Rigo to the Applications folder first; until then, macOS runs it from a temporary place.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewege Transcribe zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem vorläufigen Ort aus."
+            "value": "Bewege Rigo zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem vorläufigen Ort aus."
           }
         }
       }
@@ -2419,6 +2419,19 @@
         }
       }
     },
+    "Rigo": {
+      "shouldTranslate": false
+    },
+    "Rigo %@ is available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo %@ ist verfügbar"
+          }
+        }
+      }
+    },
     "Rose": {
       "localizations": {
         "de": {
@@ -2665,19 +2678,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitmarken"
-          }
-        }
-      }
-    },
-    "Transcribe": {
-      "shouldTranslate": false
-    },
-    "Transcribe %@ is available": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcribe %@ ist verfügbar"
           }
         }
       }
@@ -2932,12 +2932,12 @@
         }
       }
     },
-    "Welcome to Transcribe": {
+    "Welcome to Rigo": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Willkommen bei Transcribe"
+            "value": "Willkommen bei Rigo"
           }
         }
       }

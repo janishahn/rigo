@@ -3,7 +3,7 @@ import SwiftUI
 import TranscribeKit
 
 /// The app's repository on GitHub, for issues and releases.
-let repository = "janishahn/transcribe"
+let repository = "janishahn/rigo"
 
 struct TranscribeApp: App {
     @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
@@ -40,7 +40,7 @@ struct TranscribeApp: App {
         }
         // Instead of an open panel, the app shows a window of its own when no project is open: at launch, and when the
         // last project closes.
-        Window("Welcome to Transcribe", id: StartView.id) {
+        Window("Welcome to Rigo", id: StartView.id) {
             StartView()
         }
         .windowStyle(.hiddenTitleBar)
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         UserDefaults.standard.set(latest, forKey: "announcedVersion")
         let alert = NSAlert()
-        alert.messageText = String(localized: "Transcribe \(latest) is available")
+        alert.messageText = String(localized: "Rigo \(latest) is available")
         alert.informativeText = String(localized: "You have version \(current).")
         alert.addButton(withTitle: String(localized: "Download"))
         alert.addButton(withTitle: String(localized: "Not Now"))
@@ -177,7 +177,7 @@ struct AgentCommandRow: View {
                 case .taken:
                     Text("Another program already has the name “transcribe”; the app leaves it alone.")
                 case .translocated:
-                    Text("Move Transcribe to the Applications folder first; until then, macOS runs it from a temporary place.")
+                    Text("Move Rigo to the Applications folder first; until then, macOS runs it from a temporary place.")
                 }
             }
         }

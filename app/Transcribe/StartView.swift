@@ -30,7 +30,7 @@ struct StartView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .frame(width: 44, height: 44)
-                Text("Transcribe")
+                Text("Rigo")
                     .font(.title2.weight(.semibold))
             }
             .padding(.bottom, 20)

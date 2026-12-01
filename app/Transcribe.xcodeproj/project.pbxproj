@@ -21,7 +21,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		7A00000000000000000000A5 /* Transcribe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Transcribe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A00000000000000000000A5 /* Rigo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rigo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A00000000000000000000A6 /* TranscribeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TranscribeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A00000000000000000000A7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -71,7 +71,7 @@
 		7A00000000000000000000A2 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				7A00000000000000000000A5 /* Transcribe.app */,
+				7A00000000000000000000A5 /* Rigo.app */,
 				7A00000000000000000000A6 /* TranscribeUITests.xctest */,
 			);
 			name = Products;
@@ -100,7 +100,7 @@
 				7A00000000000000000000D1 /* TranscribeKit */,
 			);
 			productName = Transcribe;
-			productReference = 7A00000000000000000000A5 /* Transcribe.app */;
+			productReference = 7A00000000000000000000A5 /* Rigo.app */;
 			productType = "com.apple.product-type.application";
 		};
 		7A00000000000000000000B1 /* TranscribeUITests */ = {
@@ -269,15 +269,15 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Transcribe;
+				INFOPLIST_KEY_CFBundleDisplayName = Rigo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.janishahn.Transcribe;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.janishahn.Rigo;
+				PRODUCT_NAME = Rigo;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Debug;
@@ -294,15 +294,15 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Transcribe;
+				INFOPLIST_KEY_CFBundleDisplayName = Rigo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 0.1;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.janishahn.Transcribe;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.janishahn.Rigo;
+				PRODUCT_NAME = Rigo;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 			};
 			name = Release;

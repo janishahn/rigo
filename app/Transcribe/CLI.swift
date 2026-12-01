@@ -320,7 +320,7 @@ enum CLI {
                     + "agent's sandbox blocks it most likely: in Claude Code, add the path to `sandbox.network.allowUnixSockets` "
                     + "in the settings; in Codex, allow it with `--allow-unix-socket` or its sandbox settings; or run this command "
                     + "outside the sandbox. A sandbox also keeps this command line from starting the app, so if it is not "
-                    + "running, ask the user to open Transcribe.")
+                    + "running, ask the user to open Rigo.")
         }
         defer { close(fd) }
         // The app answers from its main thread; a dialog in front of it does not stop that, a hang would.
@@ -417,7 +417,7 @@ enum CLI {
             throw Failure(
                 code: 4,
                 message: reason.hasPrefix("The app did not answer")
-                    ? "\(reason) macOS may be asking the user whether Transcribe may read a folder; `transcribe status` cannot see "
+                    ? "\(reason) macOS may be asking the user whether Rigo may read a folder; `transcribe status` cannot see "
                         + "that. The app may still do it once they answer: check with `transcribe project show` before running it again."
                     : reason)
         case .failed(let reason): throw Failure(code: 1, message: reason)
@@ -445,7 +445,7 @@ enum CLI {
                 throw Failure(
                     code: 4,
                     message: "The app could not be started: \(error) An agent's sandbox blocks starting it, most likely; ask "
-                        + "the user to open Transcribe, or run this command outside the sandbox.")
+                        + "the user to open Rigo, or run this command outside the sandbox.")
             }
             RunLoop.current.run(until: .now + 0.1)
         }
@@ -503,9 +503,9 @@ enum CLI {
             return
         }
         print("""
-            Transcribe's command line, for agents. Run `transcribe guide` first: it explains the app, what the user \
+            Rigo's command line, for agents. Run `transcribe guide` first: it explains the app, what the user \
             sees in it, and how these commands fit in. Without `transcribe` on the PATH, run the app's executable, \
-            \(Bundle.main.executablePath ?? "Transcribe.app/Contents/MacOS/Transcribe").
+            \(Bundle.main.executablePath ?? "Rigo.app/Contents/MacOS/Rigo").
 
             Commands:
             """)
@@ -560,12 +560,12 @@ enum CLI {
             try printJSON(Output(
                 version: version, build: build, app: Bundle.main.bundlePath, update: update, latest: latest?.version, page: latest?.page))
         } else {
-            print("Transcribe \(version) (\(build)), \(Bundle.main.bundlePath)")
+            print("Rigo \(version) (\(build)), \(Bundle.main.bundlePath)")
             switch update {
             case "newer":
-                print("Transcribe \(latest!.version) is out: \(latest!.page). The user downloads it there and replaces the app with it.")
+                print("Rigo \(latest!.version) is out: \(latest!.page). The user downloads it there and replaces the app with it.")
             case "latest": print("This is the latest version.")
-            case "none": print("GitHub has no release of Transcribe yet, so none is newer.")
+            case "none": print("GitHub has no release of Rigo yet, so none is newer.")
             default: break
             }
         }
@@ -673,7 +673,7 @@ enum CLI {
                 }
                 try printJSON(Output())
             } else {
-                print("Transcribe is not running.")
+                print("Rigo is not running.")
             }
         case .reply(let reply):
             guard let status = reply.status else { throw Failure(code: 1, message: "The app sent no status.") }
@@ -686,7 +686,7 @@ enum CLI {
                 try printJSON(Output(status: status))
                 return
             }
-            print("Transcribe \(status.version) is running, \(status.active ? "in front" : "in the background"): \(status.app)")
+            print("Rigo \(status.version) is running, \(status.active ? "in front" : "in the background"): \(status.app)")
             if let dialog = status.dialog { print("A dialog waits for the user: \(dialog.joined(separator: " "))") }
             if status.startWindow { print("The start window is open.") }
             if status.projects.isEmpty { print("No project is open.") }
@@ -1066,7 +1066,7 @@ enum CLI {
             if let failure {
                 warn(
                     "The window shows \(shown), but it could not come to the front: \(failure) An agent's sandbox blocks it, most "
-                        + "likely. Ask the user to look at Transcribe's window.")
+                        + "likely. Ask the user to look at Rigo's window.")
             } else if !invocation.json {
                 print("The project's window shows the user \(shown), in front.")
             }

@@ -1,6 +1,6 @@
-# Transcribe: a guide for agents
+# Rigo: a guide for agents
 
-Transcribe is a Mac app that turns recorded interviews into transcripts on the Mac itself, so nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows. This command line lets you read what they work on, tell them where to look, add recordings to transcribe, correct transcripts as the user would, and export them.
+Rigo is a Mac app that turns recorded interviews into transcripts on the Mac itself, so nothing is uploaded. Most of its users are researchers with German one-on-one interviews. The user works in the app's windows. This command line lets you read what they work on, tell them where to look, add recordings to transcribe, correct transcripts as the user would, and export them.
 
 Interviews are private research data. Do not send their text anywhere unless the user asks you to.
 
@@ -24,7 +24,7 @@ Word numbers count the words as the speech recognizer wrote them, from 0. They s
 
 ## What the user sees
 
-### The start window (Welcome to Transcribe; Willkommen bei Transcribe)
+### The start window (Welcome to Rigo; Willkommen bei Rigo)
 
 The start window shows when the app starts without a project and when the user closes the last project. It has a field with a dashed outline, "Drop recordings here" (Aufnahmen hier ablegen), with "choose files…" (Dateien auswählen …); recordings dropped or chosen there start a new project. Below are the projects the user closed that are still transcribing (Still Transcribing; Wird noch transkribiert). Each shows the recording it transcribes, how far it has got, and "Stop" (Stoppen). Then come the last three other projects (Recent Projects; Zuletzt geöffnet) and "Open Project…" (Projekt öffnen …).
 
@@ -58,7 +58,7 @@ Every mark but a correction counts as left to check. With none left, Review says
 
 Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text or subtitles); for Word and text, the transcription rules (Regeln: none, Dresing & Pehl, Kuckartz & Rädiker) and, without rules, which paragraphs get their time (each, each turn's first, or none); and whether to export all transcribed interviews. Rules lay each turn out as one paragraph opened by I: or B: (P: in English) instead of names. Dresing & Pehl's rules also number the turns to cite them by, and Kuckartz & Rädiker's put the time at each turn's end, [0:09:46-6]; either addition can be switched off. A speaker without a role keeps their name, so without an interviewer the speakers keep theirs.
 
-### Settings (Einstellungen; Transcribe > Settings…, ⌘,)
+### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
 - "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Clean up transcripts for reading" (Transkripte zum Lesen bereinigen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
@@ -69,8 +69,8 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 These moments need the user, not you; tell them what to expect:
 
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
-- The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Transcribe may.
-- At the first transcription, macOS asks whether Transcribe may send notifications, which it sends when a transcription ends.
+- The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Rigo may.
+- At the first transcription, macOS asks whether Rigo may send notifications, which it sends when a transcription ends.
 - The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `transcribe models` tells which are on this Mac.
 - When a newer version is out, the app says so once, when it starts; `transcribe version --check` asks GitHub too. The user downloads the new version and replaces the app.
 - Removing an interview with a transcript asks first: it cannot be undone.
@@ -87,7 +87,7 @@ When a project is open in the app, commands read it from its window, including w
 
 ## How the command line changes projects
 
-`project create` writes a new, empty project. `project open`, `add`, `retry` and `interview remove` work through the app. When the app does not run, they start it in the background with the project; its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Transcribe, the window may come to the front. Tell the user about the window when they should look at it.
+`project create` writes a new, empty project. `project open`, `add`, `retry` and `interview remove` work through the app. When the app does not run, they start it in the background with the project; its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Rigo, the window may come to the front. Tell the user about the window when they should look at it.
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar as "Waiting" (Wartet), then the steps of the transcription with their progress, and macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
@@ -101,7 +101,7 @@ The project's window does the transcribing, one recording at a time across proje
 
 `transcribe settings` reads the app's settings, and `settings set` changes them. `cohere` and `cleanup` are the switches in Settings. `rewind` sets how many seconds the player goes back when it resumes: "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
-When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Transcribe may read that folder, and `status` cannot see the question. Commands wait for the answer: 20 seconds for a project's window to open and five minutes for a recording. After that, once the user has answered, the app may still do what the command asked, so check with `transcribe project show` before running the command again.
+When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Rigo may read that folder, and `status` cannot see the question. Commands wait for the answer: 20 seconds for a project's window to open and five minutes for a recording. After that, once the user has answered, the app may still do what the command asked, so check with `transcribe project show` before running the command again.
 
 ## Correcting transcripts
 
@@ -150,7 +150,7 @@ The transcript itself does not record who changed what. When the window closes, 
 - 1: failed; the message says why.
 - 2: used wrongly, or a name fits more than one interview or speaker.
 - 3: not found.
-- 4: the app could not be reached or started. Most likely an agent's sandbox blocks the app's socket; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. Even a sandbox that allows the socket keeps the command from starting the app, so ask the user to open Transcribe first.
+- 4: the app could not be reached or started. Most likely an agent's sandbox blocks the app's socket; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. Even a sandbox that allows the socket keeps the command from starting the app, so ask the user to open Rigo first.
 - 5: the wait ended before the transcriptions did; they go on in the app.
 
-The user puts `transcribe` on the PATH in the app's Settings (Einstellungen; Transcribe > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Transcribe.app/Contents/MacOS/Transcribe`.
+The user puts `transcribe` on the PATH in the app's Settings (Einstellungen; Rigo > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Rigo.app/Contents/MacOS/Rigo`.

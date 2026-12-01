@@ -565,7 +565,7 @@ enum AgentServer {
         }
         guard version.protocol == Agent.protocolVersion else {
             return Agent.Reply(error: """
-                This copy of Transcribe, at \(Bundle.main.bundlePath), speaks version \(Agent.protocolVersion) of the command \
+                This copy of Rigo, at \(Bundle.main.bundlePath), speaks version \(Agent.protocolVersion) of the command \
                 line's protocol, not \(version.protocol): run the command line of the copy that is running.
                 """)
         }
@@ -606,7 +606,7 @@ enum AgentServer {
                     onMain { OpenProjects.shared.stopOpening(path) }
                     return Agent.Reply(error: """
                         The project's window did not open within 20 seconds. macOS may be asking the user whether \
-                        Transcribe may read its folder; once they answered, run the command again.
+                        Rigo may read its folder; once they answered, run the command again.
                         """)
                 }
                 Thread.sleep(forTimeInterval: 0.05)
@@ -694,7 +694,7 @@ enum AgentCommand {
             return FileManager.default.fileExists(atPath: link) ? .taken : .notInstalled
         }
         let target = URL(fileURLWithPath: destination, relativeTo: URL(fileURLWithPath: folder, isDirectory: true))
-        guard target.path.hasSuffix(".app/Contents/MacOS/Transcribe") else { return .taken }
+        guard target.path.hasSuffix(".app/Contents/MacOS/Rigo") else { return .taken }
         if target.canonicalPath == Bundle.main.executableURL!.canonicalPath { return .installed }
         return .otherCopy(target.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path)
     }

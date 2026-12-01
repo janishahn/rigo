@@ -147,15 +147,15 @@ extension Project {
 
     /// For whoever finds a project package's files, an agent most likely: what they are, and how to use them.
     public static let readme = """
-        # Transcribe project
+        # Rigo project
 
-        This folder is a project of Transcribe, a Mac app that transcribes interviews. The app reads and writes \
+        This folder is a project of Rigo, a Mac app that transcribes interviews. The app reads and writes \
         these files; do not change them by hand.
 
         To read or change the project, use the app's command line. `transcribe guide` explains the app, what the \
         user sees in it, and every command. If `transcribe` is not on the PATH, run \
-        `Transcribe.app/Contents/MacOS/Transcribe` instead; to find the app, run \
-        `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Transcribe"`.
+        `Rigo.app/Contents/MacOS/Rigo` instead; to find the app, run \
+        `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Rigo"`.
 
         - `Project.json`: the interviews, their dictionaries, and the stretches of their recordings that have played.
         - `Transcripts/<interview id>.transcript`: the transcript of each transcribed interview, as JSON.
