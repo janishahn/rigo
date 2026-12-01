@@ -62,7 +62,7 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 
 - "Clean up transcripts for reading" (Transkripte zum Lesen bereinigen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
 - "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
-- "Install the app for your agents" (Die App für deine Agenten installieren) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
+- "Command for AI agents" (Befehl für KI-Agenten) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
 ### What only the user can do
 
@@ -155,4 +155,4 @@ The transcript itself does not record who changed what. When the window closes, 
 - 4: the app could not be reached or started. Most likely an agent's sandbox blocks the app's socket; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. Even a sandbox that allows the socket keeps the command from starting the app, so ask the user to open Rigo first.
 - 5: the wait ended before the transcriptions did; they go on in the app.
 
-The user puts `rigo` on the PATH in the app's Settings (Einstellungen; Rigo > Settings…, ⌘,) with "Install the app for your agents" (Die App für deine Agenten installieren); macOS may ask for their password. Until then, run the app's executable, `Rigo.app/Contents/MacOS/Rigo`.
+The user puts `rigo` on the PATH in the app's Settings (Einstellungen; Rigo > Settings…, ⌘,) with "Command for AI agents" (Befehl für KI-Agenten); macOS may ask for their password. Until then, run the app's executable, `Rigo.app/Contents/MacOS/Rigo`.

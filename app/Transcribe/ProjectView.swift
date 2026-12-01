@@ -787,7 +787,7 @@ struct ProgressDetail: View {
                 if skipped {
                     Group {
                         if step == .cleanup && transcript?.language == .german {
-                            Text("Its model couldn’t be downloaded or loaded")
+                            Text("Model couldn’t be downloaded or loaded")
                         } else {
                             Text("Not available for this language yet")
                         }
@@ -820,9 +820,9 @@ struct ProgressDetail: View {
     private func message(_ failure: Transcriber.Failure) -> String {
         switch failure {
         case .noSpeech: String(localized: "No speech found in “\(interview.title)”. The recording may be silent or mostly noise.")
-        case .download: String(localized: "Couldn’t download the speech models. Check the connection, then try again.")
+        case .download: String(localized: "Couldn’t download the speech models. Check your internet connection and try again.")
         case .unreadable: String(localized: "The recording isn’t where it was. Remove the interview and add the recording again.")
-        case .failed(let reason): String(localized: "It couldn’t be transcribed: \(reason)")
+        case .failed(let reason): String(localized: "Transcription failed: \(reason)")
         }
     }
 

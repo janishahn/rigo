@@ -36,7 +36,7 @@ struct StartView: View {
             .padding(.bottom, 20)
             DropZone(
                 title: "Drop recordings here",
-                detail: "A new project starts with them. Or [choose files…](transcribe:choose)",
+                detail: "Starts a new project. Or [choose files…](transcribe:choose)",
                 doodle: true, choose: { choosing = true }, drop: start)
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {
@@ -128,7 +128,7 @@ private struct TranscribingRow: View {
             .buttonStyle(.plain)
             Button("Stop", action: project.close)
                 .controlSize(.small)
-                .help("Stops transcribing and closes the project; what is left is transcribed when you open it again.")
+                .help("Stops transcribing and closes the project. Unfinished transcriptions resume when you reopen it.")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

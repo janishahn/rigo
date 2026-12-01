@@ -69,7 +69,7 @@ struct ExportSheet: View {
                             case .dresingPehl:
                                 GridRow {
                                     Text("Turns").foregroundStyle(.secondary)
-                                    Toggle("Numbered, to cite them by", isOn: $numbers)
+                                    Toggle("Numbered for citation", isOn: $numbers)
                                 }
                             case .kuckartz:
                                 GridRow {
@@ -81,7 +81,7 @@ struct ExportSheet: View {
                         .pickerStyle(.radioGroup)
                         .horizontalRadioGroupLayout()
                         if ruleSet != .none, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
-                            Text("No speaker in this interview is the interviewer, so the speakers keep their names. To choose one, click their name in the transcript and tick Interviewer.")
+                            Text("No interviewer is assigned, so speakers keep their names. To assign one, click a speaker’s name in the transcript and select Interviewer.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

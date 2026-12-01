@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = String(localized: "Quit and stop transcribing?")
         let names = closed.map(\.name).sorted().formatted(.list(type: .and))
         alert.informativeText = String(
-            localized: "Still transcribing: \(names). What is left is transcribed when you open the project again.")
+            localized: "Still transcribing: \(names). Unfinished transcriptions resume when you reopen the project.")
         alert.addButton(withTitle: String(localized: "Quit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
@@ -116,7 +116,12 @@ func latestRelease() async throws -> (version: String, page: URL)? {
         let release = try decoder.decode(Release.self, from: data)
         return (String(release.tagName.trimmingPrefix("v")), release.htmlUrl)
     case 404: return nil
-    case let status: throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "GitHub answered \(status.map(String.init) ?? "nothing usable")."])
+    case let status:
+        throw URLError(
+            .badServerResponse,
+            userInfo: [
+                NSLocalizedDescriptionKey: "GitHub returned an unexpected response (\(status.map(String.init) ?? "no status"))."
+            ])
     }
 }
 
@@ -129,13 +134,13 @@ struct SettingsView: View {
             Toggle(isOn: $cleanup) {
                 Text("Clean up transcripts for reading")
                 Text(
-                    "Leaves out fillers, repeated words and restarted sentences, and fixes capitals and sentence ends where words went. Nothing is reworded, and “Show original transcript” shows every word. For German interviews; the model downloads once (580 MB). Applies to recordings transcribed from then on."
+                    "Removes fillers, repeated words and restarted sentences, adjusting capitalization and punctuation where words are removed. Nothing is reworded, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (580 MB). Applies to new transcriptions."
                 )
             }
             Toggle(isOn: $cohere) {
                 Text("Transcribe unclear passages again with Cohere Transcribe")
                 Text(
-                    "A larger speech model, for fewer wrong words where the audio is hard. It downloads once (2.4 GB) and takes about 4 GB of memory while it runs, so it starts off on Macs with 8 GB. Applies to recordings transcribed from then on."
+                    "A larger speech model for fewer errors in difficult audio. Downloads once (2.4 GB) and uses about 4 GB of memory while running, so it is off by default on Macs with 8 GB. Applies to new transcriptions."
                 )
             }
             AgentCommandRow()
@@ -163,21 +168,21 @@ struct AgentCommandRow: View {
                     .disabled(state == .taken || state == .translocated)
             }
         } label: {
-            Text("Install the app for your agents")
+            Text("Command for AI agents")
             if let problem {
                 Text("That didn’t work: \(problem)")
             } else {
                 switch state {
                 case .notInstalled:
-                    Text("Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once.")
+                    Text("Installs the “rigo” command in a protected system folder so AI agents can use the app. macOS may ask for your password once.")
                 case .installed:
                     EmptyView()
                 case .otherCopy(let app):
-                    Text("Installed for the copy at \((app as NSString).abbreviatingWithTildeInPath); installing switches to this one.")
+                    Text("Currently linked to the copy at \((app as NSString).abbreviatingWithTildeInPath). Install to switch to this copy.")
                 case .taken:
-                    Text("Another program already has the name “rigo”; the app leaves it alone.")
+                    Text("Another program is already installed as “rigo”, so Rigo won’t overwrite it.")
                 case .translocated:
-                    Text("Move Rigo to the Applications folder first; until then, macOS runs it from a temporary place.")
+                    Text("Move Rigo to the Applications folder first; until then, macOS runs it from a temporary location.")
                 }
             }
         }

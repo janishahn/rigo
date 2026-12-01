@@ -404,22 +404,22 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "A larger speech model, for fewer wrong words where the audio is hard. It downloads once (2.4 GB) and takes about 4 GB of memory while it runs, so it starts off on Macs with 8 GB. Applies to recordings transcribed from then on.": {
+    "A larger speech model for fewer errors in difficult audio. Downloads once (2.4 GB) and uses about 4 GB of memory while running, so it is off by default on Macs with 8 GB. Applies to new transcriptions.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein größeres Sprachmodell, für weniger falsche Wörter, wo die Aufnahme schwer zu verstehen ist. Es wird einmal heruntergeladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB zunächst aus. Gilt für Aufnahmen, die danach transkribiert werden."
+            "value": "Ein größeres Sprachmodell für weniger Fehler bei schwer verständlichen Aufnahmen. Wird einmal heruntergeladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB standardmäßig aus. Gilt für neue Transkriptionen."
           }
         }
       }
     },
-    "A new project starts with them. Or [choose files…](transcribe:choose)": {
+    "Starts a new project. Or [choose files…](transcribe:choose)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Damit beginnt ein neues Projekt. Oder [Dateien auswählen …](transcribe:choose)"
+            "value": "Startet ein neues Projekt. Oder [Dateien auswählen …](transcribe:choose)"
           }
         }
       }
@@ -594,12 +594,12 @@
         }
       }
     },
-    "Another program already has the name “rigo”; the app leaves it alone.": {
+    "Another program is already installed as “rigo”, so Rigo won’t overwrite it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein anderes Programm heißt schon „rigo“; die App lässt es unverändert."
+            "value": "Ein anderes Programm ist bereits als „rigo“ installiert; Rigo überschreibt es nicht."
           }
         }
       }
@@ -934,12 +934,12 @@
         }
       }
     },
-    "Couldn’t download the speech models. Check the connection, then try again.": {
+    "Couldn’t download the speech models. Check your internet connection and try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sprachmodelle konnten nicht heruntergeladen werden. Prüfe die Verbindung und versuche es noch einmal."
+            "value": "Die Sprachmodelle konnten nicht heruntergeladen werden. Prüfe deine Internetverbindung und versuche es noch einmal."
           }
         }
       }
@@ -1377,12 +1377,12 @@
         }
       }
     },
-    "Install the app for your agents": {
+    "Command for AI agents": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die App für deine Agenten installieren"
+            "value": "Befehl für KI-Agenten"
           }
         }
       }
@@ -1397,12 +1397,12 @@
         }
       }
     },
-    "Installed for the copy at %@; installing switches to this one.": {
+    "Currently linked to the copy at %@. Install to switch to this copy.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installiert für die Kopie unter %@; Installieren wechselt zu dieser."
+            "value": "Derzeit mit der Kopie unter %@ verknüpft. „Installieren“ wechselt zu dieser Kopie."
           }
         }
       }
@@ -1440,22 +1440,22 @@
         }
       }
     },
-    "It couldn’t be transcribed: %@": {
+    "Transcription failed: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie konnte nicht transkribiert werden: %@"
+            "value": "Transkription fehlgeschlagen: %@"
           }
         }
       }
     },
-    "Its model couldn’t be downloaded or loaded": {
+    "Model couldn’t be downloaded or loaded": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sein Modell konnte nicht heruntergeladen oder geladen werden"
+            "value": "Das Modell konnte nicht heruntergeladen oder geladen werden"
           }
         }
       }
@@ -1510,12 +1510,12 @@
         }
       }
     },
-    "Leaves out fillers, repeated words and restarted sentences, and fixes capitals and sentence ends where words went. Nothing is reworded, and “Show original transcript” shows every word. For German interviews; the model downloads once (580 MB). Applies to recordings transcribed from then on.": {
+    "Removes fillers, repeated words and restarted sentences, adjusting capitalization and punctuation where words are removed. Nothing is reworded, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (580 MB). Applies to new transcriptions.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lässt Füllwörter, Wiederholungen und abgebrochene Satzanfänge weg und passt Großschreibung und Satzenden an, wo Wörter wegfallen. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes Wort. Für deutsche Interviews; das Modell wird einmal heruntergeladen (580 MB). Gilt für Aufnahmen, die danach transkribiert werden."
+            "value": "Entfernt Füllwörter, Wiederholungen und abgebrochene Satzanfänge und passt Großschreibung und Zeichensetzung an. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes gesprochene Wort. Für deutsche Interviews; das Modell wird einmal heruntergeladen (580 MB). Gilt für neue Transkriptionen."
           }
         }
       }
@@ -1670,12 +1670,12 @@
         }
       }
     },
-    "Move Rigo to the Applications folder first; until then, macOS runs it from a temporary place.": {
+    "Move Rigo to the Applications folder first; until then, macOS runs it from a temporary location.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewege Rigo zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem vorläufigen Ort aus."
+            "value": "Bewege Rigo zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem temporären Ort aus."
           }
         }
       }
@@ -1773,12 +1773,12 @@
         }
       }
     },
-    "No speaker in this interview is the interviewer, so the speakers keep their names. To choose one, click their name in the transcript and tick Interviewer.": {
+    "No interviewer is assigned, so speakers keep their names. To assign one, click a speaker’s name in the transcript and select Interviewer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In diesem Interview ist niemand Interviewer, daher behalten die Personen ihre Namen. Um eine Person festzulegen, klicke im Transkript auf ihren Namen und wähle „Interviewer“."
+            "value": "Es ist kein Interviewer festgelegt, daher behalten die Personen ihre Namen. Klicke im Transkript auf einen Namen und wähle „Interviewer“, um die Rolle festzulegen."
           }
         }
       }
@@ -1813,7 +1813,7 @@
         }
       }
     },
-    "No terms yet. Add names, places and jargon the recognizer should know, such as Wieczorek, Personio or Jour fixe.": {
+    "No terms yet. Add names, places and technical terms the recognizer should know, such as Wieczorek, Personio or Jour fixe.": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -1873,7 +1873,7 @@
         }
       }
     },
-    "Numbered, to cite them by": {
+    "Numbered for citation": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -2099,12 +2099,12 @@
         }
       }
     },
-    "Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once.": {
+    "Installs the “rigo” command in a protected system folder so AI agents can use the app. macOS may ask for your password once.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Legt eine kleine Datei in einem geschützten Systemordner ab, damit Agenten die App nutzen können. macOS fragt dafür vielleicht einmal nach deinem Passwort."
+            "value": "Installiert den Befehl „rigo“ in einem geschützten Systemordner, damit KI-Agenten die App nutzen können. macOS fragt dafür möglicherweise einmal nach deinem Passwort."
           }
         }
       }
@@ -2552,12 +2552,12 @@
         }
       }
     },
-    "Still transcribing: %@. What is left is transcribed when you open the project again.": {
+    "Still transcribing: %@. Unfinished transcriptions resume when you reopen the project.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wird noch transkribiert: %@. Der Rest wird transkribiert, wenn du das Projekt wieder öffnest."
+            "value": "Wird noch transkribiert: %@. Offene Transkriptionen werden fortgesetzt, wenn du das Projekt wieder öffnest."
           }
         }
       }
@@ -2572,12 +2572,12 @@
         }
       }
     },
-    "Stops transcribing and closes the project; what is left is transcribed when you open it again.": {
+    "Stops transcribing and closes the project. Unfinished transcriptions resume when you reopen it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stoppt das Transkribieren und schließt das Projekt; der Rest wird transkribiert, wenn du es wieder öffnest."
+            "value": "Stoppt das Transkribieren und schließt das Projekt. Offene Transkriptionen werden fortgesetzt, wenn du es wieder öffnest."
           }
         }
       }
@@ -2652,12 +2652,12 @@
         }
       }
     },
-    "The recording has played to the end.": {
+    "Full recording played.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Aufnahme lief bis zum Ende."
+            "value": "Gesamte Aufnahme angehört."
           }
         }
       }
@@ -2892,7 +2892,7 @@
         }
       }
     },
-    "Used when it’s transcribed": {
+    "Applied during transcription": {
       "localizations": {
         "de": {
           "stringUnit": {

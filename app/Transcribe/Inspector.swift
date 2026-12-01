@@ -85,7 +85,7 @@ struct ReviewPanel: View {
                             let (played, toEnd) = interview.listening(to: transcript)
                             Text("No marks left.")
                             if toEnd {
-                                Text("The recording has played to the end.")
+                                Text("Full recording played.")
                             } else if played >= 1 {
                                 Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
                             }
@@ -238,7 +238,7 @@ struct DictionaryPanel: View {
                 .truncationMode(.middle)
                 .padding(.horizontal, 16)
             if terms.isEmpty {
-                Text("No terms yet. Add names, places and jargon the recognizer should know, such as Wieczorek, Personio or Jour fixe.")
+                Text("No terms yet. Add names, places and technical terms the recognizer should know, such as Wieczorek, Personio or Jour fixe.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -309,7 +309,7 @@ struct DictionaryPanel: View {
 
     /// What the term found in the open transcript, or when it applies without one.
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
-        guard let transcript else { return String(localized: "Used when it’s transcribed") }
+        guard let transcript else { return String(localized: "Applied during transcription") }
         guard transcript.judgedTerms.contains(term) else {
             return checking ? String(localized: "Checking…") : String(localized: "Not checked yet")
         }
