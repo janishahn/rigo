@@ -13,7 +13,7 @@ public struct InterviewState: Equatable, Sendable {
 
 /// A change of an interview, made in the window or by the command line, which undo takes back as one step. Words
 /// are the recognized words, whose numbers stay the same while the text changes; marks are addressed as
-/// `transcribe review list` lists them (`Transcript.address(of:in:tokens:)`).
+/// `rigo review list` lists them (`Transcript.address(of:in:tokens:)`).
 public enum Change: Codable, Sendable {
     /// Paragraphs' text without their laughter tags, with the laughs whose tags went or came with the text: typing in
     /// the window, or a paragraph an agent writes anew.
@@ -430,7 +430,7 @@ extension Transcript {
     /// opinion heard, or puts back the recognized words of a correction.
     private mutating func act(on address: String, _ action: Change.MarkAction) throws {
         guard let (paragraph, mark, tokens) = mark(at: address) else {
-            throw Refusal(message: "There is no mark \(address) any more; `transcribe review list` lists the marks now.")
+            throw Refusal(message: "There is no mark \(address) any more; `rigo review list` lists the marks now.")
         }
         switch (action, mark.kind) {
         case (.confirm, .uncertain(let words, _)):

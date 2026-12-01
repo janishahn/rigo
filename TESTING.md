@@ -41,7 +41,7 @@ commands.
      and the laughter heard since. A failure names the seed and the step.
    - `FixedBugs` keeps each fixed bug as the example that showed it, under the commit that fixed it.
    - `Formats` opens every fixture and saves and reopens it unchanged.
-   - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `transcribe` does, in process.
+   - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `rigo` does, in process.
    - `ExportProperties` checks the subtitles of randomly edited transcripts.
 3. **Release gate**, before a release and after changes to the pipeline or the windows: the UI tests
    (`TranscribeUITests`, the real pipeline on a synthetic interview) and the benchmark's `app` system.

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// How the command line reads the places agents give it (`transcribe transcript edit`, `speaker`, `laugh`), on the
+/// How the command line reads the places agents give it (`rigo transcript edit`, `speaker`, `laugh`), on the
 /// current fixture; the command line turns usage errors into exit code 2 and places not found into 3.
 @Suite struct CommandLinePlaces {
     let t: Transcript

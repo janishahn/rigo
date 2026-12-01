@@ -385,7 +385,7 @@ struct InterviewRow: View {
         .padding(.vertical, 3)
     }
 
-    /// Also what `transcribe status` reports for the interview.
+    /// Also what `rigo status` reports for the interview.
     var state: (text: String, isProblem: Bool, fraction: Double?) {
         if let failure = transcriber.failures[interview.id] {
             switch failure {

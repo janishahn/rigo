@@ -181,7 +181,7 @@ enum CLI {
             summary: "Adds laughter after a word (w24), by the paragraph's speaker unless --who says otherwise.", run: addLaugh),
         Command(
             name: "laugh set", arguments: ["project", "interview", "laugh"], options: [who, dryRun, json],
-            summary: "Says who laughed (l83.4, as `transcribe transcript show` lists laughs).", run: setLaugh),
+            summary: "Says who laughed (l83.4, as `rigo transcript show` lists laughs).", run: setLaugh),
         Command(
             name: "laugh remove", arguments: ["project", "interview", "laugh"], options: [dryRun, json],
             summary: "Removes laughter.", run: removeLaugh),
@@ -221,7 +221,7 @@ enum CLI {
             summary: "Takes back an interview's newest change, as Edit > Undo does, if an agent made it.", run: undo),
     ]
 
-    static let wait = Option(name: "--wait", value: nil, summary: "Wait until the transcriptions end, as `transcribe wait` does.")
+    static let wait = Option(name: "--wait", value: nil, summary: "Wait until the transcriptions end, as `rigo wait` does.")
     static let dryRun = Option(name: "--dry-run", value: nil, summary: "Say what the change would do, without making it.")
     static let fixLater = Option(
         name: "--fix-later", value: nil,
@@ -247,15 +247,15 @@ enum CLI {
                     try help(Invocation(arguments: [], values: [:], flags: []))
                     return 0
                 }
-                throw Failure.usage("Unknown command “\(arguments.prefix(2).joined(separator: " "))”. Run `transcribe help` for the commands.")
+                throw Failure.usage("Unknown command “\(arguments.prefix(2).joined(separator: " "))”. Run `rigo help` for the commands.")
             }
             try command.run(parse(Array(arguments.dropFirst(command.name.split(separator: " ").count)), for: command))
             return 0
         } catch let failure as Failure {
-            FileHandle.standardError.write(Data("transcribe: \(failure.message)\n".utf8))
+            FileHandle.standardError.write(Data("rigo: \(failure.message)\n".utf8))
             return failure.code
         } catch {
-            FileHandle.standardError.write(Data("transcribe: \(error.localizedDescription)\n".utf8))
+            FileHandle.standardError.write(Data("rigo: \(error.localizedDescription)\n".utf8))
             return 1
         }
     }
@@ -269,7 +269,7 @@ enum CLI {
                 continue
             }
             guard let option = command.options.first(where: { $0.name == argument }) else {
-                throw Failure.usage("`\(command.name)` has no option \(argument). Usage: transcribe \(command.usage)")
+                throw Failure.usage("`\(command.name)` has no option \(argument). Usage: rigo \(command.usage)")
             }
             if let value = option.value {
                 guard let given = rest.popFirst() else { throw Failure.usage("\(argument) needs a value: \(value).") }
@@ -281,7 +281,7 @@ enum CLI {
         // A last argument ending in "..." takes one value or more.
         let count = invocation.arguments.count, expected = command.arguments.count
         guard command.arguments.last?.hasSuffix("...") == true ? count >= expected : count == expected else {
-            throw Failure.usage("Usage: transcribe \(command.usage)")
+            throw Failure.usage("Usage: rigo \(command.usage)")
         }
         return invocation
     }
@@ -294,7 +294,7 @@ enum CLI {
     }
 
     private static func warn(_ message: String) {
-        FileHandle.standardError.write(Data("transcribe: \(message)\n".utf8))
+        FileHandle.standardError.write(Data("rigo: \(message)\n".utf8))
     }
 
     // MARK: Talking to the app
@@ -417,8 +417,8 @@ enum CLI {
             throw Failure(
                 code: 4,
                 message: reason.hasPrefix("The app did not answer")
-                    ? "\(reason) macOS may be asking the user whether Rigo may read a folder; `transcribe status` cannot see "
-                        + "that. The app may still do it once they answer: check with `transcribe project show` before running it again."
+                    ? "\(reason) macOS may be asking the user whether Rigo may read a folder; `rigo status` cannot see "
+                        + "that. The app may still do it once they answer: check with `rigo project show` before running it again."
                     : reason)
         case .failed(let reason): throw Failure(code: 1, message: reason)
         }
@@ -496,21 +496,21 @@ enum CLI {
             try printJSON(Output(
                 commands: commands.map {
                     .init(
-                        name: $0.name, usage: "transcribe \($0.usage)", summary: $0.summary, arguments: $0.arguments,
+                        name: $0.name, usage: "rigo \($0.usage)", summary: $0.summary, arguments: $0.arguments,
                         options: $0.options.map { .init(name: $0.name, summary: $0.summary, value: $0.value) })
                 },
                 exitCodes: exitCodes.map { .init(code: $0.code, meaning: $0.meaning) }))
             return
         }
         print("""
-            Rigo's command line, for agents. Run `transcribe guide` first: it explains the app, what the user \
-            sees in it, and how these commands fit in. Without `transcribe` on the PATH, run the app's executable, \
+            Rigo's command line, for agents. Run `rigo guide` first: it explains the app, what the user \
+            sees in it, and how these commands fit in. Without `rigo` on the PATH, run the app's executable, \
             \(Bundle.main.executablePath ?? "Rigo.app/Contents/MacOS/Rigo").
 
             Commands:
             """)
         for command in commands {
-            print("  transcribe \(command.usage)\n      \(command.summary)")
+            print("  rigo \(command.usage)\n      \(command.summary)")
         }
         print("\nExit codes:")
         for (code, meaning) in exitCodes { print("  \(code)  \(meaning)") }
@@ -1027,7 +1027,7 @@ enum CLI {
             }
             try printJSON(Output(path: url.canonicalPath))
         } else {
-            print("Created the project \(url.canonicalPath). `transcribe add` adds recordings to it.")
+            print("Created the project \(url.canonicalPath). `rigo add` adds recordings to it.")
         }
     }
 
@@ -1092,7 +1092,7 @@ enum CLI {
         if invocation.flags.contains("--wait"), !ids.isEmpty {
             interviews = try waitFor(url, interviews: ids, timeout: timeout)
         } else if !invocation.json, !ids.isEmpty {
-            print("The app transcribes in the project's window; `transcribe wait` waits until it is done.")
+            print("The app transcribes in the project's window; `rigo wait` waits until it is done.")
         }
         try report(interviews, of: url, unreadable: reply.unreadable ?? [], json: invocation.json)
     }
@@ -1154,7 +1154,7 @@ enum CLI {
                 throw Failure(
                     code: 1,
                     message: "The project is not open in the app, so nothing transcribes "
-                        + going.map { "“\($0.title)”" }.joined(separator: ", ") + ". `transcribe project open` resumes.")
+                        + going.map { "“\($0.title)”" }.joined(separator: ", ") + ". `rigo project open` resumes.")
             }
             for interview in going {
                 let step = interview.sidebar.components(separatedBy: " · ").first ?? interview.sidebar
@@ -1166,7 +1166,7 @@ enum CLI {
                 throw Failure(
                     code: 5,
                     message: "Stopped waiting after \(Int(timeout)) seconds; the app goes on with "
-                        + going.map { "“\($0.title)” (\($0.id))" }.joined(separator: ", ") + ". `transcribe wait` waits again.")
+                        + going.map { "“\($0.title)” (\($0.id))" }.joined(separator: ", ") + ". `rigo wait` waits again.")
             }
             Thread.sleep(forTimeInterval: 1)
         }
@@ -1199,7 +1199,7 @@ enum CLI {
         if !failed.isEmpty {
             problems.append(
                 failed.map { "“\($0.title)” could not be transcribed: \($0.sidebar)." }.joined(separator: " ")
-                    + " `transcribe retry` tries again.")
+                    + " `rigo retry` tries again.")
         }
         if !problems.isEmpty { throw Failure(code: 1, message: problems.joined(separator: " ")) }
     }
@@ -1279,7 +1279,7 @@ enum CLI {
         }
         guard let (_, mark, tokens) = transcript.mark(at: address) else {
             throw Failure.notFound(
-                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `transcribe review list` (u24).")
+                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (u24).")
         }
         return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
     }
@@ -1393,7 +1393,7 @@ enum CLI {
         let changed = try make(
             adding ? .dictionary(add: terms, remove: []) : .dictionary(add: [], remove: terms), of: interview, in: loaded, invocation)
         if adding, !invocation.json, !changed.dryRun, !changed.name.isEmpty {
-            print("The app now looks for the new terms in the recording. Clear matches replace the words; `transcribe review list --kind suggestions` lists the likely ones.")
+            print("The app now looks for the new terms in the recording. Clear matches replace the words; `rigo review list --kind suggestions` lists the likely ones.")
         }
     }
 

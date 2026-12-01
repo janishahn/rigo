@@ -670,12 +670,22 @@ enum AgentServer {
     }
 }
 
-/// The `transcribe` command on the PATH, which the user installs in Settings: a link in /usr/local/bin to the app's
+/// The `rigo` command on the PATH, which the user installs in Settings: a link in /usr/local/bin to the app's
 /// executable, which `Entry` follows back into the app.
 @MainActor
 enum AgentCommand {
-    static let link = "/usr/local/bin/transcribe"
+    static let link = "/usr/local/bin/rigo"
     private static let folder = "/usr/local/bin"
+    /// The command under the app's earlier name, Transcribe, which installing `rigo` replaces.
+    private static let oldLink = "/usr/local/bin/transcribe"
+
+    /// Where `oldLink` points, when it is a link to a copy of Transcribe.
+    private static var oldLinkDestination: String? {
+        guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: oldLink),
+            destination.hasSuffix(".app/Contents/MacOS/Transcribe")
+        else { return nil }
+        return destination
+    }
 
     enum State: Equatable {
         case notInstalled
@@ -705,12 +715,16 @@ enum AgentCommand {
         // Settings may show an older state: a program that took the name since stays.
         guard state == .notInstalled || { if case .otherCopy = state { true } else { false } }() else { return }
         let executable = Bundle.main.executableURL!.path
+        let old = oldLinkDestination
         if FileManager.default.isWritableFile(atPath: folder) {
             if case .otherCopy = state { try FileManager.default.removeItem(atPath: link) }
             try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: executable)
+            if old != nil { try FileManager.default.removeItem(atPath: oldLink) }
         } else {
             let seen = unchanged(try? FileManager.default.destinationOfSymbolicLink(atPath: link))
-            try asAdministrator("mkdir -p \(quoted(folder)) && if \(seen); then ln -sfn \(quoted(executable)) \(quoted(link)); fi")
+            let removeOld = old.map { "; if [ \"$(readlink \(quoted(oldLink)))\" = \(quoted($0)) ]; then rm -f \(quoted(oldLink)); fi" } ?? ""
+            try asAdministrator(
+                "mkdir -p \(quoted(folder)) && if \(seen); then ln -sfn \(quoted(executable)) \(quoted(link)); fi\(removeOld)")
         }
     }
 
@@ -730,13 +744,15 @@ enum AgentCommand {
             ?? "[ ! -e \(quoted(link)) ] && [ ! -L \(quoted(link)) ]"
     }
 
-    /// At launch: after the app moved, a link left pointing at its old place points at it again, when that needs no
-    /// password.
+    /// At launch, when that needs no password: after the app moved, a link left pointing at its old place points at
+    /// it again, and the `transcribe` command of Transcribe becomes `rigo`.
     static func repair() {
-        guard case .otherCopy(let app) = state, !FileManager.default.fileExists(atPath: app),
-            FileManager.default.isWritableFile(atPath: folder)
-        else { return }
-        try? install()
+        guard FileManager.default.isWritableFile(atPath: folder) else { return }
+        switch state {
+        case .otherCopy(let app) where !FileManager.default.fileExists(atPath: app): try? install()
+        case .notInstalled where oldLinkDestination != nil: try? install()
+        default: break
+        }
     }
 
     struct Failure: LocalizedError {

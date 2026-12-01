@@ -19,7 +19,7 @@ extension Transcript {
         if place.first == "p", numbers.count <= 2, let first = numbers[0], let last = numbers[numbers.count - 1] {
             guard let paragraph = paragraphs.first(where: { $0.words.lowerBound == first }) else {
                 throw PlaceError(
-                    kind: .notFound, message: "There is no paragraph \(place); `transcribe transcript show` lists the paragraphs now.")
+                    kind: .notFound, message: "There is no paragraph \(place); `rigo transcript show` lists the paragraphs now.")
             }
             guard numbers.count == 1 || paragraph.words.upperBound - 1 == last else {
                 throw PlaceError(
@@ -64,7 +64,7 @@ extension Transcript {
             throw PlaceError(
                 kind: .notFound,
                 message: several.isEmpty
-                    ? "There is no laughter \(address); `transcribe transcript show` lists it with its address."
+                    ? "There is no laughter \(address); `rigo transcript show` lists it with its address."
                     : "\(several.count) laughs start at \(address) now: \(several.joined(separator: ", ")). Give one of these.")
         }
         return laughs![i]

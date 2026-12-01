@@ -594,12 +594,12 @@
         }
       }
     },
-    "Another program already has the name “transcribe”; the app leaves it alone.": {
+    "Another program already has the name “rigo”; the app leaves it alone.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein anderes Programm heißt schon „transcribe“; die App lässt es unverändert."
+            "value": "Ein anderes Programm heißt schon „rigo“; die App lässt es unverändert."
           }
         }
       }

@@ -62,7 +62,7 @@ extension Transcript {
 // MARK: History
 
 /// Each interview's changes, in order, for undo and redo: one history per interview, which the window's Edit menu and
-/// `transcribe undo` take back from the newest, whoever made them.
+/// `rigo undo` take back from the newest, whoever made them.
 @MainActor @Observable
 final class Edits {
     struct Entry {

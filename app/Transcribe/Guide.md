@@ -15,7 +15,7 @@ Commands address things like this:
 - A project: its path.
 - An interview: its id, the first characters of its id (at least four), or its title.
 - A paragraph: `p` and the numbers of its first and last words, such as `p40-59`. A change refuses this address when the paragraph no longer ends there; `p40` alone names whichever paragraph starts at word 40 now.
-- Words: `w` and their numbers, such as `w24` or `w24-26`. `transcribe transcript show --words` gives each word's number.
+- Words: `w` and their numbers, such as `w24` or `w24-26`. `rigo transcript show --words` gives each word's number.
 - A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` names words added after word 47, and `c+48` words added at the start of the paragraph that begins with word 48.
 - Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`. Laughs that start at the same moment are `l9.0-1`, `l9.0-2` and so on, and `l9.0` then names none of them. `transcript show` lists laughter under its paragraph.
 - A speaker: their number, from 1, or their name as the app shows it, unless two speakers have that name. A speaker without a name goes by their role or "Speaker 2" in the app's language ("Befragte Person", "Person 2" in German), as `transcript show` prints it.
@@ -62,7 +62,7 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 
 - "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Clean up transcripts for reading" (Transkripte zum Lesen bereinigen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
-- "Install the app for your agents" (Installiere die App für deine Agenten) with "Install" (Installieren): it puts `transcribe` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `transcribe`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
+- "Install the app for your agents" (Installiere die App für deine Agenten) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
 ### What only the user can do
 
@@ -71,8 +71,8 @@ These moments need the user, not you; tell them what to expect:
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Rigo may.
 - At the first transcription, macOS asks whether Rigo may send notifications, which it sends when a transcription ends.
-- The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `transcribe models` tells which are on this Mac.
-- When a newer version is out, the app says so once, when it starts; `transcribe version --check` asks GitHub too. The user downloads the new version and replaces the app.
+- The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `rigo models` tells which are on this Mac.
+- When a newer version is out, the app says so once, when it starts; `rigo version --check` asks GitHub too. The user downloads the new version and replaces the app.
 - Removing an interview with a transcript asks first: it cannot be undone.
 - Installing the app for agents in Settings: macOS may ask for the user's password when the folder for commands (/usr/local/bin) is protected.
 - A new project is "Untitled" (Ohne Titel) until the user saves it with File > Save and picks a place. Once saved, a project saves itself shortly after each change, as in other Mac apps.
@@ -81,9 +81,9 @@ These moments need the user, not you; tell them what to expect:
 
 When a project is open in the app, commands read it from its window, including what the user typed a moment ago; otherwise they read its file. Every result says which in `"source"`: `app`, `file`, or `file-unverified`. The last means the app could not be asked (a warning says why), so the window may show changes the file lacks.
 
-`transcribe status` tells what the app shows right now: which windows are open, which interview each shows and whether as transcript or progress, whether the Review or Dictionary panel is open, the line under each interview in the sidebar, and any dialog or sheet waiting for the user. Use it before you tell the user where to look.
+`rigo status` tells what the app shows right now: which windows are open, which interview each shows and whether as transcript or progress, whether the Review or Dictionary panel is open, the line under each interview in the sidebar, and any dialog or sheet waiting for the user. Use it before you tell the user where to look.
 
-`transcribe search` finds text in all of a project's transcripts as they read, ignoring case, as the search in the sidebar does. Each place comes with an address for `project open --at`: the address of its words (`w24-26`), or of its paragraph when the user typed all of its words in.
+`rigo search` finds text in all of a project's transcripts as they read, ignoring case, as the search in the sidebar does. Each place comes with an address for `project open --at`: the address of its words (`w24-26`), or of its paragraph when the user typed all of its words in.
 
 ## How the command line changes projects
 
@@ -91,17 +91,17 @@ When a project is open in the app, commands read it from its window, including w
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar as "Waiting" (Wartet), then the steps of the transcription with their progress, and macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
-The project's window does the transcribing, one recording at a time across projects, so a project waits while another transcribes. When the user closes the window, it only hides until the last recording is done. Then it closes, or it shows again if a recording failed. A project never saved is first saved or deleted, as closing asks whether to keep it. `status` then says the window is closed (`"closed": true`), and `project open` shows it again. "Stop" in the start window closes it for good, and so does quitting the app, which asks first; the interviews left wait until `transcribe project open` resumes them.
+The project's window does the transcribing, one recording at a time across projects, so a project waits while another transcribes. When the user closes the window, it only hides until the last recording is done. Then it closes, or it shows again if a recording failed. A project never saved is first saved or deleted, as closing asks whether to keep it. `status` then says the window is closed (`"closed": true`), and `project open` shows it again. "Stop" in the start window closes it for good, and so does quitting the app, which asks first; the interviews left wait until `rigo project open` resumes them.
 
-`add --wait` and `wait` wait until the interviews are transcribed, reporting on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on transcribing; `transcribe wait` waits again.
+`add --wait` and `wait` wait until the interviews are transcribed, reporting on standard error how far each is. With `--timeout`, a wait that runs out ends with exit code 5 while the app goes on transcribing; `rigo wait` waits again.
 
 `interview remove` removes an interview as the sidebar's "Remove…" (Entfernen …) does; an interview being transcribed or waiting stops. It removes an interview with a transcript only with `--force`, because the window asks the user first: ask them too. It puts a copy of the transcript in the Trash, a file the app opens.
 
 `project open --interview` shows the user an interview, and with `--at` a place in its transcript: a paragraph, words, or a mark from `review list`. The window comes to the front with the caret there, briefly highlighted. Use it when the user asks where something is, or when they should look at something.
 
-`transcribe settings` reads the app's settings, and `settings set` changes them. `cohere` and `cleanup` are the switches in Settings. `rewind` sets how many seconds the player goes back when it resumes: "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
+`rigo settings` reads the app's settings, and `settings set` changes them. `cohere` and `cleanup` are the switches in Settings. `rewind` sets how many seconds the player goes back when it resumes: "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
-When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Rigo may read that folder, and `status` cannot see the question. Commands wait for the answer: 20 seconds for a project's window to open and five minutes for a recording. After that, once the user has answered, the app may still do what the command asked, so check with `transcribe project show` before running the command again.
+When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Rigo may read that folder, and `status` cannot see the question. Commands wait for the answer: 20 seconds for a project's window to open and five minutes for a recording. After that, once the user has answered, the app may still do what the command asked, so check with `rigo project show` before running the command again.
 
 ## Correcting transcripts
 
@@ -125,7 +125,7 @@ A change refuses when its address no longer fits, because the user or another ch
 
 ### Cleaning up a transcript
 
-With the cleanup on (`transcribe settings`), the app cleans up German transcripts for reading: it leaves out fillers, repeated words and restarted sentences, and rewords nothing. `transcript show` reads the cleaned-up text, and word numbers skip the words the cleanup left out; "Show original transcript" (Ursprüngliches Transkript zeigen) shows those words to the user.
+With the cleanup on (`rigo settings`), the app cleans up German transcripts for reading: it leaves out fillers, repeated words and restarted sentences, and rewords nothing. `transcript show` reads the cleaned-up text, and word numbers skip the words the cleanup left out; "Show original transcript" (Ursprüngliches Transkript zeigen) shows those words to the user.
 
 Researchers differ in how far a transcript should be smoothed beyond that, by rewording colloquial speech into written language. When the user asks you to do it:
 
@@ -138,13 +138,13 @@ Each paragraph you rewrite is a correction, which the user sees, plays along wit
 
 ### Undo and history
 
-Each interview has one history of changes, the user's and yours, which the project's window keeps while it is open. Edit > Undo (⌘Z) takes back the newest change, whoever made it, and names yours with "(Agent)", such as "Undo Edit Text (Agent)". `transcribe history` lists the changes, the newest first, with who made each. `transcribe undo` takes back the newest change if you made it; if the user made it, the command refuses, and the user decides. The fix-later corrections are a step of their own.
+Each interview has one history of changes, the user's and yours, which the project's window keeps while it is open. Edit > Undo (⌘Z) takes back the newest change, whoever made it, and names yours with "(Agent)", such as "Undo Edit Text (Agent)". `rigo history` lists the changes, the newest first, with who made each. `rigo undo` takes back the newest change if you made it; if the user made it, the command refuses, and the user decides. The fix-later corrections are a step of their own.
 
 The transcript itself does not record who changed what. When the window closes, its history goes, but the changes stay.
 
 ## Commands
 
-`transcribe help` lists the commands; `transcribe help --json` adds their options and the exit codes. Every command but `guide` takes `--json`, and JSON results carry `"schema": 1`. Errors go to standard error, with an exit code:
+`rigo help` lists the commands; `rigo help --json` adds their options and the exit codes. Every command but `guide` takes `--json`, and JSON results carry `"schema": 1`. Errors go to standard error, with an exit code:
 
 - 0: done.
 - 1: failed; the message says why.
@@ -153,4 +153,4 @@ The transcript itself does not record who changed what. When the window closes, 
 - 4: the app could not be reached or started. Most likely an agent's sandbox blocks the app's socket; the message names the socket and what to allow. In Claude Code, add it to `sandbox.network.allowUnixSockets`; in Codex, allow the Unix socket; or run the command outside the sandbox. Even a sandbox that allows the socket keeps the command from starting the app, so ask the user to open Rigo first.
 - 5: the wait ended before the transcriptions did; they go on in the app.
 
-The user puts `transcribe` on the PATH in the app's Settings (Einstellungen; Rigo > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Rigo.app/Contents/MacOS/Rigo`.
+The user puts `rigo` on the PATH in the app's Settings (Einstellungen; Rigo > Settings…, ⌘,) with "Install the app for your agents" (Installiere die App für deine Agenten); macOS may ask for their password. Until then, run the app's executable, `Rigo.app/Contents/MacOS/Rigo`.

@@ -152,8 +152,8 @@ extension Project {
         This folder is a project of Rigo, a Mac app that transcribes interviews. The app reads and writes \
         these files; do not change them by hand.
 
-        To read or change the project, use the app's command line. `transcribe guide` explains the app, what the \
-        user sees in it, and every command. If `transcribe` is not on the PATH, run \
+        To read or change the project, use the app's command line. `rigo guide` explains the app, what the \
+        user sees in it, and every command. If `rigo` is not on the PATH, run \
         `Rigo.app/Contents/MacOS/Rigo` instead; to find the app, run \
         `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Rigo"`.
 

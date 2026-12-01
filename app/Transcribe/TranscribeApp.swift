@@ -146,7 +146,7 @@ struct SettingsView: View {
     }
 }
 
-/// Installs or removes the `transcribe` command (`AgentCommand`).
+/// Installs or removes the `rigo` command (`AgentCommand`).
 struct AgentCommandRow: View {
     @State private var state = AgentCommand.state
     @State private var problem: String?
@@ -175,7 +175,7 @@ struct AgentCommandRow: View {
                 case .otherCopy(let app):
                     Text("Installed for the copy at \((app as NSString).abbreviatingWithTildeInPath); installing switches to this one.")
                 case .taken:
-                    Text("Another program already has the name “transcribe”; the app leaves it alone.")
+                    Text("Another program already has the name “rigo”; the app leaves it alone.")
                 case .translocated:
                     Text("Move Rigo to the Applications folder first; until then, macOS runs it from a temporary place.")
                 }
