@@ -1,17 +1,17 @@
 # Rigo
 
 Rigo transcribes recorded interviews on your Mac. It was made for German one-on-one interviews in research, oral
-history and journalism, and it handles English as well. Nothing is uploaded: the speech models run on the Mac, and the
-recordings and transcripts never leave it.
+history and journalism, and it handles English as well. The speech models run on the Mac, so recordings and
+transcripts stay on it.
 
-Drop a recording into a project and Rigo writes the transcript with the speakers apart, naming them Interviewer and
-Participant when it can tell who asks. Apple's recognizer listens as a second opinion, and where it heard the words
-differently, a second, larger model transcribes the passage again. Words worth a check are marked, and Rigo plays each
-one in context so you can confirm or correct it. The marks catch only part of the mistakes, so Rigo also shows how
-much of each recording you have listened to. Playback follows the words as you read, a correction made once carries
-to the same misheard word later on, and names used elsewhere in the interview are suggested where they were misheard.
-German transcripts are also cleaned up for reading: fillers, repeated words and restarted sentences go, while what was
-said stays underneath, one click away.
+Drop a recording into a project and Rigo writes the transcript, tells the speakers apart and names them Interviewer and
+Participant when it can tell who asks the questions. Apple's recognizer listens as a second opinion, and where it heard
+the words differently, a second, larger model transcribes the passage again. Words that may be wrong are marked, and
+Rigo plays each one in context so you can confirm or correct it. The marks catch only part of the mistakes, so Rigo also
+shows how much of each recording you have listened to. Playback follows the words as you read, a correction made once
+carries to the same misheard word later on, and names used elsewhere in the interview are suggested where they were
+misheard. German transcripts are also cleaned up for reading: fillers, repeated words and restarted sentences are left
+out, and "Show original transcript" brings back every word.
 
 ![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
 and time, uncertain words underlined and a corrected paragraph marked, and the player at the bottom draws the
@@ -37,7 +37,7 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
 3. The first transcription downloads the speech models once, about 870 MB. On Macs with more than 8 GB of memory the
    second model adds 2.4 GB, and German transcripts add 580 MB for the cleanup; Settings can switch both off.
 
-When Rigo starts, it asks GitHub whether a newer version exists and says so once. Apart from that and the model
+When Rigo starts, it asks GitHub whether there is a newer version and tells you once. Apart from that and the model
 downloads from Hugging Face (and macOS fetching its own recognizer's language model once), Rigo stays offline.
 
 Projects are `.rigo` files that you keep wherever you keep your research. A project holds its interviews' transcripts
