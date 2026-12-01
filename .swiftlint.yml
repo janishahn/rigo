@@ -1,5 +1,5 @@
-# A few rules, as TESTING.md says: no crash in loading and saving, bounded complexity, no skipped tests. Violations
-# from before these rules are in .swiftlint-baseline.json; `./check` fails on new ones.
+# A few rules, as TESTING.md says: no crash in loading and saving, bounded complexity, no skipped tests. `./check`
+# fails on any violation.
 included:
   - app/Transcribe
   - app/TranscribeKit/Sources/TranscribeKit
