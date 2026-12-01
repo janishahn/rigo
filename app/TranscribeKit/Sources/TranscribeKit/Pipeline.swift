@@ -162,7 +162,7 @@ public enum Pipeline {
             try? Judge.matches(times, terms: names, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
         } ?? []
         let nameMatches = heardNames.filter { match in
-            (match.margin ?? -.infinity) > Judge.auto && !matches.contains { $0.words.overlaps(match.words) }
+            (match.margin ?? -.infinity) > Judge.names && !matches.contains { $0.words.overlaps(match.words) }
         }.map { Transcript.Match(words: $0.words, text: $0.text, term: $0.term, margin: $0.margin, source: .name) }
         var alternatives = checked
         if let judgeFiles, let checked,
@@ -470,7 +470,7 @@ public enum Pipeline {
 
     /// The words of names the transcript has at least twice, tagged as a name in at least half of their occurrences.
     /// Judged as terms, they find where a name was misheard that was recognized elsewhere. On the benchmark's 40
-    /// hours of conversations and interviews, of the 35 matches above `Judge.auto`, 26 make the text better and 1
+    /// hours of conversations and interviews, of the 35 matches above `Judge.names`, 26 make the text better and 1
     /// worse; 30 are in its 26 hours of oral history, full of place names. With Parakeet v3, 6 of 51 were worse.
     static func recurringNames(in words: [Transcript.Word]) -> [String] {
         let core = { (word: Substring) in

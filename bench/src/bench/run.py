@@ -79,7 +79,7 @@ SYSTEMS = {
     "apple-laughter": LAUGH_SETS,
 }
 # Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
-AUTO, REVIEW = 0.0, -8.0
+AUTO, REVIEW, NAMES = 2.0, -8.0, 0.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
     "parakeet-ultra",
@@ -253,10 +253,10 @@ def run(system, set_name):
                 # Its speakers are checked by `app`.
                 result = judged(result, terms)
             elif system == "app+names":
-                # The app keeps the names above AUTO.
+                # The app keeps the names above NAMES.
                 names = candidates(result, "name")
                 terms = sorted({c["term"] for c in names})
-                result = {"words": result["words"], "candidates": names, "candidates_above": AUTO, "terms": terms}
+                result = {"words": result["words"], "candidates": names, "candidates_above": NAMES, "terms": terms}
             elif system in ("app+second", "app+cohere"):
                 del result["turns"]
             result = result | {

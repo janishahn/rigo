@@ -6,8 +6,13 @@ import Synchronization
 /// the audio with the term in their place and as recognized, on the encoder output of the transcription itself:
 /// margin = log P(term | audio) − log P(recognized words | audio). The benchmark's `app+judge` system measures it.
 public enum Judge {
-    /// Matches with a margin above this are applied automatically when the user allows it.
-    public static let auto = 0.0
+    /// Matches with a margin above this are applied automatically when the user allows it. At 0, the controls with
+    /// absent terms on the benchmark had "Aber" become "Uber" twice (+1.18, +0.18), and the term sets one right match
+    /// (+1.49), which is now suggested instead.
+    public static let auto = 2.0
+    /// Names used elsewhere in the interview (`Pipeline.recurringNames`) with a margin above this are suggested; they
+    /// are never applied unasked.
+    public static let names = 0.0
     /// Matches with a margin above this are suggested; the others are left out. On the benchmark's term sets and
     /// interviews, the 13 matches from −8 to −5 all made the text better, and the controls with absent terms had one
     /// there; below −8, wrong ones begin.
