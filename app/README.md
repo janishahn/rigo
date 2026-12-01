@@ -1,24 +1,28 @@
-# Transcribe
+# Rigo
 
-Transcribe is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA
-Nemotron 3 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the
-Neural Engine and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training
-of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages the app is least sure
-of are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the models download once,
-about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts. When it starts, it deletes the
-models earlier versions downloaded into its own folder that it no longer uses. Parakeet v3, which versions before
-Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder, which other apps share: if no other app uses it,
-`~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3` can be deleted by hand. Apart from that, the app
-only asks GitHub for its latest release when it starts, and says once when there is a newer version. The channels of a
-stereo recording are mixed, so that an interview recorded with a microphone per person, each on its own channel, keeps
-both voices.
+Rigo is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA Nemotron 3
+tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
+and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA
+Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages where Apple's recognizer heard
+the words differently are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the
+models download once, about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts, from their
+authors under their own licences: Parakeet Ultra CC BY 4.0, Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache
+2.0 and mmBERT-small MIT (`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
+`~/Library/Application Support/Rigo`; at its first start it moves the folder and settings of Transcribe, as the app was
+called before, there. When it starts, it deletes the models earlier versions downloaded into its own folder that it no
+longer uses. Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder,
+which other apps share: if no other app uses it, `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3`
+can be deleted by hand. Apart from that, the app only asks GitHub for its latest release when it starts, and says once
+when there is a newer version. The channels of a stereo recording are mixed, so that an interview recorded with a
+microphone per person, each on its own channel, keeps both voices.
 
-A window is a project: a document (`.transcribe`, a package) that the user saves wherever they keep their research
-files. `Project.json` holds the interviews with their dictionaries and the stretches of their recordings that have
-played, and `Transcripts/<id>.transcript` (JSON) holds each interview's transcript. Because each interview has its own
-dictionary, adding a term checks that interview only. A transcript keeps a bookmark to its recording but does not
-contain it. It also keeps the recognized words unchanged and stores everything else on top of them: corrections,
-speaker names and colours, words given to another speaker, confirmed words, dictionary matches and laughter.
+A window is a project: a document (`.rigo`, a package; `.transcribe` from before the rename opens too) that the user
+saves wherever they keep their research files. `Project.json` holds the interviews with their dictionaries and the
+stretches of their recordings that have played, and `Transcripts/<id>.transcript` (JSON) holds each interview's
+transcript. Because each interview has its own dictionary, adding a term checks that interview only. A transcript keeps
+a bookmark to its recording but does not contain it. It also keeps the recognized words unchanged and stores everything
+else on top of them: corrections, speaker names and colours, words given to another speaker, confirmed words, dictionary
+matches and laughter.
 
 Recordings added to a project are transcribed one after another, and only one at a time across all projects; a
 notification says when one is done while the app is in the background. Closing the window does not stop them. The
@@ -97,16 +101,18 @@ German transcripts are cleaned up for reading ("Cleaning up", the last step; Set
 default). Fillers, repetitions and sentences started again lose their extra words. Where words went, the next word
 starts its sentence with a capital, and a sentence's end moves to the word before, as does a comma before a subordinate
 clause ("ist einfach, dass" becomes "ist, dass"). A word tagger does this: mmBERT-small (580 MB, downloaded once) with
-an adapter fine-tuned for the task on public German conversations, run on MLX by the app's own code. It reads each
-paragraph once and gives every word the probability that it goes. It adds nothing and rewords nothing, and it never
-leaves out a negation, a number in digits, a capitalized word within a sentence (a noun or name), a modal verb unless a
-"sagen" near it goes too ("muss ich sagen"), a subject pronoun unless the word after it goes too ("ich meine") or it
-ends in punctuation or is said twice ("ich ich"), half of a set phrase ("das heißt", "wie gesagt"), or words that wait
-for a check. The recognized words stay under the cleaned text, so playback still follows it, corrections are made to it,
-and "Show original transcript" shows what was said. On a 28-minute interview with a transcript cleaned by hand, the
-tagger leaves out 168 of 3,112 words and brings the WER against that transcript from 55.4 to 51.2 %; the hand-cleaned
-transcript also rewords a lot, which the cleanup never does. On an M3 that takes about five seconds. The model downloads
-with the first German transcript; other languages are not cleaned up yet.
+an adapter fine-tuned for the task, run on MLX by the app's own code. The adapter (`Cleanup.safetensors`, CC BY-SA 4.0)
+was trained on transcripts of the benchmark's public German interviews: Wismut-Erbe, the Zenodo interviews and
+Forschergeist. The tagger reads each paragraph once and gives every word the probability that it goes. It adds nothing
+and rewords nothing, and it never leaves out a negation, a number in digits, a capitalized word within a sentence (a
+noun or name), a modal verb unless a "sagen" near it goes too ("muss ich sagen"), a subject pronoun unless the word
+after it goes too ("ich meine") or it ends in punctuation or is said twice ("ich ich"), half of a set phrase ("das
+heißt", "wie gesagt"), or words that wait for a check. The recognized words stay under the cleaned text, so playback
+still follows it, corrections are made to it, and "Show original transcript" shows what was said. On a 28-minute
+interview with a transcript cleaned by hand, the tagger leaves out 168 of 3,112 words and brings the WER against that
+transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, which the cleanup never does. On an M3
+that takes about five seconds. The model downloads with the first German transcript; other languages are not cleaned up
+yet.
 
 ## Editing
 
@@ -139,7 +145,7 @@ with the first German transcript; other languages are not cleaned up yet.
   project.
 - Find in Project… (⇧⌘F), the field above the sidebar, finds text in all of the project's transcripts as they read,
   ignoring case, and the sidebar lists the places by interview. Choosing one shows it in its transcript while the
-  keyboard stays in the list, so ↓ goes on to the next and ⌘↩ plays from it. `transcribe search` finds the same.
+  keyboard stays in the list, so ↓ goes on to the next and ⌘↩ plays from it. `rigo search` finds the same.
 - If the recording has moved, File > Locate Recording… (or Locate… in the bar) finds it again.
 
 ## Export
@@ -172,7 +178,12 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
   `--second-opinion` and `--cohere` add those steps as the app runs them.
-- `Transcribe/` is the SwiftUI app. Its icon, `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
+- `Transcribe/` is the SwiftUI app; the folders, the Xcode project and the package keep the app's old name. Its icon,
+  `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
+- The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
+  `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift and the
+  Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package folder, so build with
+  `xcodebuild build`, not `archive`.
 
 ## Tests
 
@@ -183,7 +194,8 @@ command line's places and subtitles.
 
 Before a release, and after changes to the pipeline or the windows, two tests run the real pipeline end to end:
 
-- `TranscribeUITests` drives the app's windows with a short synthetic interview (`interview.m4a`, two macOS voices).
+- `TranscribeUITests` drives the app's windows with a short synthetic interview, which it records with macOS's German
+  voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording).
   It adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
   corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
   and pastes, locates the recording when the bookmark is gone, and cancels a 10-minute version and transcribes it

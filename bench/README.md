@@ -100,11 +100,18 @@ Move the pin to a release when that fix is released, and update the patch.
 | `de-terms-tts-phone` | The sentences in `terms-sentences.json`, full of English business and tech terms, spoken twice by Qwen3-TTS with 6 cloned VoxPopuli voices, phone-simulated | English terms and product names in German speech (synthetic) |
 | `voxconverse` | 10 VoxConverse test recordings with 5–14 speakers, mostly English | Diarization with many speakers |
 | `de-interviews` | 4 excerpts of about 12 min from German podcast interviews with 2 speakers and real crosstalk; references corrected by hand; private, built from local files only | ASR, diarization and who said what in real German interviews |
-| `de-zenodo-vr` | 16 visitor interviews and 2 developer interviews (one a Zoom call with 3 speakers) about VR applications in memorial sites; 6 h. Christian Günther, [Zenodo 11081324](https://zenodo.org/records/11081324), CC BY 4.0. Whisper drafts corrected by hand, without fillers | ASR, diarization and laughter in real one-on-one interviews |
+| `de-zenodo-vr` | 16 visitor interviews and 2 developer interviews (one a Zoom call with 3 speakers) about VR applications in memorial sites; 6 h. Christian Günther and Nadine Cremer, [Zenodo 11081324](https://zenodo.org/records/11081324), CC BY 4.0. Whisper drafts corrected by hand, without fillers | ASR, diarization and laughter in real one-on-one interviews |
 | `de-wismut`, `de-wismut-phone` | The 10 oral-history interviews of [Wismut-Erbe](https://wismut.saw-leipzig.de) whose recording and transcript are CC BY-SA (Sächsische Akademie der Wissenschaften zu Leipzig); 26 h, 1.5–3.5 h each, about 700 laughter tags. The phone version is simulated as for `de-read-phone` | Long interviews, laughter; the phone version only for laughter |
 | `de-forschergeist` | Three episodes of the [Forschergeist](https://forschergeist.de) podcast (Metaebene, CC BY-SA 4.0), a host and a researcher, with the podcast's transcripts; 5 h | Long two-person conversations |
 | `de-public-sample` | One excerpt of whole turns from each recording of the three public sets: 9 min of each Wismut interview, 3.5 min of each Zenodo interview, 10 min of each Forschergeist episode; 3.3 h. Built from those sets; delete it after building one of them again | Slow ASR systems on real interviews |
 | `ami-sdm`, `ami-mhm` | 4 AMI test meetings, far-field microphone and headset mix, forced-alignment labels from [diar-forced-alignment](https://github.com/nttcslab-sp/diar-forced-alignment) | Diarization in real meetings; `ami-mhm` is comparable to published numbers |
+
+The benchmark's code is under the repository's Apache License 2.0; its data is not part of the repository. `bench-data`
+downloads each set from its source, under that source's licence: FLEURS CC BY 4.0, VoxPopuli CC0, ESC-50 CC BY-NC 3.0
+(so `de-events-phone` is for non-commercial use only), VoxConverse CC BY 4.0, AMI and its forced-alignment labels CC BY
+4.0, the Zenodo interviews CC BY 4.0, Wismut-Erbe CC BY-SA and Forschergeist CC BY-SA 4.0. `de-terms-tts-phone` clones
+the voices of real VoxPopuli speakers, so keep its audio to yourself. `de-interviews` is private and cannot be built
+from this repository.
 
 ## Metrics
 
