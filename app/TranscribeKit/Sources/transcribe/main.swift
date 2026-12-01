@@ -21,6 +21,8 @@ guard args.count == 2, !args.contains("--terms") else {
     print("usage: transcribe <audio> <out.transcript> [--terms <terms.json>] [--second-opinion] [--cohere] [--cleanup]")
     exit(2)
 }
+// The models the app downloaded, in the folder of the app's earlier name until the app or this moves it.
+OldName.moveFolder()
 let audio = URL(fileURLWithPath: args[0])
 let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
 defer { ProcessInfo.processInfo.endActivity(activity) }

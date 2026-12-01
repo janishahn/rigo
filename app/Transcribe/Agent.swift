@@ -8,7 +8,7 @@ import TranscribeKit
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
     static let protocolVersion = 6
-    static let socketPath = URL.applicationSupportDirectory.appending(path: "Transcribe/agent.sock").path
+    static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
     static let launchedKey = "launchedByAgent"

@@ -111,4 +111,24 @@ import TranscribeKit
         try session.saveAndReload()
         #expect(session.state == session.original)
     }
+
+    /// Rigo takes over the folder with the models that Transcribe, as it was called before, kept; not its socket, and
+    /// not while Rigo has a folder of its own. (Copying the settings is left out: a test would leave its domains'
+    /// files in ~/Library/Preferences.)
+    @Test func rigoTakesOverTranscribesFolder() throws {
+        let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let model = "Cohere/0123/model.safetensors"
+        for path in ["Transcribe/\(model)", "Transcribe/agent.sock"] {
+            let file = support.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: file)
+        }
+        OldName.moveFolder(in: support)
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: support.appending(path: path).path(percentEncoded: false)) }
+        #expect(exists("Rigo/\(model)") && !exists("Rigo/agent.sock") && !exists("Transcribe"))
+        try FileManager.default.createDirectory(at: support.appending(path: "Transcribe"), withIntermediateDirectories: true)
+        OldName.moveFolder(in: support)
+        #expect(exists("Rigo/\(model)") && exists("Transcribe"))
+    }
 }

@@ -375,7 +375,7 @@ public enum Pipeline {
     /// other apps share that folder, and nothing tells whose copy it is.
     public static func removeUnusedModels(in support: URL = .applicationSupportDirectory) {
         let unused = ["Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"]
-        for folder in unused { try? FileManager.default.removeItem(at: support.appending(path: "Transcribe/\(folder)")) }
+        for folder in unused { try? FileManager.default.removeItem(at: support.appending(path: "Rigo/\(folder)")) }
     }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the

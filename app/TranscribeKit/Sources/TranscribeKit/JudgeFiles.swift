@@ -10,7 +10,7 @@ enum JudgeFiles {
     static let source = URL(string: "https://huggingface.co/moondream/parakeet-ultra/resolve/\(commit)/model.safetensors")!
     static let tokenizerSource = URL(
         string: "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/tokenizer.model")!
-    static let directory = URL.applicationSupportDirectory.appending(path: "Transcribe/Judge/\(commit)/")
+    static let directory = URL.applicationSupportDirectory.appending(path: "Rigo/Judge/\(commit)/")
     /// Only the judge's tensors, in fp32 and with the names of Parakeet's MLX weights, as safetensors.
     static let weights = directory.appending(path: "judge.safetensors")
     static let tokenizer = directory.appending(path: "tokenizer.model")

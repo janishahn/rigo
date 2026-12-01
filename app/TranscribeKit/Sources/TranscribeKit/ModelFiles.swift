@@ -13,7 +13,7 @@ struct ModelFiles: Sendable {
     init(name: String, repository: String, commit: String, files: [(String, Int)]) {
         self.name = name
         source = URL(string: "https://huggingface.co/\(repository)/resolve/\(commit)/")!
-        directory = URL.applicationSupportDirectory.appending(path: "Transcribe/\(name)/\(commit)/")
+        directory = URL.applicationSupportDirectory.appending(path: "Rigo/\(name)/\(commit)/")
         self.files = files
     }
 

@@ -317,8 +317,8 @@ import Testing
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
         let paths = [
-            "Transcribe/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
-            "Transcribe/Judge/\(JudgeFiles.commit)/judge.safetensors",
+            "Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
+            "Rigo/Judge/\(JudgeFiles.commit)/judge.safetensors",
             "FluidAudio/Models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
         ]
         for path in paths {
