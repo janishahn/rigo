@@ -13,6 +13,14 @@ to the same misheard word later on, and names used elsewhere in the interview ar
 German transcripts are also cleaned up for reading: fillers, repeated words and restarted sentences go, while what was
 said stays underneath, one click away.
 
+![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
+and time, uncertain words underlined and a corrected paragraph marked, and the player at the bottom draws the
+recording's waveform.](docs/screenshot.png)
+
+An interview from Christian Günther and Nadine Cremer's appendix to "Virtual Reality in Gedenkstätten"
+([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it, with its first paragraph corrected
+by hand.
+
 Transcripts export as Word, plain text or subtitles, optionally in the layout of Dresing & Pehl's or Kuckartz &
 Rädiker's transcription rules. AI agents can work with projects too, through the `rigo` command; the app explains it
 to them in its own guide.
