@@ -1,8 +1,8 @@
 """Builds sets from openly licensed German interviews and their transcripts, for `bench-data`:
 
 - `de-zenodo-vr`: 16 visitor interviews and 2 developer interviews (one a Zoom call with three speakers) about two VR
-  applications in memorial sites, by Christian Günther, CC BY 4.0, Zenodo record 11081324. Whisper drafts corrected
-  by hand in a simplified style (no fillers), with tags such as [lacht].
+  applications in memorial sites, by Christian Günther and Nadine Cremer, CC BY 4.0, Zenodo record 11081324. Whisper
+  drafts corrected by hand in a simplified style (no fillers), with tags such as [lacht].
 - `de-wismut`, `de-wismut-phone`: the 10 Wismut-Erbe oral-history interviews whose recording and transcript are
   CC BY-SA (Sächsische Akademie der Wissenschaften zu Leipzig), with tags such as (lacht); the phone version is the
   same through `data.phone`.

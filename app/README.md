@@ -179,7 +179,8 @@ not overwritten.
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later
-- Xcode 26 or later, with its Metal Toolchain for MLX: `xcodebuild -downloadComponent MetalToolchain`
+- Xcode 26.4 or later, as mlx-swift needs Swift 6.3, with its Metal Toolchain for MLX:
+  `xcodebuild -downloadComponent MetalToolchain`
 
 ## Build and run
 
@@ -226,4 +227,4 @@ Before a release, and after changes to the pipeline or the windows, two tests ru
   permission to let the test control the app, and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
   WER must match `parakeet-ultra`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
-  `results/*/app`, then run `uv run bench-run parakeet-ultra app` and `uv run bench-score`.
+  `results/*/app`, then run `uv run bench-run parakeet-ultra nemotron3-offline app` and `uv run bench-score`.

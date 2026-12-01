@@ -6,15 +6,16 @@ Data and results are not committed.
 
 ## Requirements
 
-- An Apple Silicon Mac with macOS 26 or later
-- Xcode 26 or later, selected with `sudo xcode-select -s /Applications/Xcode.app`
+- An Apple Silicon Mac with macOS 26.2 or later
+- Xcode 26.4 or later, as mlx-swift needs Swift 6.3, with its Metal Toolchain for MLX
+  (`xcodebuild -downloadComponent MetalToolchain`), selected with `sudo xcode-select -s /Applications/Xcode.app`
 - [uv](https://docs.astral.sh/uv/), `ffmpeg` and `git`
 
 ## Run
 
 ```bash
 uv sync
-../vendor/fluidaudio.sh     # clone FluidAudio at the pinned commit and apply fluidaudio.patch
+../vendor/fluidaudio.sh     # clone FluidAudio at release 0.17.2 and apply fluidaudio.patch
 uv run bench-data           # download the corpora and build data/sets
 uv run bench-run            # run all systems; add names to run only some, --sets to limit the sets
 uv run bench-score          # print the tables and write results/summary.md
@@ -45,13 +46,19 @@ to the excerpt audio with Qwen3-ForcedAligner, in chunks cut at pauses. Tags suc
 text and kept as `events` with a time. It prints how far the aligned word times are from the drafting models' word
 times as a check.
 
-`bench-run` skips files that already have a result, so you can stop it and run it again.
-Each result records `swap_mb`, the memory swapped out during the run; time and memory numbers with swapping are unreliable.
-To run a changed system again, delete its folders in `results/`.
-A full run is 8 hours of audio for each ASR system, 2.7 hours for each `+vad` system and 9.6 hours
-for each diarization system. `app`, `app+second`, `parakeet-v3`, `parakeet-ultra` and `apple` also run on the 36 hours of public
-interviews, the other ASR systems on their 3.3-hour sample, and `apple-laughter` on 58 hours. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it deletes once it has their
-audio.
+`bench-run` skips files that already have a result, so you can stop it and run it again. Each result records
+`swap_mb`, the memory swapped out during the run; time and memory numbers with swapping are unreliable. To run a
+changed system again, delete its folders in `results/`.
+
+Without the private `de-interviews`, a full run is 8 hours of audio for each ASR system, 2.7 hours for each `+vad`
+system and 9.6 hours for each diarization system (`SYSTEMS` in `src/bench/run.py`). `parakeet-v3`, `parakeet-ultra`
+and `apple` also run on the 36 hours of public interviews and on their 3.3-hour sample, `whisper-turbo` and
+`cohere-transcribe` on the sample only. `app`, `app+names`, `app+second` and `app+cohere` run on the conversations
+(`de-conv-phone`, `de-long-conv-phone`, `de-interviews`) instead of the ASR sets: the first three also on the public
+interviews and the sample, `app+second` also on the `de-terms` sets, and `app+cohere` on the sample. `app+judge` and
+`app+judge-absent` run on the `de-terms` sets and `de-interviews`, and `apple-laughter` on the 57 hours of sets with
+laughter tags. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it
+deletes once it has their audio.
 
 ## Systems
 
@@ -81,9 +88,7 @@ function to `WORKERS` in `src/bench/workers.py`, or add a case to `swift/Sources
 `SWIFT_SYSTEMS`. A system writes `words` (text, start, end), `segments` (speaker, start, end) or both.
 FluidAudio is a local clone in `vendor/`, shared with the app, pinned to release 0.17.2, the first with the fix for
 Nemotron 3 on macOS 27 ([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with
-`vendor/fluidaudio.patch`, which gives the judge the encoder output, lets Nemotron 3 stop when its task is cancelled,
-and gives each parallel window its own decoder and joint model: Core ML's synchronous prediction is not thread-safe,
-and FluidAudio shares one instance between its windows.
+`vendor/fluidaudio.patch`, whose header lists what it changes.
 
 ## Sets
 
@@ -99,7 +104,7 @@ and FluidAudio shares one instance between its windows.
 | `de-terms-tts-phone` | The sentences in `terms-sentences.json`, full of English business and tech terms, spoken twice by Qwen3-TTS with 6 cloned VoxPopuli voices, phone-simulated | English terms and product names in German speech (synthetic) |
 | `voxconverse` | 10 VoxConverse test recordings with 5–14 speakers, mostly English | Diarization with many speakers |
 | `de-interviews` | 4 excerpts of about 12 min from German podcast interviews with 2 speakers and real crosstalk; references corrected by hand; private, built from local files only | ASR, diarization and who said what in real German interviews |
-| `de-zenodo-vr` | 16 visitor interviews and 2 developer interviews (one a Zoom call with 3 speakers) about VR applications in memorial sites; 6 h. Christian Günther and Nadine Cremer, [Zenodo 11081324](https://zenodo.org/records/11081324), CC BY 4.0. Whisper drafts corrected by hand, without fillers | ASR, diarization and laughter in real one-on-one interviews |
+| `de-zenodo-vr` | 16 visitor interviews and 2 developer interviews (one a Zoom call with 3 speakers) about VR applications in memorial sites; 5 h. Christian Günther and Nadine Cremer, [Zenodo 11081324](https://zenodo.org/records/11081324), CC BY 4.0. Whisper drafts corrected by hand, without fillers | ASR, diarization and laughter in real one-on-one interviews |
 | `de-wismut`, `de-wismut-phone` | The 10 oral-history interviews of [Wismut-Erbe](https://wismut.saw-leipzig.de) whose recording and transcript are CC BY-SA (Sächsische Akademie der Wissenschaften zu Leipzig); 26 h, 1.5–3.5 h each, about 700 laughter tags. The phone version is simulated as for `de-read-phone` | Long interviews, laughter; the phone version only for laughter |
 | `de-forschergeist` | Three episodes of the [Forschergeist](https://forschergeist.de) podcast (Metaebene, CC BY-SA 4.0), a host and a researcher, with the podcast's transcripts; 5 h | Long two-person conversations |
 | `de-public-sample` | One excerpt of whole turns from each recording of the three public sets: 9 min of each Wismut interview, 3.5 min of each Zenodo interview, 10 min of each Forschergeist episode; 3.3 h. Built from those sets; delete it after building one of them again | Slow ASR systems on real interviews |
@@ -145,10 +150,10 @@ from this repository.
   are slower from heat; compare systems by runs close in time.
 - The simulated conversations do not have real turn-taking, backchannels or laughter.
 - The public interview transcripts are simplified: they leave out fillers, which the WER ignores anyway, but also
-  repetitions and false starts, and they keep some dialect. These conventions make 2.4–4.4 points of the app's WER
-  (content WER: `de-wismut` 17.0 %, `de-zenodo-vr` 11.4 %, `de-forschergeist` 4.9 %); compare systems on them,
-  not with other sets. Transcribers do not tag every laugh, so false laughs per hour are
-  an upper bound.
+  repetitions and false starts, and they keep some dialect. These conventions make 2.4–4.3 points of the app's WER:
+  its content WER is 14.9 % on `de-wismut`, 10.0 % on `de-zenodo-vr` and 4.4 % on `de-forschergeist`, against a WER
+  of 19.2 %, 12.4 % and 6.8 %. Compare systems on them, not with other sets. Transcribers do not tag every laugh, so
+  false laughs per hour are an upper bound.
 - Parakeet was trained on openly licensed YouTube audio (YODAS); if one of the public recordings is on YouTube, its
   WER there is too good.
 - Some VoxPopuli clips start or stop in the middle of a word, which increases the WER of all systems.
@@ -157,7 +162,7 @@ from this repository.
 - The judge's thresholds were chosen on these sets with an earlier MLX prototype that ran the encoder again in
   fp32; the interviews have only 32 missed term occurrences. The judge scores with the transcription's own encoder
   output (6-bit weights, fp16, 15 s windows). Near the thresholds its margins are about 1 lower than the
-  prototype's, with a spread of about 4, so it replaces fewer terms at margin > 0. With Parakeet Ultra, the review
-  threshold went down from −5 to −8: the 13 matches there all made the text better, and the controls with absent terms
-  had one. At margin > 0, the controls replace "Aber" with "Uber" twice (margins 1.2 and 0.2). Check the thresholds
-  with `bench-thresholds` on more data before trusting them.
+  prototype's, with a spread of about 4. The app applies a match only above margin 2: above 0, the controls with
+  absent terms replace "Aber" with "Uber" twice (margins 1.2 and 0.2). With Parakeet Ultra, the review threshold went
+  down from −5 to −8: the 13 matches there all made the text better, and the controls with absent terms had one.
+  Check the thresholds with `bench-thresholds` on more data before trusting them.

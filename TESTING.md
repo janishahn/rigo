@@ -51,8 +51,8 @@ commands.
 ## Rules
 
 - **A bug fix comes with its example.** A fixed bug in an area above gets a test that fails without the fix: an
-  example in `FixedBugs`, under the commit's hash, or a seed in a property test. Check that it fails with the fix
-  taken out.
+  example in `FixedBugs`, under the commit's hash or what it fixed, or a seed in a property test. Check that it fails
+  with the fix taken out.
 - **Formats.** A change to what is stored adds a file in the format before it to `Tests/TranscribeKitTests/Fixtures`
   and a test that it opens. Fixtures are not changed once checked in, so they stay the files users have.
 - **What tests test.** Tests go through what the app and the command line use: `InterviewState.apply` and `undoing`,
@@ -68,15 +68,15 @@ commands.
 
 ## Commands
 
-From the repository's root:
+From the repository's root, after `./vendor/fluidaudio.sh` once in a fresh clone:
 
 ```bash
 ./check
 ```
 
 builds the app, the package and the UI tests with warnings as errors and runs SwiftLint, ast-grep, `swift test` and
-Ruff, at once: about 20 seconds after a first build, which takes a few minutes. It needs
-`brew install swiftlint ast-grep` and `uv`.
+Ruff, at once: about 20 seconds after a first build, which takes a few minutes. It needs Xcode 26.4 or later (mlx-swift
+needs Swift 6.3) with its Metal Toolchain, `brew install swiftlint ast-grep` and `uv`.
 
 The release gate, from `app/` and `bench/`; the UI tests take over the keyboard for about two minutes:
 
@@ -90,5 +90,5 @@ the same recordings: one that failed leaves a `.log` in its results folder and n
 scores, so in the `app`, `parakeet-ultra` and `nemotron3-offline` folders every `.log` must have its `.json`.
 
 ```bash
-bash -c 'rm -rf results/*/app' && uv run bench-run parakeet-ultra app && uv run bench-score
+bash -c 'rm -rf results/*/app' && uv run bench-run parakeet-ultra nemotron3-offline app && uv run bench-score
 ```
