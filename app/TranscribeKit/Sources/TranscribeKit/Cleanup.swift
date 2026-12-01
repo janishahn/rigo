@@ -85,23 +85,36 @@ enum Cleanup {
     /// What goes of a paragraph's `words`, given each one's probability of going: an empty text for each word that
     /// goes, and the new form of a word whose capital, sentence end or comma changes with it. Words that are `kept` or
     /// that `mayGo` refuses stay, and nothing goes where all would. A modal verb goes only with a form of "sagen" near
-    /// it ("muss ich sagen"), and then a subject pronoun only with the word after it ("ich meine"), unless a
-    /// punctuation mark ends it or that word repeats it.
+    /// it ("muss ich sagen"), a subject pronoun only with the word after it ("ich meine"), unless a punctuation mark
+    /// ends it or that word repeats it, and a set phrase ("das heißt") only as a whole.
     static func cleaned(_ words: [String], probabilities: [Float], kept: (Int) -> Bool) -> [Int: String] {
-        var gone = words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) }
-        let sayings = gone.filter { says.contains(key(words[$0])) }
-        gone.removeAll { i in modals.contains(key(words[i])) && !sayings.contains { abs($0 - i) <= 3 } }
-        // From the end, so that whether the word after a pronoun goes is already settled: "er es verstanden".
-        var going = Set(gone)
-        for i in gone.reversed() {
-            let k = key(words[i])
-            if pronouns.contains(k) && words[i].last?.isLetter == true && !going.contains(i + 1)
-                && (i + 1 == words.count || key(words[i + 1]) != k)
-            {
-                going.remove(i)
+        var going = Set(words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) })
+        // Each rule only keeps words, which can undo what another let go: "ich" before a kept "das heißt".
+        while true {
+            let before = going
+            for i in going where modals.contains(key(words[i])) {
+                if !going.contains(where: { says.contains(key(words[$0])) && abs($0 - i) <= 3 }) { going.remove(i) }
             }
+            // From the end, so that whether the word after a pronoun goes is already settled: "er es verstanden".
+            for i in going.sorted().reversed() {
+                let k = key(words[i])
+                if pronouns.contains(k) && words[i].last?.isLetter == true && !going.contains(i + 1)
+                    && (i + 1 == words.count || key(words[i + 1]) != k)
+                {
+                    going.remove(i)
+                }
+            }
+            for phrase in phrases where phrase.count <= words.count {
+                for i in 0...(words.count - phrase.count) {
+                    let span = i..<i + phrase.count
+                    if zip(span, phrase).allSatisfy({ key(words[$0]) == $1 }), !span.allSatisfy(going.contains) {
+                        going.subtract(span)
+                    }
+                }
+            }
+            if going == before { break }
         }
-        gone.removeAll { !going.contains($0) }
+        let gone = going.sorted()
         guard gone.count < words.count else { return [:] }
         var out = Dictionary(uniqueKeysWithValues: gone.map { ($0, "") })
         let staying = words.indices.filter { out[$0] == nil }
@@ -149,6 +162,10 @@ enum Cleanup {
         """.split(separator: " ").map(String.init))
     static let says: Set = ["sagen", "sage", "sag", "gesagt"]
     static let pronouns: Set = ["ich", "du", "er", "sie", "es", "wir", "ihr", "man"]
+    /// Phrases that go whole or not at all: half of one reads as broken ("Das ich bin auch").
+    static let phrases = [
+        "das heißt", "muss ich sagen", "was weiß ich", "sag ich mal", "sage ich mal", "wie gesagt", "ich meine",
+    ].map { $0.split(separator: " ").map(String.init) }
     /// Words that open a subordinate clause, which takes a comma before it.
     static let clauseOpeners = Set("""
         dass daß weil ob wo was wie wenn als obwohl obgleich damit während bevor nachdem sodass falls warum wieso \

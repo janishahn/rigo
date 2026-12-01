@@ -101,12 +101,12 @@ an adapter fine-tuned for the task on public German conversations, run on MLX by
 paragraph once and gives every word the probability that it goes. It adds nothing and rewords nothing, and it never
 leaves out a negation, a number in digits, a capitalized word within a sentence (a noun or name), a modal verb unless a
 "sagen" near it goes too ("muss ich sagen"), a subject pronoun unless the word after it goes too ("ich meine") or it
-ends in punctuation or is said twice ("ich ich"), or words that wait for a check. The recognized words stay under the
-cleaned text, so playback still follows it, corrections are made to it, and "Show original transcript" shows what was
-said. On a 28-minute interview with a transcript cleaned by hand, the tagger leaves out 168 of 3,112 words and brings
-the WER against that transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, which the cleanup
-never does. On an M3 that takes about five seconds. The model downloads with the first German transcript; other
-languages are not cleaned up yet.
+ends in punctuation or is said twice ("ich ich"), half of a set phrase ("das heißt", "wie gesagt"), or words that wait
+for a check. The recognized words stay under the cleaned text, so playback still follows it, corrections are made to it,
+and "Show original transcript" shows what was said. On a 28-minute interview with a transcript cleaned by hand, the
+tagger leaves out 168 of 3,112 words and brings the WER against that transcript from 55.4 to 51.2 %; the hand-cleaned
+transcript also rewords a lot, which the cleanup never does. On an M3 that takes about five seconds. The model downloads
+with the first German transcript; other languages are not cleaned up yet.
 
 ## Editing
 

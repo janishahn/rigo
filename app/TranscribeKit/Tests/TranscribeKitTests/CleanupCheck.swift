@@ -45,6 +45,12 @@ import Testing
         #expect(cleaned("Dann hat er es verstanden.", gone: [2, 3]) == "Dann hat er es verstanden.")
     }
 
+    @Test func setPhrasesGoWholeOrNotAtAll() {
+        #expect(cleaned("Das heißt, ich bin auch hier.", gone: [1]) == "Das heißt, ich bin auch hier.")
+        #expect(cleaned("Mehr Geld oder was weiß ich was.", gone: [4, 5]) == "Mehr Geld oder was weiß ich was.")
+        #expect(cleaned("Ja, wie gesagt, wir treffen uns.", gone: [1, 2]) == "Ja, wir treffen uns.")
+    }
+
     @Test func commasBeforeSubordinateClausesMove() {
         #expect(cleaned("Das Problem ist einfach, dass es fehlt.", gone: [3]) == "Das Problem ist, dass es fehlt.")
         #expect(cleaned("Ich weiß äh, ja wo er ist.", gone: [2, 3]) == "Ich weiß, wo er ist.")
