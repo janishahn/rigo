@@ -18,7 +18,7 @@ import TranscribeKit
         #expect(t.readings().joined(separator: " ").hasPrefix("So tell me about the mine."))
     }
 
-    /// Each file's interview has an id of its own, so that each keeps its own place (34b20ee).
+    /// Each file's interview has an id of its own, so that each keeps its own place (b72d38a).
     @Test func eachOldTranscriptHasItsOwnId() throws {
         let ids = try [Fixture.first, .edited, .laughter].map { try #require($0.project().interviews.first).id }
         #expect(Set(ids).count == 3)

@@ -53,10 +53,10 @@ import Testing
 
     @Test func commasBeforeSubordinateClausesMove() {
         #expect(cleaned("Das Problem ist einfach, dass es fehlt.", gone: [3]) == "Das Problem ist, dass es fehlt.")
-        #expect(cleaned("Ich weiß äh, ja wo er ist.", gone: [2, 3]) == "Ich weiß, wo er ist.")
+        #expect(cleaned("Ich frage äh, ja wo sie wohnt.", gone: [2, 3]) == "Ich frage, wo sie wohnt.")
         // Not after the start of a clause, and not before a main clause.
         #expect(cleaned("Und ja, dass es fehlt.", gone: [1]) == "Und dass es fehlt.")
-        #expect(cleaned("Oder was war denn der, was hat dich", gone: [2, 3, 4]) == "Oder was was hat dich")
+        #expect(cleaned("Oder was ist denn das, was hat sie", gone: [2, 3, 4]) == "Oder was was hat sie")
         #expect(cleaned("Das war einfach, es fehlt.", gone: [2]) == "Das war es fehlt.")
         // A sentence's end among the words that go stays, rather than a comma.
         #expect(cleaned("Das stimmt ja. Äh, wenn ich mich irre", gone: [2, 3]) == "Das stimmt. Wenn ich mich irre")

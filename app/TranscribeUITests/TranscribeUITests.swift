@@ -3,7 +3,8 @@ import AppKit
 import XCTest
 
 /// End to end through the app's windows, on a short interview of two synthetic German voices that the tests record
-/// first (`speak()`). The first run downloads the models, about 1 GB.
+/// first (`speak()`). The first run downloads the models: about 1.4 GB, and
+/// 2.4 GB more where Cohere Transcribe is on.
 final class TranscribeUITests: XCTestCase {
     static let interview = Result { try speak() }
     var recording: URL { get throws { try Self.interview.get() } }

@@ -23,7 +23,7 @@ import Testing
         return t.text(of: t.paragraphs.first { $0.words.contains(word) }!)
     }
 
-    // MARK: dec19ac
+    // MARK: 1aa639b
 
     @Test func predictionRecoversFromOneGenericFailure() async throws {
         var attempts = 0
@@ -108,7 +108,7 @@ import Testing
         #expect(assigned.transcript!.speakers[28] == start.transcript!.speakers[28])
     }
 
-    // MARK: f262657
+    // MARK: f2cb0a2
 
     @Test func acceptedTermStaysWhenSpeakerChangeIsUndone() throws {
         let assigned = try applying(.assign(28..<31, to: 0, paragraph: false))
@@ -170,7 +170,7 @@ import Testing
         #expect(undone.transcript! == start.transcript!)
     }
 
-    // MARK: cd0b04f
+    // MARK: fd21f5f
 
     @Test func spacingStaysOnUndoAndSpeakerChange() throws {
         let typed = try applying(.text([.init(words: 28..<37, text: "Und  dann kam Zwiggau und die Forschunk war weg.")]))
@@ -193,8 +193,8 @@ import Testing
         #expect(try t.laugh(at: "l15.9-2") == t.laughs![1])
     }
 
-    /// A save after one that failed writes the transcripts again, instead of keeping the files from before (cd0b04f);
-    /// a file kept is not named again, which reads the folders that hold it (ea1acc2).
+    /// A save after one that failed writes the transcripts again, instead of keeping the files from before (fd21f5f);
+    /// a file kept is not named again, which reads the folders that hold it (276a867).
     @Test func savingKeepsOnlyFilesOfTheLastSaveAndLeavesTheirNames() throws {
         final class Watched: FileWrapper {
             var named = false
@@ -224,7 +224,7 @@ import Testing
         #expect(try JSONDecoder().decode(Transcript.self, from: failed.files[name]!.regularFileContents!) == start.transcript!)
     }
 
-    // MARK: 52337c6
+    // MARK: 4e66c98
 
     @Test func undoKeepsTheOrderOfLaughsStartingTogether() throws {
         let laughs = start.transcript!.laughs!

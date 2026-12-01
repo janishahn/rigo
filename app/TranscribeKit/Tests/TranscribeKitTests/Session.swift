@@ -86,7 +86,6 @@ struct Session {
     /// What saving needs: the rest of the project, the files saved last, and each transcript's revision.
     var project: Project
     var saved: (folder: URL, written: Project.Written)?
-    var saves = 0
 
     init(_ fixture: Fixture) throws {
         project = try fixture.project()
@@ -162,7 +161,6 @@ struct Session {
         }
         let (files, written) = try Project.transcriptFiles(of: project, existing: existing, written: saved?.written ?? [:], made: .now)
         let package = try Project.package(of: project, transcripts: files)
-        saves += 1
         let folder = FileManager.default.temporaryDirectory.appending(path: "TranscribeKitTests-\(UUID().uuidString).transcribe")
         guard !failing else {
             saved?.written = written
