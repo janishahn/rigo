@@ -8,13 +8,12 @@ the words differently are transcribed again by Cohere Transcribe, through MLX on
 models download once, about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts, from their
 authors under their own licences: Parakeet Ultra CC BY 4.0, Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache
 2.0 and mmBERT-small MIT (`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
-`~/Library/Application Support/Rigo`; at its first start it moves the folder and settings of Transcribe, as the app was
-called before, there. When it starts, it deletes the models earlier versions downloaded into its own folder that it no
-longer uses. Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder,
-which other apps share: if no other app uses it, `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3`
-can be deleted by hand. Apart from that, the app only asks GitHub for its latest release when it starts, and says once
+`~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
+earlier name. Apart from that, the app only asks GitHub for its latest release when it starts, and says once
 when there is a newer version. The channels of a stereo recording are mixed, so that an interview recorded with a
 microphone per person, each on its own channel, keeps both voices.
+
+## Projects
 
 A window is a project: a document (`.rigo`, a package; `.transcribe` from before the rename opens too) that the user
 saves wherever they keep their research files. `Project.json` holds the interviews with their dictionaries and the
@@ -32,18 +31,22 @@ closing asks whether to keep it. Quitting asks first, and the recordings left wa
 again. A `.transcript` from an earlier version opens as a project with one interview; File > Save As… saves it as a
 new project and leaves the `.transcript` as it was.
 
+## Design
+
 The design is a typed page with pencil marks. Uncertain words have a wavy underline, corrections a pencil line, and
 suggestions and words heard differently a dotted one. A stroke down the margin marks each speaker's turn, and the
 recording is a pencil waveform coloured by speaker.
+
+## Second pass with Cohere Transcribe
 
 Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s where
 Apple's recognizer (below) heard Parakeet's words most differently, and its words replace Parakeet's there. A stretch
 qualifies when at least 0.09 of Apple's words per word of Parakeet's are missing from Parakeet's or different; words of
 Parakeet's that Apple left out do not count, as Apple leaves out words in crosstalk and fast speech that Parakeet has
 right, and Cohere, sent there, leaves them out too. Where Apple did not listen, a stretch qualifies when Parakeet's mean
-confidence in its words is below 0.9457. The first takes 44 % of the time in the stretches of the benchmark's public
-interview sample and the second 40 %, but where Apple heard differently tells better where Cohere helps even at the same
-share: 14.8 % WER that way, 15.1 % by the confidence (below 0.95, which takes 44 % too). This step ("Transcribing
+confidence in its words is below 0.9457. On the benchmark's public interview sample, the first rule takes 44 % of the
+stretches' time and the second 40 %. Apple's disagreement is the better guide even at the same share: it gives 14.8 %
+WER, against 15.1 % for a confidence cut-off of 0.95, which also takes 44 %. This step ("Transcribing
 unclear passages again") comes after Apple has listened and before the speakers. Words both models have keep Parakeet's
 times, and Cohere's other words share the time of the words they replace. On the public interview sample (3.3 hours),
 Cohere brings the WER from 16.2 to 14.8 %, and from 19.9 to 18.5 % on oral history recorded far from the speakers; on
@@ -55,6 +58,8 @@ phone conversations and 16 times on the public sample. On an M3, an hour of the 
 1.5 minutes, and transcribing takes about 3.8 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for
 Macs with more than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the transcript
 is Parakeet's alone.
+
+## Apple's recognizer as a second opinion
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
 opinion. The system downloads its model for the language once, and the step ("Checking words") comes right after
@@ -71,11 +76,15 @@ a check over finding every wrong word. On the public interview sample it makes 6
 and 66 with it on, nine in ten of them on wrong words (a sixth and a fifth of all wrong words); on the interview test
 set it makes 20 and 23, 82 and 72 % of them on wrong words (`bench-second-opinion` in `../bench`).
 
+## Names used elsewhere
+
 Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms. Where
 Parakeet finds one of them likelier than other words, the name is suggested there ("Name used elsewhere in this
 interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 35
 names: 26 make the text better and 1 makes it worse (`bench-thresholds --system app+names`). 30 are in 26 hours of oral
 history full of place names. With Parakeet v3 it was 51 names, 6 of them worse.
+
+## Corrections carried to later words
 
 A word corrected once is corrected further on. When the user replaces a recognized word with one other word and moves
 on to another paragraph, the same recognized word later in the interview is replaced too, wherever nobody has changed
@@ -90,12 +99,16 @@ than 1. Earlier words, the project's other interviews and words Parakeet finds l
 as dictionary terms are) are left alone: replacing those too also changed right words, on the Zenodo interviews more
 often than wrong ones.
 
+## Laughter
+
 Laughter is marked as well, so that the mood of an interview can be read and coded later. Apple's sound classifier
 (SoundAnalysis) listens for it while the recording is transcribed, a few seconds' work; for transcripts from before,
 it listens when their project opens. Each laugh is a tag in the text, in the transcript's language: "(Lachen)"
 or "(laughter)" until someone says who laughed, then "(lacht)", "(Anna lacht)", "(beide lachen)". The classifier
 hears laughter but cannot tell whose it is, so saying who laughed is left to the user. On the interview test set it
 found 5 of the 6 laughs the reference transcripts note, and 3 they do not.
+
+## Cleanup of German transcripts
 
 German transcripts are cleaned up for reading ("Cleaning up", the last step; Settings has a switch for it, on by
 default). Fillers, repetitions and sentences started again lose their extra words. Where words went, the next word
@@ -171,19 +184,24 @@ not overwritten.
 ## Build and run
 
 ```bash
-../vendor/fluidaudio.sh   # once: clone FluidAudio at the pinned commit and apply our patch
+../vendor/fluidaudio.sh   # once: clone FluidAudio at the pinned release and apply our patch
 open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-in
 ```
 
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
-  `--second-opinion` and `--cohere` add those steps as the app runs them.
+  `--second-opinion`, `--cohere` and `--cleanup` add those steps as the app runs them, and `--terms <terms.json>` a
+  dictionary.
 - `Transcribe/` is the SwiftUI app; the folders, the Xcode project and the package keep the app's old name. Its icon,
   `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 - The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
-  `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift and the
-  Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package folder, so build with
-  `xcodebuild build`, not `archive`.
+  `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift, Swift
+  Numerics and the Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package
+  folder, so build with `xcodebuild build`, not `archive`.
+- At its start, the app deletes the models earlier versions downloaded into its folder that it no longer uses.
+  Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder, which other
+  apps share: if no other app uses it, `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3` can be
+  deleted by hand.
 
 ## Tests
 

@@ -21,8 +21,8 @@ to them in its own guide.
 
 Rigo needs a Mac with Apple Silicon and macOS 26 or later.
 
-1. Download `Rigo.zip` from the [latest release](https://github.com/janishahn/rigo/releases/latest), open it, and
-   move Rigo to the Applications folder.
+1. Download `Rigo.zip` from the [latest release](https://github.com/janishahn/rigo/releases/latest) and open it. It
+   unpacks to a folder; move the Rigo app in it to the Applications folder.
 2. Open it. macOS refuses the first time, because Rigo is not signed by a registered Apple developer: open System
    Settings › Privacy & Security, scroll down to the message about Rigo, and choose Open Anyway. macOS asks again
    after each update.

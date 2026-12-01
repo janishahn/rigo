@@ -60,14 +60,13 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
-- "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Clean up transcripts for reading" (Transkripte zum Lesen bereinigen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
 - "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Install the app for your agents" (Die App für deine Agenten installieren) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
 ### What only the user can do
 
-These moments need the user, not you; tell them what to expect:
+These moments need the user; tell them what to expect:
 
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Rigo may.
@@ -123,6 +122,8 @@ Every change prints the paragraphs it changed, before and after, as they read wi
 A change refuses when its address no longer fits, because the user or another change altered the transcript in between. Read the transcript again, then make the change again.
 
 `clip` writes the recording of a paragraph, words or a mark to an .m4a or .wav file, with half a second before and after (`--context`). Use it to listen to a passage with another tool, or to hand the passage to the user.
+
+`export` writes an interview's transcript as the app's Export does: Word (the default), plain text or subtitles (`--format word|text|subtitles`), optionally in the layout of Dresing & Pehl's or Kuckartz & Rädiker's transcription rules (`--rules`), with the time on each paragraph, each turn or nowhere (`--timestamps`). A file of `-` writes text or subtitles to standard output.
 
 ### Cleaning up a transcript
 
