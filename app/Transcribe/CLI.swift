@@ -264,7 +264,7 @@ enum CLI {
         var invocation = Invocation(arguments: [], values: [:], flags: [])
         var rest = arguments[...]
         while let argument = rest.popFirst() {
-            guard argument.hasPrefix("--"), argument != "-" else {
+            guard argument.hasPrefix("--") else {
                 invocation.arguments.append(argument)
                 continue
             }

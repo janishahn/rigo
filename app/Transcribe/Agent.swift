@@ -53,7 +53,7 @@ enum Agent {
         }
         var `protocol` = Agent.protocolVersion
         var kind: Kind
-        /// The project file, as `URL.canonicalPath`; for all kinds but status.
+        /// The project file, as `URL.canonicalPath`; for all kinds but status and setting.
         var path: String?
         /// For add: the recordings' files, absolute.
         var recordings: [String]?
@@ -80,7 +80,7 @@ enum Agent {
         var status: AppStatus?
         /// For a snapshot: the project as its window has it, or nil when no window has it open.
         var snapshot: Snapshot?
-        /// For open, add and retry: the project's window afterwards.
+        /// For open, add, retry and remove: the project's window afterwards.
         var project: ProjectStatus?
         /// For add: the ids of the interviews added, and the files macOS cannot play.
         var added: [String]?
@@ -283,10 +283,8 @@ final class OpenProjects {
             edited: document(of: window)?.isDocumentEdited))
     }
 
-    /// The project's window, once it is open; until then nil, after asking AppKit to open it. Its window opens behind
-    /// the app the user works in, as the app is not made active.
-    /// The status of a project's window once it is open; `shows` shows it again if the user closed it while it
-    /// transcribes.
+    /// The status of a project's window once it is open; until then nil, after asking AppKit to open it behind the app
+    /// the user works in. `shows` shows the window again if the user closed it while it transcribes.
     func opened(_ path: String, shows: Bool) -> Result<Agent.ProjectStatus?, Agent.Failure> {
         if let window = window(of: path) {
             opening.remove(path)
@@ -397,7 +395,7 @@ final class OpenProjects {
             return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         let document = window.document, undoManager = window.transcriber.undoManager
         do {
-            guard var after = try document.apply(change, to: id, by: .agent, dryRun: dryRun, undoManager: undoManager)
+            guard let after = try document.apply(change, to: id, by: .agent, dryRun: dryRun, undoManager: undoManager)
             else { return .success(changed(id, in: window, name: "", dryRun: dryRun, before: before, after: before, later: [])) }
             var later: [Change.Correction] = []
             if fixLater, let old = before.transcript, let new = after.transcript, let language = new.spellLanguage {
@@ -407,23 +405,24 @@ final class OpenProjects {
                     later += new.laterCorrections(since: earlier, in: paragraph.words, language: language)
                 }
             }
-            let corrected = after
+            // The reply shows the change and the later corrections apart, so `after` stays without the latter.
             if !later.isEmpty {
                 if dryRun {
-                    try after.apply(.laterCorrections(later))
-                } else if let carried = try document.apply(.laterCorrections(later), to: id, by: .agent, undoManager: undoManager) {
-                    after = carried
+                    var carried = after
+                    try carried.apply(.laterCorrections(later))
+                } else {
+                    _ = try document.apply(.laterCorrections(later), to: id, by: .agent, undoManager: undoManager)
                 }
             }
             return .success(changed(
-                id, in: window, name: change.name(by: .agent), dryRun: dryRun, before: before, after: corrected,
+                id, in: window, name: change.name(by: .agent), dryRun: dryRun, before: before, after: after,
                 later: later.map { correction in
                     let address = "w\(correction.words.lowerBound)"
-                    let old = corrected.transcript.map { t in
+                    let old = after.transcript.flatMap { t in
                         t.paragraphs.first { $0.words.contains(correction.words.lowerBound) }.flatMap { p in
                             t.tokens(of: p).first { $0.recognized == correction.words }?.word.text
                         }
-                    } ?? nil
+                    }
                     return Agent.WordChange(address: address, before: old ?? "", after: correction.text)
                 }))
         } catch let refusal as Refusal {
@@ -477,11 +476,11 @@ final class OpenProjects {
             var was: [Range<Int>: (speaker: Int, text: String)] = [:]
             for (paragraph, text) in zip(old.paragraphs, old.readings()) { was[paragraph.words] = (paragraph.speaker, text) }
             for (paragraph, text) in zip(new.paragraphs, new.readings()) {
-                let old = was[paragraph.words]
-                guard old.map({ $0 != (paragraph.speaker, text) }) ?? true else { continue }
+                let previous = was[paragraph.words]
+                guard previous.map({ $0 != (paragraph.speaker, text) }) ?? true else { continue }
                 paragraphs.append(Agent.ParagraphChange(
                     address: Transcript.address(of: paragraph),
-                    before: old.map { Agent.ParagraphChange.Reading(speaker: before.transcript!.speakerName($0.speaker), text: $0.text) },
+                    before: previous.map { Agent.ParagraphChange.Reading(speaker: old.speakerName($0.speaker), text: $0.text) },
                     after: Agent.ParagraphChange.Reading(speaker: new.speakerName(paragraph.speaker), text: text)))
             }
         }
@@ -504,8 +503,8 @@ final class OpenProjects {
 
     /// What a dialog or sheet says: an open or save panel by its kind, else the texts of its labels and buttons.
     private func texts(of window: NSWindow) -> [String] {
-        if window is NSOpenPanel { return ["Open panel", (window as! NSOpenPanel).message].filter { !$0.isEmpty } }
-        if window is NSSavePanel { return ["Save panel", (window as! NSSavePanel).message].filter { !$0.isEmpty } }
+        if let panel = window as? NSOpenPanel { return ["Open panel", panel.message].filter { !$0.isEmpty } }
+        if let panel = window as? NSSavePanel { return ["Save panel", panel.message].filter { !$0.isEmpty } }
         var out: [String] = []
         func collect(_ view: NSView) {
             if let field = view as? NSTextField, !field.isEditable, !field.stringValue.isEmpty { out.append(field.stringValue) }
@@ -713,7 +712,10 @@ enum AgentCommand {
     /// password when the folder needs it; nothing happens when they cancel.
     static func install() throws {
         // Settings may show an older state: a program that took the name since stays.
-        guard state == .notInstalled || { if case .otherCopy = state { true } else { false } }() else { return }
+        switch state {
+        case .notInstalled, .otherCopy: break
+        default: return
+        }
         let executable = Bundle.main.executableURL!.path
         let old = oldLinkDestination
         if FileManager.default.isWritableFile(atPath: folder) {
