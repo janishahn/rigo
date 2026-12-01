@@ -150,7 +150,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld MB von %@ GB geladen"
+            "value": "%lld MB von %@ GB heruntergeladen"
           }
         }
       }
@@ -300,7 +300,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld MB von Cohere Transcribe geladen"
+            "value": "%lld von %lld MB von Cohere Transcribe heruntergeladen"
           }
         }
       }
@@ -310,7 +310,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld MB des Modells zum Bereinigen geladen"
+            "value": "%lld von %lld MB des Modells zum Bereinigen heruntergeladen"
           }
         }
       }
@@ -320,7 +320,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld MB des Wortprüfmodells geladen"
+            "value": "%lld von %lld MB des Wortprüfmodells heruntergeladen"
           }
         }
       }
@@ -409,7 +409,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein größeres Sprachmodell, für weniger falsche Wörter, wo die Aufnahme schwer zu verstehen ist. Es wird einmal geladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB zunächst aus. Gilt für Aufnahmen, die danach transkribiert werden."
+            "value": "Ein größeres Sprachmodell, für weniger falsche Wörter, wo die Aufnahme schwer zu verstehen ist. Es wird einmal heruntergeladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB zunächst aus. Gilt für Aufnahmen, die danach transkribiert werden."
           }
         }
       }
@@ -929,7 +929,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modelle konnten nicht geladen werden"
+            "value": "Modelle konnten nicht heruntergeladen werden"
           }
         }
       }
@@ -939,7 +939,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Sprachmodelle konnten nicht geladen werden. Prüfe die Verbindung und versuche es noch einmal."
+            "value": "Die Sprachmodelle konnten nicht heruntergeladen werden. Prüfe die Verbindung und versuche es noch einmal."
           }
         }
       }
@@ -1089,7 +1089,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cohere Transcribe wird geladen · %lld %%"
+            "value": "Cohere Transcribe wird heruntergeladen · %lld %%"
           }
         }
       }
@@ -1099,7 +1099,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modelle werden geladen · %lld %%"
+            "value": "Modelle werden heruntergeladen · %lld %%"
           }
         }
       }
@@ -1109,7 +1109,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprachmodelle laden"
+            "value": "Sprachmodelle herunterladen"
           }
         }
       }
@@ -1119,7 +1119,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Modell zum Bereinigen wird geladen · %lld %%"
+            "value": "Das Modell zum Bereinigen wird heruntergeladen · %lld %%"
           }
         }
       }
@@ -1129,7 +1129,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wortprüfmodell wird geladen · %lld %%"
+            "value": "Wortprüfmodell wird heruntergeladen · %lld %%"
           }
         }
       }
@@ -1382,7 +1382,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installiere die App für deine Agenten"
+            "value": "Die App für deine Agenten installieren"
           }
         }
       }
@@ -1430,7 +1430,7 @@
     "Interviews": {
       "shouldTranslate": false
     },
-    "It could not be played.": {
+    "It couldn’t be played.": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -1515,7 +1515,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lässt Füllwörter, Wiederholungen und abgebrochene Satzanfänge weg und passt Großschreibung und Satzenden an, wo Wörter wegfallen. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes Wort. Für deutsche Interviews; das Modell wird einmal geladen (580 MB). Gilt für Aufnahmen, die danach transkribiert werden."
+            "value": "Lässt Füllwörter, Wiederholungen und abgebrochene Satzanfänge weg und passt Großschreibung und Satzenden an, wo Wörter wegfallen. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes Wort. Für deutsche Interviews; das Modell wird einmal heruntergeladen (580 MB). Gilt für Aufnahmen, die danach transkribiert werden."
           }
         }
       }
@@ -1813,7 +1813,7 @@
         }
       }
     },
-    "No terms yet. Add names, places and jargon the recognition should know, such as Wieczorek, Personio or Jour fixe.": {
+    "No terms yet. Add names, places and jargon the recognizer should know, such as Wieczorek, Personio or Jour fixe.": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -1893,12 +1893,12 @@
         }
       }
     },
-    "Only this once. Afterwards nothing needs the network.": {
+    "Each model downloads only once.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur dieses eine Mal. Danach braucht nichts mehr das Netzwerk."
+            "value": "Jedes Modell wird nur einmal heruntergeladen."
           }
         }
       }
@@ -2099,12 +2099,12 @@
         }
       }
     },
-    "Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once. Nothing else happens.": {
+    "Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Legt eine kleine Datei in einem geschützten Systemordner ab, damit Agenten die App nutzen können. macOS fragt dafür vielleicht einmal nach deinem Passwort. Sonst passiert nichts."
+            "value": "Legt eine kleine Datei in einem geschützten Systemordner ab, damit Agenten die App nutzen können. macOS fragt dafür vielleicht einmal nach deinem Passwort."
           }
         }
       }
@@ -2642,7 +2642,7 @@
         }
       }
     },
-    "That did not work: %@": {
+    "That didn’t work: %@": {
       "localizations": {
         "de": {
           "stringUnit": {

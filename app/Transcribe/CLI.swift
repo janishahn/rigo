@@ -585,7 +585,7 @@ enum CLI {
                 name: "Parakeet, the speech model", downloaded: Pipeline.speechModelIsDownloaded, size: "630 MB",
                 needed: "with the first transcription"),
             Model(
-                name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded, size: "190 MB",
+                name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded, size: "200 MB",
                 needed: "with the first transcription"),
             Model(
                 name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "36 MB",

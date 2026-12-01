@@ -165,11 +165,11 @@ struct AgentCommandRow: View {
         } label: {
             Text("Install the app for your agents")
             if let problem {
-                Text("That did not work: \(problem)")
+                Text("That didn’t work: \(problem)")
             } else {
                 switch state {
                 case .notInstalled:
-                    Text("Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once. Nothing else happens.")
+                    Text("Puts a small file in a protected system folder, so that agents can use the app. macOS may ask for your password once.")
                 case .installed:
                     EmptyView()
                 case .otherCopy(let app):

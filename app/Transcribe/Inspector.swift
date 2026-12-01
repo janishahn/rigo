@@ -238,7 +238,7 @@ struct DictionaryPanel: View {
                 .truncationMode(.middle)
                 .padding(.horizontal, 16)
             if terms.isEmpty {
-                Text("No terms yet. Add names, places and jargon the recognition should know, such as Wieczorek, Personio or Jour fixe.")
+                Text("No terms yet. Add names, places and jargon the recognizer should know, such as Wieczorek, Personio or Jour fixe.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)

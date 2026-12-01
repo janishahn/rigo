@@ -482,9 +482,9 @@ enum JudgeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .download(let url, let status):
-            "The dictionary model could not be downloaded: \(url.host() ?? "the server") answered with status "
+            "The word-checking model could not be downloaded: \(url.host() ?? "the server") answered with status "
                 + "\(status)."
-        case .badFile(let url): "The dictionary model file “\(url.lastPathComponent)” is not as expected."
+        case .badFile(let url): "The word-checking model’s file “\(url.lastPathComponent)” is not as expected."
         case .wordsAfterRecording: "The transcript’s words go on after the end of the recording."
         }
     }
