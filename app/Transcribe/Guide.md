@@ -8,7 +8,7 @@ The app's interface is in English or German, following the Mac's language. This 
 
 ## Projects and interviews
 
-A project holds the interviews of one study. It is a `.transcribe` file, which is a folder underneath. Each interview is a recording and, once transcribed, its transcript. Recordings stay where the user keeps them, and the project finds them again even when they move. Old single transcripts (`.transcript` files) open as a project with one interview. The command line reads them but does not change them, because the app saves changes only in projects.
+A project holds the interviews of one study. It is a `.rigo` file, which is a folder underneath; projects from before the app was called Rigo end in `.transcribe`, and keep their name. Each interview is a recording and, once transcribed, its transcript. Recordings stay where the user keeps them, and the project finds them again even when they move. Old single transcripts (`.transcript` files) open as a project with one interview. The command line reads them but does not change them, because the app saves changes only in projects.
 
 Commands address things like this:
 

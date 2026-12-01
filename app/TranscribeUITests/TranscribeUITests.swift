@@ -59,7 +59,7 @@ final class TranscribeUITests: XCTestCase {
         saveName.typeText("Studie")
         goTo(folder.path, in: app)
         app.typeKey(.return, modifierFlags: [])
-        let saved = folder.appending(path: "Studie.transcribe")
+        let saved = folder.appending(path: "Studie.rigo")
         let transcripts = saved.appending(path: "Transcripts")
         XCTAssert(wait { (try? FileManager.default.contentsOfDirectory(atPath: transcripts.path))?.count == 1 }, "not saved")
         let file = transcripts.appending(path: try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: transcripts.path).first))
@@ -358,7 +358,7 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(still.waitForExistence(timeout: 10), "the start window does not show the closed project")
         screenshot("closed while transcribing", of: app)
         XCTAssert(still.waitForNonExistence(timeout: 900), "the project did not finish")
-        let saved = folder.appending(path: "Studie.transcribe")
+        let saved = folder.appending(path: "Studie.rigo")
         let transcripts = saved.appending(path: "Transcripts")
         XCTAssert(wait { (try? FileManager.default.contentsOfDirectory(atPath: transcripts.path))?.count == 1 }, "not saved")
 

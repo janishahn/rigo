@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// A project: a package with the interviews, their dictionaries and their transcripts.
+    static let rigoProject = UTType(exportedAs: "io.github.janishahn.rigo.project")
+    /// A project from before the app was called Rigo, in the same format; it saves in its place, under its name.
     static let transcribeProject = UTType(exportedAs: "io.github.janishahn.transcribe.project")
     /// One transcript as JSON, as earlier versions saved it; it opens as a project with one interview.
     static let transcript = UTType(exportedAs: "io.github.janishahn.transcribe.transcript")
@@ -25,8 +27,8 @@ extension Recording {
 /// A project file: a package holding `Project.json` and a `.transcript` file per transcribed interview. Recordings
 /// stay where they are. The window owns a `Transcriber` that works through the interviews still to transcribe.
 final class ProjectDocument: ReferenceFileDocument {
-    static let readableContentTypes: [UTType] = [.transcribeProject, .transcript]
-    static let writableContentTypes: [UTType] = [.transcribeProject]
+    static let readableContentTypes: [UTType] = [.rigoProject, .transcribeProject, .transcript]
+    static let writableContentTypes: [UTType] = [.rigoProject]
 
     /// SwiftUI reads and saves documents on other threads than the main one.
     private let storage: Mutex<Project>

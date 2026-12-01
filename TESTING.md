@@ -7,7 +7,8 @@ commands.
 
 - **Stored data.** The recognized words of a transcript never change after transcription: corrections, speakers,
   laughter, confirmations and dictionary matches are stored on top of them. They survive editing, undo and redo,
-  saving and reopening. Projects and `.transcript` files that earlier versions wrote keep opening as projects.
+  saving and reopening. Projects, also `.transcribe` ones from before the app was called Rigo, and `.transcript` files
+  that earlier versions wrote keep opening as projects.
 - **Agents' edits through the command line.** A change at a place that is no longer there (a paragraph that lost or
   gained words, a laugh or mark that went) is refused, never applied somewhere else; a saved change is never lost.
   Addresses name places, not versions: a mark on the same words, or a laugh that moved up in a numbered group, has

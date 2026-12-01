@@ -120,7 +120,7 @@ enum CLI {
             run: export),
         Command(
             name: "project create", arguments: ["project"], options: [json],
-            summary: "Creates an empty project, a file ending in .transcribe.", run: createProject),
+            summary: "Creates an empty project, a file ending in .rigo.", run: createProject),
         Command(
             name: "project open", arguments: ["project"],
             options: [
@@ -352,8 +352,9 @@ enum CLI {
     static func load(_ path: String) throws -> Loaded {
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
         guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.notFound("There is no project at \(path).") }
-        guard ["transcribe", "transcript"].contains(url.pathExtension) else {
-            throw Failure.usage("A project is a file ending in .transcribe, or in .transcript for a transcript from an earlier version.")
+        guard ["rigo", "transcribe", "transcript"].contains(url.pathExtension) else {
+            throw Failure.usage(
+                "A project is a file ending in .rigo, or in .transcribe from before the app was called Rigo, or in .transcript for a transcript from an earlier version.")
         }
         var source = "file"
         switch ask(Agent.Request(kind: .snapshot, path: url.canonicalPath)) {
@@ -1013,7 +1014,7 @@ enum CLI {
 
     private static func createProject(_ invocation: Invocation) throws {
         let url = file(invocation.arguments[0])
-        guard url.pathExtension == "transcribe" else { throw Failure.usage("A project's file name ends in .transcribe.") }
+        guard url.pathExtension == "rigo" else { throw Failure.usage("A project's file name ends in .rigo.") }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw Failure(code: 1, message: "\(url.path) exists already.") }
         do {
             try Project.package(of: Project(), transcripts: [:]).write(to: url, originalContentsURL: nil)

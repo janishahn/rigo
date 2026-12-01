@@ -111,7 +111,7 @@ private struct TranscribingRow: View {
         HStack(spacing: 10) {
             Button(action: project.show) {
                 HStack(spacing: 10) {
-                    Image(nsImage: NSWorkspace.shared.icon(for: .transcribeProject))
+                    Image(nsImage: NSWorkspace.shared.icon(for: .rigoProject))
                         .resizable()
                         .frame(width: 20, height: 20)
                     let progress = Text("  " + now)
