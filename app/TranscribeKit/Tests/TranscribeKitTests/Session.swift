@@ -214,6 +214,9 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
         #expect((try? t.words(at: Transcript.address(of: p)))?.words == p.words, "\(step): \(Transcript.address(of: p))")
         #expect((try? t.words(at: "p\(p.words.lowerBound)"))?.words == p.words, "\(step): p\(p.words.lowerBound)")
         let tokens = t.tokens(of: p)
+        // Each applied smoothing change that reads in the paragraph has a mark, so it can be taken back.
+        let smoothed = Set(t.marks(in: p, tokens: tokens).compactMap { if case .smoothed(let c) = $0.kind { c } else { nil } })
+        #expect(Set(tokens.compactMap(\.smoothed)).isSubset(of: smoothed), "\(step): a smoothing change without a mark in \(p.words)")
         for mark in t.marks(in: p, tokens: tokens) {
             let address = t.address(of: mark, in: p, tokens: tokens)
             let found = t.mark(at: address)

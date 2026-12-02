@@ -156,7 +156,7 @@ and popover take the change back. Review's Smoothing list shows every change wit
 one or all of them; the command line lists the changes held back too, and applies one. On a 28-minute interview with a
 transcript smoothed by hand, the WER against it goes from 51.9 % (cleaned) to 48.3 %. Blind readers found 2.6 to 5
 changes of meaning per 1,000 words that the guard let through, so the changes are worth a look where the words
-matter.
+matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a time, and up to 4.9 GB of memory.
 
 ## Editing
 

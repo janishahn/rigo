@@ -176,17 +176,7 @@ final class ProjectDocument: ReferenceFileDocument {
     @MainActor
     func setSmoothing(_ smoothing: Transcript.Smoothing, of id: UUID, undoManager: UndoManager?) {
         edits.closeTyping(id)
-        changeTranscript(id) { transcript in
-            guard transcript.smoothing == nil else { return }
-            let paragraphs = transcript.paragraphs
-            var smoothing = smoothing
-            smoothing.changes.removeAll { change in
-                guard let paragraph = paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }) else { return true }
-                return !paragraph.words.contains(change.words.upperBound - 1)
-                    || transcript.edits.contains { $0.words.overlaps(paragraph.words) }
-            }
-            transcript.smoothing = smoothing
-        }
+        changeTranscript(id) { $0.add(smoothing: smoothing) }
         markEdited(undoManager)
     }
 

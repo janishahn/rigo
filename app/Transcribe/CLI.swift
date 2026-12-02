@@ -147,7 +147,7 @@ enum CLI {
             name: "smooth", arguments: ["project", "interview"],
             options: [Option(name: "--wait", value: nil, summary: "Wait until the smoothing ends, as `rigo wait` does."), timeout, json],
             summary: "Smooths a German transcript for reading with the language model on this Mac, as Smooth above the transcript does: "
-                + "about 12 minutes per hour of recording, and a 5.2 GB download the first time. Corrected paragraphs stay as they are.",
+                + "about 20 minutes per hour of recording, and a 5.2 GB download the first time. Corrected paragraphs stay as they are.",
             run: smooth),
         Command(
             name: "edit", arguments: ["project", "interview", "place", "text"], options: [fixLater, dryRun, json],
@@ -646,7 +646,7 @@ enum CLI {
                 + "download once; for recordings transcribed from then on.")
             print("smooth: \(Agent.setting("smooth"))  Smooth German transcripts for reading after the cleanup (Settings), with Gemma 4 on "
                 + "this Mac: misrecognized words, punctuation and capitals fixed and spoken sentences smoothed; it changes what was said about 3 to 5 "
-                + "times per 1,000 words, so each change is recorded and can be taken back. 5.2 GB to download once, about 12 minutes per hour of "
+                + "times per 1,000 words, so each change is recorded and can be taken back. 5.2 GB to download once, about 20 minutes per hour of "
                 + "recording; for recordings transcribed from then on (`rigo smooth` for one already transcribed).")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
         }

@@ -122,7 +122,7 @@ extension Transcript {
             if let m = matches.firstIndex(where: { $0.state == .pending && $0.words.lowerBound == token.recognized.lowerBound }),
                 j + matches[m].words.count <= tokens.count,
                 tokens[j..<j + matches[m].words.count].enumerated().allSatisfy({
-                    !$1.changed && $1.recognized.lowerBound == token.recognized.lowerBound + $0
+                    !$1.changed && $1.smoothed == nil && $1.recognized.lowerBound == token.recognized.lowerBound + $0
                 })
             {
                 marks.append(Mark(kind: .suggestion(match: m), tokens: j..<j + matches[m].words.count))
@@ -136,7 +136,7 @@ extension Transcript {
             if let a = open?.first(where: { alternatives![$0].words.lowerBound == word }),
                 let alternative = alternatives?[a], j + alternative.words.count <= tokens.count,
                 tokens[j..<j + alternative.words.count].enumerated().allSatisfy({
-                    !$1.changed && $1.recognized.lowerBound == word + $0
+                    !$1.changed && $1.smoothed == nil && $1.recognized.lowerBound == word + $0
                 }),
                 !alternative.words.contains(where: confirmed.contains),
                 !matches.contains(where: { $0.state == .pending && $0.words.overlaps(alternative.words) })
@@ -158,7 +158,7 @@ extension Transcript {
                 }
                 var end = j + 1
                 if let a = open?.first(where: { alternatives![$0].words.contains(word) }), !suggested(word) {
-                    while end < tokens.count, !tokens[end].changed,
+                    while end < tokens.count, !tokens[end].changed, tokens[end].smoothed == nil,
                         tokens[end].recognized.lowerBound == word + end - j,
                         alternatives![a].words.contains(word + end - j), uncertain(word + end - j),
                         !suggested(word + end - j)

@@ -29,16 +29,14 @@ final class Gemma {
     /// The model's answer to `user` after `system`, ended where it ends its turn, after `limit` tokens, or once it
     /// has written `stop`; and whether it ran to the limit.
     func answer(system: String, user: String, limit: Int, stop: String) throws -> (text: String, hitLimit: Bool) {
-        let prompt = tokenizer.prompt(system: system, user: user)
-        let cache = model.newCache(parameters: nil)
-        var logits = model(MLXArray(prompt.map(Int32.init))[.newAxis], cache: cache)
+        let prompt = MLXArray(tokenizer.prompt(system: system, user: user).map(Int32.init))
+        // mlx-swift-lm's loop computes the next token while this one is read.
+        var tokens = try TokenIterator(
+            input: LMInput(tokens: prompt), model: model, parameters: GenerateParameters(maxTokens: limit, temperature: 0))
         var out: [Int] = []
-        while out.count < limit {
-            let next = argMax(logits[0, -1], axis: -1).item(Int.self)
-            if stops.contains(next) { break }
+        while let next = tokens.next(), !stops.contains(next) {
             out.append(next)
             if tokenizer.decode(out).contains(stop) { break }
-            logits = model(MLXArray([Int32(next)])[.newAxis], cache: cache)
         }
         return (tokenizer.decode(out), out.count >= limit)
     }

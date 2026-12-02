@@ -364,12 +364,12 @@
         }
       }
     },
-    "After the cleanup, a language model on this Mac (Gemma 4) fixes misrecognized words, punctuation and capitalization and smooths spoken sentences. It changes what was said about 3 to 5 times per 1,000 words, so each change is listed in Review under Smoothing and can be taken back, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (5.2 GB), uses about 5 GB of memory and takes about 12 minutes per hour of recording. Applies to new transcriptions; Smooth above a transcript smooths one already transcribed.": {
+    "After the cleanup, a language model on this Mac (Gemma 4) fixes misrecognized words, punctuation and capitalization and smooths spoken sentences. It changes what was said about 3 to 5 times per 1,000 words, so each change is listed in Review under Smoothing and can be taken back, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (5.2 GB), uses about 5 GB of memory and takes about 20 minutes per hour of recording. Applies to new transcriptions; Smooth above a transcript smooths one already transcribed.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach dem Bereinigen korrigiert ein Sprachmodell auf diesem Mac (Gemma 4) falsch erkannte Wörter, Zeichensetzung und Großschreibung und glättet gesprochene Sätze. Etwa 3- bis 5-mal pro 1.000 Wörter ändert es, was gesagt wurde. Darum steht jede Änderung unter „Prüfen“ bei „Glättungen“ und lässt sich zurücknehmen, und „Ursprüngliches Transkript zeigen“ zeigt jedes gesprochene Wort. Für deutsche Interviews; das Modell wird einmal geladen (5,2 GB), braucht etwa 5 GB Arbeitsspeicher und etwa 12 Minuten pro Stunde Aufnahme. Gilt für neue Transkriptionen; „Glätten“ über einem Transkript glättet ein schon transkribiertes."
+            "value": "Nach dem Bereinigen korrigiert ein Sprachmodell auf diesem Mac (Gemma 4) falsch erkannte Wörter, Zeichensetzung und Großschreibung und glättet gesprochene Sätze. Etwa 3- bis 5-mal pro 1.000 Wörter ändert es, was gesagt wurde. Darum steht jede Änderung unter „Prüfen“ bei „Glättungen“ und lässt sich zurücknehmen, und „Ursprüngliches Transkript zeigen“ zeigt jedes gesprochene Wort. Für deutsche Interviews; das Modell wird einmal geladen (5,2 GB), braucht etwa 5 GB Arbeitsspeicher und etwa 20 Minuten pro Stunde Aufnahme. Gilt für neue Transkriptionen; „Glätten“ über einem Transkript glättet ein schon transkribiertes."
           }
         }
       }

@@ -113,6 +113,29 @@ import Testing
         #expect(text(undone, at: 15).hasPrefix("Mein Vater"))
     }
 
+    @Test func wordsTypedOverStayAsTyped() throws {
+        var state = try Fixture.smoothed.state()
+        // "schon", left out, typed back, then the change taken back: it is not there twice.
+        try state.apply(.text([.init(words: 15..<27, text: "Mein Vater war schon bei der Forschunk. Die Forschunk half uns.")]))
+        try state.apply(.mark("r24-26", .revert))
+        try state.apply(.revertSmoothing)
+        #expect(text(state, at: 15) == "Mein Vater war schon bei der Forschunk. Die Forschunk hat uns geholfen.")
+        // A change of words partly corrected since is applied without taking the correction away.
+        try state.apply(.words(24..<25, "hatte"))
+        try state.apply(.mark("r24-26", .accept))
+        #expect(text(state, at: 15) == "Mein Vater war schon bei der Forschunk. Die Forschunk hatte uns geholfen.")
+        #expect(state.transcript!.smoothing!.changes[1].state == .applied)
+    }
+
+    /// Words heard differently that run into a change's words leave them to its mark.
+    @Test func marksOfRecognizedWordsStopAtSmoothedWords() throws {
+        var t = try Fixture.smoothed.state().transcript!
+        t.alternatives!.append(.init(words: 23..<25, text: "Forschung hat"))
+        let p = t.paragraphs[2], tokens = t.tokens(of: p)
+        let addresses = t.marks(in: p, tokens: tokens).map { t.address(of: $0, in: p, tokens: tokens) }
+        #expect(addresses.contains("r24-26") && addresses.contains("u23"), "\(addresses)")
+    }
+
     @Test func undoGivesBackTheChange() throws {
         let start = try Fixture.smoothed.state()
         var state = start

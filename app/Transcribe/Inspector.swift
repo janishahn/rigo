@@ -153,7 +153,7 @@ struct ReviewPanel: View {
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
-        Text("All marks (\(items.count))").tag(ReviewFilter.everything)
+        Text("All marks (\(count(.everything)))").tag(ReviewFilter.everything)
         ForEach([ReviewFilter.uncertain, .proposals, .corrections, .smoothing], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {

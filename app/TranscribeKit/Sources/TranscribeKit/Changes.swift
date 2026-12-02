@@ -520,17 +520,19 @@ extension Transcript {
                     && change.words.contains(tokens[$0].recognized.lowerBound)
                 : tokens[$0].smoothed == c
         }
-        let old = apply ? kept(change.words).map(\.text).joined(separator: " ") : change.text
+        let old = apply ? kept(change.words).map(\.text) : change.text.split(whereSeparator: \.isWhitespace).map(String.init)
         let new = apply ? change.text : kept(change.words).map(\.text).joined(separator: " ")
         var texts = tokens.map(\.word.text)
-        if let first = at.first, let last = at.last, last - first + 1 == at.count {
+        // Every word of what reads now must still be there as it was.
+        if let first = at.first, let last = at.last, at.count == old.count, last - first + 1 == at.count {
             texts.replaceSubrange(first...last, with: new.isEmpty ? [] : [new])
-        } else if at.isEmpty, old.isEmpty, !new.isEmpty {
+        } else if old.isEmpty, !new.isEmpty, !tokens.contains(where: { $0.recognized.overlaps(change.words) }) {
             let place = tokens.firstIndex { !$0.recognized.isEmpty && $0.recognized.lowerBound >= change.words.upperBound } ?? tokens.count
             texts.insert(new, at: place)
         } else {
-            // Typed over: the correction stays as it is.
+            // Typed over: the correction stays as it is, unless it now reads as the text without it.
             smoothing!.changes[c].state = state
+            store(edits.first { $0.words == paragraph.words }!.text, in: paragraph.words)
             return
         }
         smoothing!.changes[c].state = state
@@ -806,6 +808,19 @@ extension Transcript {
         where smoothing!.changes[c].state == .applied && smoothing!.changes[c].words.overlaps(match.words) {
             try? set(smoothing: c, to: .reverted)
         }
+    }
+
+    /// Takes a smoothing made since the transcript was read, as Smooth gives it, outside the history: its changes in
+    /// paragraphs corrected since, or in two paragraphs now, are left out. A smoothed transcript keeps its smoothing.
+    public mutating func add(smoothing new: Smoothing) {
+        guard smoothing == nil else { return }
+        let paragraphs = paragraphs
+        var new = new
+        new.changes.removeAll { change in
+            guard let paragraph = paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }) else { return true }
+            return !paragraph.words.contains(change.words.upperBound - 1) || edits.contains { $0.words.overlaps(paragraph.words) }
+        }
+        smoothing = new
     }
 
     /// Replaces the recognized words of a match with its text in their paragraph, if they are unchanged there.
