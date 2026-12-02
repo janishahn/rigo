@@ -48,6 +48,8 @@ public struct Mark: Hashable, Sendable {
         /// Changed words, with the recognized text they replaced (empty when words were added), and the term whose
         /// accepted dictionary match made the change.
         case correction(original: String, term: String?)
+        /// An applied smoothing change: the words that read from it, or none where it left words out.
+        case smoothed(change: Int)
     }
 
     public let kind: Kind
@@ -60,14 +62,17 @@ public struct Mark: Hashable, Sendable {
     }
 
     public var needsCheck: Bool {
-        if case .correction = kind { false } else { true }
+        switch kind {
+        case .correction, .smoothed: false
+        case .uncertain, .suggestion, .heard: true
+        }
     }
 
     /// Whether it offers other words to put in.
     public var proposes: Bool {
         switch kind {
         case .suggestion, .heard: true
-        case .uncertain, .correction: false
+        case .uncertain, .correction, .smoothed: false
         }
     }
 }
@@ -90,6 +95,16 @@ extension Transcript {
         var j = 0
         while j < tokens.count {
             let token = tokens[j]
+            if let c = token.smoothed {
+                var end = j + 1
+                while end < tokens.count, tokens[end].smoothed == c { end += 1 }
+                // Where words typed between split a change's words, its first words carry its mark.
+                if !tokens[..<j].contains(where: { $0.smoothed == c }) {
+                    marks.append(Mark(kind: .smoothed(change: c), tokens: j..<end))
+                }
+                j = end
+                continue
+            }
             if token.changed {
                 var end = j + 1
                 while end < tokens.count, tokens[end].changed, tokens[end].recognized == token.recognized { end += 1 }
@@ -97,8 +112,9 @@ extension Transcript {
                 let term = matches.first {
                     $0.source == .dictionary && $0.state == .accepted && $0.words == token.recognized && $0.text == text
                 }?.term
-                let original = cleaned(paragraph.words).filter { token.recognized.contains($0.index) }.map(\.text)
-                    .joined(separator: " ")
+                let original = base(paragraph.words).filter {
+                    !$0.recognized.isEmpty && token.recognized.contains($0.recognized.lowerBound)
+                }.map(\.word.text).joined(separator: " ")
                 marks.append(Mark(kind: .correction(original: original, term: term), tokens: j..<end))
                 j = end
                 continue
@@ -159,7 +175,24 @@ extension Transcript {
             }
             j += 1
         }
+        // Words the smoothing left out are marked where they were, between the words around them, unless they were
+        // typed back.
+        for (c, change) in smoothing?.changes.enumerated() ?? [].enumerated()
+        where change.state == .applied && change.text.isEmpty && paragraph.words.contains(change.words.lowerBound)
+            && paragraph.words.contains(change.words.upperBound - 1) && !tokens.contains(where: { $0.recognized.overlaps(change.words) })
+        {
+            let at = tokens.firstIndex { !$0.recognized.isEmpty && $0.recognized.lowerBound >= change.words.upperBound } ?? tokens.count
+            marks.insert(Mark(kind: .smoothed(change: c), tokens: at..<at), at: marks.firstIndex { $0.tokens.lowerBound >= at } ?? marks.count)
+        }
         return marks
+    }
+
+    /// What a smoothing change does: the text without corrections it replaced (`cleaned(_:)`), and its kind.
+    public func smoothing(_ c: Int) -> (before: String, kind: Smoother.Kind) {
+        let change = smoothing!.changes[c]
+        let kept = kept(change.words).map(\.text)
+        let before = kept.isEmpty ? words[change.words].map(\.text) : kept
+        return (before.joined(separator: " "), Smoother.kind(before, change.text.split(whereSeparator: \.isWhitespace).map(String.init)))
     }
 
     /// How many colours speakers can have: `Palette.speakers` in the app.

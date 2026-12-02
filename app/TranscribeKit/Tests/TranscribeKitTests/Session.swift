@@ -29,6 +29,9 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     /// The current project with the transcript cleaned up: words left out, one in a paragraph of its own, and one
     /// capitalized.
     case cleaned = "Cleaned.transcribe"
+    /// `cleaned` smoothed: a word left out, three words read as two, a change held back, one taken back and one word
+    /// for another.
+    case smoothed = "Smoothed.transcribe"
     /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
     /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"

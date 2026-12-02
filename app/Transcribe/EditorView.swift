@@ -131,10 +131,13 @@ struct EditorView: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
     let editor: EditorModel
+    let transcriber: Transcriber
     let showsOriginal: Bool
     @Environment(\.undoManager) private var undoManager
     @State private var title = ""
     @State private var renaming: Int?
+    /// Whether the transcript is German, which the smoothing is for; told once per interview.
+    @State private var german = false
 
     var body: some View {
         if let transcript = document.project.transcripts[id] {
@@ -244,10 +247,60 @@ struct EditorView: View {
             }
             .fixedSize()
             Spacer()
+            smoothing(transcript)
         }
+        .task(id: id) { german = transcript.language == .german }
         .padding(.horizontal, 20)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    /// Smooth, for a German transcript that is not smoothed yet, and how far the smoothing is once asked.
+    @ViewBuilder
+    private func smoothing(_ transcript: Transcript) -> some View {
+        if transcript.smoothing == nil, german {
+            HStack(spacing: 8) {
+                if let job = transcriber.job(id), job.kind == .smoothing {
+                    if let fraction = job.stage.fraction {
+                        ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
+                    } else {
+                        ProgressView().controlSize(.mini)
+                    }
+                    Text(smoothingStep(job))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Button("Stop") { transcriber.stopSmoothing(id) }
+                        .buttonStyle(.accessoryBar)
+                } else if transcriber.toSmooth.contains(id) {
+                    Text("Waiting to smooth").font(.caption).foregroundStyle(.secondary)
+                    Button("Stop") { transcriber.stopSmoothing(id) }
+                        .buttonStyle(.accessoryBar)
+                } else {
+                    if transcriber.smoothingFailures[id] != nil {
+                        Text("Couldn’t smooth").font(.caption).foregroundStyle(.red)
+                            .help(transcriber.smoothingFailures[id] ?? "")
+                    }
+                    Button("Smooth") { transcriber.smooth(id) }
+                        .buttonStyle(.accessoryBar)
+                        .help(
+                            "Smooths the wording for reading with a language model on this Mac, as the setting does for new transcripts. Each change can be taken back in Review › Smoothing; corrected paragraphs stay as they are."
+                        )
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    private func smoothingStep(_ job: Transcriber.Job) -> String {
+        switch job.stage {
+        case .downloadingSmoothing(let fraction):
+            return String(localized: "Downloading the model") + " · "
+                + String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
+        case .smoothing(let fraction?):
+            let left = job.secondsLeft.map { " · " + String(localized: "about \(ProgressDetail.remaining($0)) left") } ?? ""
+            return String(localized: "Smoothing") + " · " + ProgressDetail.percent(fraction) + left
+        default:
+            return String(localized: "Loading the smoothing model…")
+        }
     }
 
     private func commitTitle() {

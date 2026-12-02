@@ -17,6 +17,8 @@ licence.
   ml-explore, MIT License), metal-cpp (© Apple Inc., Apache License 2.0), PocketFFT (© 2010–2018 Max-Planck-Society,
   BSD 3-Clause License), JSON for Modern C++ (© 2013–2022 Niels Lohmann, MIT License) and {fmt} (© Victor Zverovich
   and contributors, MIT License).
+- MLX Swift LM 3.31.4, © 2024 ml-explore, MIT License: its Gemma 4 model code, ported from mlx-lm (© 2023 Apple Inc.,
+  MIT License).
 - Swift Numerics 1.1.1, © Apple Inc. and the Swift Numerics project authors, Apache License 2.0 with Runtime Library
   Exception.
 - Cohere Transcribe model code (app/TranscribeKit/Sources/CohereTranscribe), adapted from soniqo/speech-swift (commit
@@ -33,6 +35,10 @@ licence.
   - Christian Günther and Nadine Cremer, appendix to "Virtual Reality in Gedenkstätten", Zenodo
     (https://zenodo.org/records/11081324), CC BY 4.0;
   - the Forschergeist podcast, Metaebene Personal Media (https://forschergeist.de), CC BY-SA 4.0.
+
+- German word list (app/TranscribeKit/Sources/TranscribeKit/German.words.xz): the words of wordfreq 3.1.1's large
+  German list (https://github.com/rspeer/wordfreq) by Robyn Speer, whose data is CC BY-SA 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/). The smoothing's guard uses it to tell a misrecognized word.
 
 ## Models the app downloads
 
@@ -52,6 +58,9 @@ these licences:
   Apache License 2.0; 8-bit MLX conversion by Soniqo (https://huggingface.co/aufklarer/Cohere-Transcribe-2B-MLX-8bit),
   Apache License 2.0.
 - mmBERT-small by JHU CLSP (https://huggingface.co/jhu-clsp/mmBERT-small), MIT License.
+- Gemma 4 E4B, instruction-tuned, by Google (https://huggingface.co/google/gemma-4-e4b-it), Apache License 2.0; 4-bit
+  MLX conversion by the MLX Community (https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), Apache License 2.0.
+  Only for the smoothing, which is off unless turned on.
 
 Apple's speech recognizer, sound classifier and language tagger are part of macOS.
 

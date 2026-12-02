@@ -16,12 +16,15 @@ extension Change {
             switch (action, address.first) {
             case (.confirm, _): String(localized: "Looks Right")
             case (.accept, "h"): String(localized: "Replace")
+            case (.accept, "r"): String(localized: "Apply Smoothing")
             case (.accept, _): String(localized: "Accept Suggestion")
             case (.dismiss, "h"): String(localized: "Keep Words")
             case (.dismiss, _): String(localized: "Dismiss Suggestion")
+            case (.revert, "r"): String(localized: "Revert Smoothing")
             case (.revert, _): String(localized: "Revert to Original")
             }
         case .revertAll: String(localized: "Revert All Corrections")
+        case .revertSmoothing: String(localized: "Revert All Smoothing")
         case .speaker(_, nil, nil, _?): String(localized: "Change Roles")
         case .speaker: String(localized: "Rename Speaker")
         case .assign: String(localized: "Change Speaker")

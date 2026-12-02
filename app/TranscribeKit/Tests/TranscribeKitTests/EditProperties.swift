@@ -9,7 +9,7 @@ import TranscribeKit
     static let seeds = 0..<100
     static let steps = 60
 
-    @Test(arguments: [Fixture.interview, .cleaned, .old, .first, .edited], seeds)
+    @Test(arguments: [Fixture.interview, .cleaned, .smoothed, .old, .first, .edited], seeds)
     func randomEditing(_ fixture: Fixture, seed: Int) throws {
         var session = try Session(fixture)
         defer { session.removeSaved() }
@@ -179,7 +179,7 @@ func randomChange(_ state: InterviewState, seen: inout Seen, using r: inout Seed
         let action = r.pick([Change.MarkAction.confirm, .accept, .dismiss, .revert])!
         return (.mark(address, action), nil, !marks.contains(address))
     case 55..<58:
-        return (.revertAll, nil, false)
+        return (t.smoothing != nil && r.chance(0.5) ? .revertSmoothing : .revertAll, nil, false)
     case 58..<65:
         let speaker = Int.random(in: -1...speakers, using: &r)
         let name = r.chance(0.7) ? r.pick(["", "Anna", "Bernd\nMüller", "Speaker 2", " Clara "]) : nil
@@ -235,6 +235,8 @@ func checkEffect(of change: Change, from before: InterviewState, to after: Inter
     }
     guard let old = before.transcript, let new = after.transcript else { return }
     switch change {
+    case .revertSmoothing:
+        #expect(!new.smoothing!.changes.contains { $0.state == .applied }, "\(step): smoothing left after reverting it")
     case .revertAll:
         #expect(new.edits.isEmpty, "\(step): corrections left after reverting all")
         #expect(!new.matches.contains { $0.state == .accepted } && !(new.alternatives ?? []).contains { $0.state == .accepted },
@@ -247,6 +249,7 @@ func checkEffect(of change: Change, from before: InterviewState, to after: Inter
         case (.dismiss, .suggestion(let m)): #expect(new.matches[m].state == .dismissed, "\(step): \(address) not dismissed")
         case (.accept, .heard(let a)): #expect(new.alternatives![a].state == .accepted, "\(step): \(address) not accepted")
         case (.dismiss, .heard(let a)): #expect(new.alternatives![a].state == .dismissed, "\(step): \(address) not dismissed")
+        case (.revert, .smoothed(let c)): #expect(new.smoothing!.changes[c].state == .reverted, "\(step): \(address) not reverted")
         default: break
         }
     case .laugh(let gone, let came):

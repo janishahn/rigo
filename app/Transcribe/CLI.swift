@@ -79,11 +79,11 @@ enum CLI {
             summary: "Which speech models are on this Mac, and which the app downloads the first time it needs them.", run: models),
         Command(
             name: "settings", arguments: [], options: [json],
-            summary: "The app's settings: Cohere Transcribe for unclear passages, the cleanup of German transcripts, and how far the player goes back when it resumes.",
+            summary: "The app's settings: Cohere Transcribe for unclear passages, the cleanup and the smoothing of German transcripts, and how far the player goes back when it resumes.",
             run: showSettings),
         Command(
             name: "settings set", arguments: ["setting", "value"], options: [json],
-            summary: "Changes a setting: cohere on|off, cleanup on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
+            summary: "Changes a setting: cohere on|off, cleanup on|off, smooth on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check, how much has played and dictionary.", run: showProject),
         Command(
@@ -97,7 +97,9 @@ enum CLI {
         Command(
             name: "review list", arguments: ["project", "interview"],
             options: [
-                Option(name: "--kind", value: "uncertain|heard|suggestions|names|corrections", summary: "Only marks of this kind."),
+                Option(
+                    name: "--kind", value: "uncertain|heard|suggestions|names|corrections|smoothing",
+                    summary: "Only marks of this kind; smoothing lists every change the smoothing recorded, also those held back or taken back, which the other kinds leave out."),
                 json,
             ],
             summary: "The marks the Review panel lists for an interview, each with its address.", run: listReview),
@@ -142,6 +144,12 @@ enum CLI {
             name: "retry", arguments: ["project", "interview"], options: [wait, timeout, json],
             summary: "Transcribes an interview again whose transcription failed, as its Try Again does.", run: retry),
         Command(
+            name: "smooth", arguments: ["project", "interview"],
+            options: [Option(name: "--wait", value: nil, summary: "Wait until the smoothing ends, as `rigo wait` does."), timeout, json],
+            summary: "Smooths a German transcript for reading with the language model on this Mac, as Smooth above the transcript does: "
+                + "about 12 minutes per hour of recording, and a 5.2 GB download the first time. Corrected paragraphs stay as they are.",
+            run: smooth),
+        Command(
             name: "edit", arguments: ["project", "interview", "place", "text"], options: [fixLater, dryRun, json],
             summary: "Writes a paragraph (p40-59) or words (w24, w24-26) anew, as the user would type them; laughter stays where it is.",
             run: edit),
@@ -150,16 +158,22 @@ enum CLI {
             summary: "Says uncertain words (u) are right, as Looks Right does.", run: { try act(on: $0, .confirm) }),
         Command(
             name: "review accept", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Puts in what a suggestion (s) or the second opinion (h) proposes.", run: { try act(on: $0, .accept) }),
+            summary: "Puts in what a suggestion (s) or the second opinion (h) proposes, or a smoothing change (r) held back or taken back.",
+            run: { try act(on: $0, .accept) }),
         Command(
             name: "review dismiss", arguments: ["project", "interview", "mark"], options: [dryRun, json],
             summary: "Dismisses a suggestion (s), or keeps the words the second opinion heard differently (h).",
             run: { try act(on: $0, .dismiss) }),
         Command(
             name: "review revert", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Puts back the recognized words of a correction (c).", run: { try act(on: $0, .revert) }),
+            summary: "Puts back the recognized words of a correction (c), or the text before a smoothing change (r).",
+            run: { try act(on: $0, .revert) }),
         Command(
-            name: "review revert-all", arguments: ["project", "interview"], options: [dryRun, json],
+            name: "review revert-all", arguments: ["project", "interview"],
+            options: [
+                Option(name: "--smoothing", value: nil, summary: "Take back every smoothing change instead, and leave the corrections."),
+                dryRun, json,
+            ],
             summary: "Puts back the recognized text of every corrected paragraph, as Revert All in Review does.", run: revertAll),
         Command(
             name: "speaker set", arguments: ["project", "interview", "speaker"],
@@ -596,6 +610,9 @@ enum CLI {
             Model(
                 name: "the cleanup model", downloaded: Pipeline.cleanupIsDownloaded, size: "580 MB",
                 needed: "with the first German transcription while the cleanup setting is on (it is \(Agent.setting("cleanup")))"),
+            Model(
+                name: "the smoothing model (Gemma 4)", downloaded: Pipeline.smoothingIsDownloaded, size: "5.2 GB",
+                needed: "with the first German transcription while the smooth setting is on (it is \(Agent.setting("smooth"))), or the first `rigo smooth`"),
         ]
         let note = "Apple's speech recognizer, the second opinion, is macOS's: it downloads it for each language the first time. "
             + "Laughter is heard by macOS's sound classifier, which needs no download."
@@ -627,6 +644,10 @@ enum CLI {
             print("cleanup: \(Agent.setting("cleanup"))  Clean up German transcripts for reading (Settings): fillers, repeated words and "
                 + "restarted sentences left out, capitals and sentence ends fixed where words went, nothing reworded; the original words stay. 580 MB to "
                 + "download once; for recordings transcribed from then on.")
+            print("smooth: \(Agent.setting("smooth"))  Smooth German transcripts for reading after the cleanup (Settings), with Gemma 4 on "
+                + "this Mac: misrecognized words, punctuation and capitals fixed and spoken sentences smoothed; it changes what was said about 3 to 5 "
+                + "times per 1,000 words, so each change is recorded and can be taken back. 5.2 GB to download once, about 12 minutes per hour of "
+                + "recording; for recordings transcribed from then on (`rigo smooth` for one already transcribed).")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
         }
     }
@@ -912,7 +933,8 @@ enum CLI {
         case "suggestions": filter = .suggestions
         case "names": filter = .names
         case "corrections": filter = .corrections
-        case let other?: throw Failure.usage("--kind is uncertain, heard, suggestions, names or corrections, not “\(other)”.")
+        case "smoothing": return try listSmoothing(invocation)
+        case let other?: throw Failure.usage("--kind is uncertain, heard, suggestions, names, corrections or smoothing, not “\(other)”.")
         }
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
@@ -959,6 +981,9 @@ enum CLI {
                 out.kind = "correction"
                 out.original = original
                 out.term = term
+            case .smoothed(let c):
+                out.kind = "smoothing"
+                out.original = transcript.smoothing(c).before
             }
             return out
         }
@@ -982,6 +1007,51 @@ enum CLI {
             default: break
             }
             print("\(line)\n    …\(item.before) [\(item.text)] \(item.after)…")
+        }
+    }
+
+    /// Every change the smoothing recorded, in the order of the words: applied, held back by its guard (with the
+    /// reason), or taken back.
+    private static func listSmoothing(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let transcript = try transcript(of: interview, in: loaded.project)
+        struct Item: Encodable {
+            var address, state, kind, before, after: String
+            /// Why the guard held it back: a content word from the paragraph before (ctx), a negation (neg), number
+            /// (num) or degree word (deg) that changes, a new content word (new), or words marked to check (marked)
+            /// or said to be right (confirmed).
+            var reason: String?
+            var time: TimeInterval
+        }
+        let items = (transcript.smoothing?.changes ?? []).enumerated().map { c, change in
+            let (before, kind) = transcript.smoothing(c)
+            return Item(
+                address: "r" + (change.words.count == 1 ? "\(change.words.lowerBound)" : "\(change.words.lowerBound)-\(change.words.upperBound - 1)"),
+                state: change.state.rawValue, kind: "\(kind)", before: before, after: change.text, reason: change.reason,
+                time: transcript.words[change.words.lowerBound].start)
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source, id, title: String
+                var model: String?
+                var changes: [Item]
+            }
+            try printJSON(Output(
+                source: loaded.source, id: interview.id.uuidString, title: interview.title, model: transcript.smoothing?.model,
+                changes: items))
+            return
+        }
+        guard transcript.smoothing != nil else {
+            print("\(interview.title) is not smoothed; `rigo smooth` smooths it.")
+            return
+        }
+        let applied = items.count { $0.state == "applied" }
+        print("\(interview.title): \(items.count) smoothing changes, \(applied) applied\n")
+        for item in items {
+            print("\(item.address)  \(Style.clock(item.time, duration: transcript.duration))  \(item.state) \(item.kind)"
+                + (item.reason.map { " (\($0))" } ?? "") + "\n    “\(item.before)” → “\(item.after)”")
         }
     }
 
@@ -1326,7 +1396,20 @@ enum CLI {
 
     private static func revertAll(_ invocation: Invocation) throws {
         let (loaded, interview, _) = try target(invocation)
-        try make(.revertAll, of: interview, in: loaded, invocation)
+        try make(invocation.flags.contains("--smoothing") ? .revertSmoothing : .revertAll, of: interview, in: loaded, invocation)
+    }
+
+    private static func smooth(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let id = interview.id.uuidString
+        let timeout = try timeout(of: invocation)
+        let reply = try change(Agent.Request(kind: .smooth, path: loaded.url.canonicalPath, interview: id), of: loaded.url)
+        var interviews = reply.project?.interviews.filter { $0.id == id } ?? []
+        if invocation.flags.contains("--wait") {
+            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
+        }
+        try report(interviews, of: loaded.url, json: invocation.json)
     }
 
     private static func setSpeaker(_ invocation: Invocation) throws {

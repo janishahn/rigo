@@ -7,16 +7,16 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 6
+    static let protocolVersion = 7
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
     static let launchedKey = "launchedByAgent"
 
-    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe and the cleanup
-    /// in Settings, and how far the player goes back when it resumes ("Rewind on Resume").
+    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe, the cleanup
+    /// and the smoothing in Settings, and how far the player goes back when it resumes ("Rewind on Resume").
     static let settings: [(name: String, values: [String])] = [
-        ("cohere", ["on", "off"]), ("cleanup", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
+        ("cohere", ["on", "off"]), ("cleanup", ["on", "off"]), ("smooth", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
     ]
 
     /// A setting's value as the app has it.
@@ -24,6 +24,7 @@ enum Agent {
         switch name {
         case "cohere": Transcriber.cohere ? "on" : "off"
         case "cleanup": Transcriber.cleanup ? "on" : "off"
+        case "smooth": Transcriber.smooth ? "on" : "off"
         default: String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
         }
     }
@@ -33,6 +34,7 @@ enum Agent {
         switch name {
         case "cohere": UserDefaults.standard.set(value == "on", forKey: Transcriber.cohereKey)
         case "cleanup": UserDefaults.standard.set(value == "on", forKey: Transcriber.cleanupKey)
+        case "smooth": UserDefaults.standard.set(value == "on", forKey: Transcriber.smoothKey)
         default: UserDefaults.standard.set(Double(value)!, forKey: "resumeRewind")
         }
     }
@@ -44,6 +46,8 @@ enum Agent {
             /// place if one is given, in front of the user.
             case open
             case add, retry
+            /// Smooths an interview's transcript, as its Smooth does.
+            case smooth
             /// Removes an interview, stopping its transcription.
             case remove
             /// Changes a setting of the app (`Agent.settings`).
@@ -57,7 +61,7 @@ enum Agent {
         var path: String?
         /// For add: the recordings' files, absolute.
         var recordings: [String]?
-        /// For open, retry, remove, change, undo and history: the interview's id.
+        /// For open, retry, smooth, remove, change, undo and history: the interview's id.
         var interview: String?
         /// For open: the place to show, as recognized words (a paragraph or words) or a mark's address.
         var words: Range<Int>?
@@ -250,7 +254,7 @@ final class OpenProjects {
             let row = InterviewRow(document: window.document, interview: interview, transcriber: window.transcriber)
             let state =
                 window.transcriber.failures[interview.id] != nil ? "failed"
-                : window.transcriber.job(interview.id) != nil ? "working"
+                : window.transcriber.job(interview.id) != nil || window.transcriber.toSmooth.contains(interview.id) ? "working"
                 : interview.queued != nil ? "waiting" : "transcribed"
             return Agent.InterviewStatus(
                 id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text)
@@ -329,6 +333,26 @@ final class OpenProjects {
         guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
         else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         if window.transcriber.failures[id] != nil { window.transcriber.retry(id) }
+        return .success(status(of: window))
+    }
+
+    /// Smooths an interview's transcript, as its Smooth does; what was typed is stored first, and corrected paragraphs
+    /// stay as they are.
+    func smooth(_ interview: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
+        else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
+        guard let transcript = window.document.project.transcripts[id] else {
+            return .failure(Agent.Failure(message: "The interview has no transcript yet: it is waiting to be transcribed."))
+        }
+        guard transcript.smoothing == nil else {
+            return .failure(Agent.Failure(message: "The transcript is smoothed already; `rigo review list --kind smoothing` lists the changes."))
+        }
+        guard transcript.language == .german else {
+            return .failure(Agent.Failure(message: "The smoothing is for German transcripts only."))
+        }
+        window.storeEdits()
+        window.transcriber.smooth(id)
         return .success(status(of: window))
     }
 
@@ -625,6 +649,11 @@ enum AgentServer {
             }
         case .retry:
             switch onMain({ OpenProjects.shared.retry(request.interview, in: path) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let project): return Agent.Reply(project: project)
+            }
+        case .smooth:
+            switch onMain({ OpenProjects.shared.smooth(request.interview, in: path) }) {
             case .failure(let failure): return Agent.Reply(error: failure.message)
             case .success(let project): return Agent.Reply(project: project)
             }

@@ -166,7 +166,7 @@ struct ProjectView: View {
                 if interview.queued != nil || transcriber.finished.contains(id) {
                     ProgressDetail(document: document, interview: interview, transcriber: transcriber)
                 } else {
-                    EditorView(document: document, id: id, editor: editor, showsOriginal: showsOriginal)
+                    EditorView(document: document, id: id, editor: editor, transcriber: transcriber, showsOriginal: showsOriginal)
                         .id(id)
                 }
             } else {
@@ -402,6 +402,7 @@ struct InterviewRow: View {
             switch job.stage {
             case .downloading, .downloadingJudge, .downloadingCohere: step = String(localized: "Downloading speech models")
             case .downloadingCleanup: step = String(localized: "Downloading the cleanup model")
+            case .downloadingSmoothing: step = String(localized: "Downloading the smoothing model")
             case _ where job.kind == .dictionaryCheck: step = String(localized: "Checking the dictionary")
             case _ where job.kind == .laughter: return (String(localized: "Listening for laughter"), false, nil)
             case .preparing: step = String(localized: "Loading models")
@@ -411,6 +412,7 @@ struct InterviewRow: View {
             case .findingSpeakers: step = String(localized: "Telling speakers apart")
             case .checkingWords: step = String(localized: "Checking words")
             case .cleaningUp: step = String(localized: "Cleaning up")
+            case .smoothing: step = String(localized: "Smoothing")
             }
             let fraction = job.stage.fraction
             return (fraction.map { step + " · " + ProgressDetail.percent($0) } ?? step, false, fraction)
@@ -538,7 +540,7 @@ struct ProgressDetail: View {
     let transcriber: Transcriber
     @State private var sawDownload = false
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
-    @State private var settings: (cohere: Bool, cleanup: Bool)?
+    @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
     @State private var height: CGFloat = 0
 
@@ -548,8 +550,9 @@ struct ProgressDetail: View {
     static let judgeMegabytes = 36.0
     static let cohereMegabytes = 2421.0
     static let cleanupMegabytes = 581.0
+    static let smoothingMegabytes = 5179.0
 
-    enum Step: CaseIterable { case download, load, transcribe, words, retranscribe, speakers, cleanup, done }
+    enum Step: CaseIterable { case download, load, transcribe, words, retranscribe, speakers, cleanup, smooth, done }
     enum State { case todo, now, done, failed }
 
     var body: some View {
@@ -589,14 +592,14 @@ struct ProgressDetail: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage, initial: true) { _, stage in
-            if let job { settings = (job.cohere, job.cleanup) }
+            if let job { settings = (job.cohere, job.cleanup, job.smooth) }
             switch stage {
             case .downloading, .downloadingJudge, .downloadingCohere: sawDownload = true
             default: break
             }
         }
         .task(id: interview.id) {
-            settings = job.map { ($0.cohere, $0.cleanup) }
+            settings = job.map { ($0.cohere, $0.cleanup, $0.smooth) }
             let loaded = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
             // Another interview may have been chosen while it was read.
             guard !Task.isCancelled else { return }
@@ -618,6 +621,7 @@ struct ProgressDetail: View {
         return Step.allCases.filter { step in
             (step != .download || download) && (step != .retranscribe || (settings?.cohere ?? Transcriber.cohere))
                 && (step != .cleanup || (settings?.cleanup ?? Transcriber.cleanup))
+                && (step != .smooth || (settings?.smooth ?? Transcriber.smooth))
         }
     }
 
@@ -638,6 +642,7 @@ struct ProgressDetail: View {
         case .findingSpeakers: return .speakers
         case .checkingWords: return .words
         case .downloadingCleanup, .cleaningUp: return .cleanup
+        case .downloadingSmoothing, .smoothing: return .smooth
         case nil: return nil
         }
     }
@@ -656,9 +661,10 @@ struct ProgressDetail: View {
         }
         switch job?.stage {
         case .transcribing(let fraction): return .transcribing(fraction)
-        case .checkingWords(let fraction), .retranscribing(let fraction), .findingSpeakers(let fraction), .cleaningUp(let fraction):
+        case .checkingWords(let fraction), .retranscribing(let fraction), .findingSpeakers(let fraction), .cleaningUp(let fraction),
+            .smoothing(let fraction):
             return .underlining(fraction ?? 0)
-        case .downloadingCleanup: return .underlining(0)
+        case .downloadingCleanup, .downloadingSmoothing: return .underlining(0)
         default: return .waiting
         }
     }
@@ -703,13 +709,16 @@ struct ProgressDetail: View {
         case .downloadingCohere(let fraction): return download(fraction, Self.cohereMegabytes)
         case .downloadingCleanup(let fraction):
             return String(localized: "Downloading the model") + " · " + download(fraction, Self.cleanupMegabytes)
+        case .downloadingSmoothing(let fraction):
+            return String(localized: "Downloading the model") + " · " + download(fraction, Self.smoothingMegabytes)
+        case .smoothing(nil): return String(localized: "Loading the smoothing model…")
         case .preparing: return nil
         case .retranscribing(nil): return String(localized: "Loading Cohere Transcribe…")
         case .findingSpeakers(nil): return String(localized: "Loading the speaker model…")
         case .checkingWords(nil): return String(localized: "Loading the speech recognizer…")
         case .cleaningUp(nil): return String(localized: "Loading the cleanup model…")
         case .transcribing(let fraction), .retranscribing(let fraction?), .findingSpeakers(let fraction?),
-            .checkingWords(let fraction?), .cleaningUp(let fraction?):
+            .checkingWords(let fraction?), .cleaningUp(let fraction?), .smoothing(let fraction?):
             return Self.percent(fraction) + " · " + left
         }
     }
@@ -722,7 +731,8 @@ struct ProgressDetail: View {
         let transcript = document.project.transcripts[interview.id]
         let skipped = state == .done
             && (step == .words && transcript.map { $0.alternatives == nil } == true
-                || step == .cleanup && transcript.map { $0.cleanup == nil } == true)
+                || step == .cleanup && transcript.map { $0.cleanup == nil } == true
+                || step == .smooth && transcript.map { $0.smoothing == nil } == true)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Group {
                 switch state {
@@ -746,7 +756,7 @@ struct ProgressDetail: View {
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
                 if skipped {
                     Group {
-                        if step == .cleanup && transcript?.language == .german {
+                        if (step == .cleanup || step == .smooth) && transcript?.language == .german {
                             Text("Model couldn’t be downloaded or loaded")
                         } else {
                             Text("Not available for this language yet")
@@ -774,6 +784,7 @@ struct ProgressDetail: View {
         case .speakers: String(localized: "Telling speakers apart")
         case .words: String(localized: "Checking words")
         case .cleanup: String(localized: "Cleaning up")
+        case .smooth: String(localized: "Smoothing")
         case .done: String(localized: "Done")
         }
     }

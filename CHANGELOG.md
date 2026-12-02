@@ -5,6 +5,9 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+### Added
+- German transcripts can be smoothed for reading by Gemma 4, a language model on the Mac (5.2 GB, downloaded once): after each transcription with "Smooth transcripts for reading" in Settings, off by default, or with Smooth above the transcript. Each change can be taken back on its own, a change that may alter what was said is held back, and the recognized words, your corrections and "Show original transcript" stay as they are. `rigo smooth` and `rigo review list --kind smoothing` do the same from the command line.
+
 ### Changed
 - 18 interface strings in English and German read plainer, among them the Settings descriptions, the agent command's row, the messages on quitting and stopping, and the errors.
 - While the speech models download, the line under Downloading speech models that said each model downloads only once is gone.

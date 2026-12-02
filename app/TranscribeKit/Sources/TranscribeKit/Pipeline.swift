@@ -38,6 +38,11 @@ public enum Pipeline {
         /// Everything else is done: how much of the transcript the cleanup has gone through, or nil while its model
         /// loads.
         case cleaningUp(Double?)
+        /// The first smoothing only, after the cleanup: downloading its model (`Gemma`), about 5.2 GB.
+        case downloadingSmoothing(Double)
+        /// The cleanup is done: how much of the transcript the smoothing has gone through, or nil while its model
+        /// loads.
+        case smoothing(Double?)
     }
 
     /// Parakeet's decoder runs on the CPU while its encoder runs on the Neural Engine. Six chunk workers instead of
@@ -52,10 +57,12 @@ public enum Pipeline {
     /// and its words replace Parakeet's there (`Cohere`). With dictionary terms, it then finds the words that may be
     /// one of them and judges them against the audio, in `matches`; it does the same for names the transcript has
     /// more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
-    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded.
+    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded, and with
+    /// `smooth` smoothed (`Smoother`), likewise.
     /// Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph.
     public static func transcribe(
         _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false, cleanup: Bool = false,
+        smooth: Bool = false,
         stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
@@ -188,6 +195,7 @@ public enum Pipeline {
         transcript.alternatives = alternatives
         transcript.laughs = await laughs
         transcript.cleanup = cleanup ? try await cleanedUp(transcript, stage: stage) : nil
+        transcript.smoothing = smooth ? try await smoothed(transcript, stage: stage) : nil
         return transcript
     }
 
@@ -227,6 +235,21 @@ public enum Pipeline {
                 let model = try Tagger(directory: ModelFiles.cleanup.directory, adapter: Cleanup.adapter)
                 return try Cleanup.cleanup(of: transcript, model: model) { stage(.cleaningUp($0)) }
             }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
+    }
+
+    /// The smoothing of a German transcript, or nil without its model or when it fails: the transcript stays as
+    /// cleaned up.
+    static func smoothed(_ transcript: Transcript, stage: @escaping @Sendable (Stage) -> Void) async throws
+        -> Transcript.Smoothing?
+    {
+        guard transcript.language == .german else { return nil }
+        do {
+            return try await smoothing(of: transcript, stage: stage)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -372,6 +395,25 @@ public enum Pipeline {
     public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }
     public static var cohereIsDownloaded: Bool { ModelFiles.cohere.areDownloaded }
     public static var cleanupIsDownloaded: Bool { ModelFiles.cleanup.areDownloaded }
+    public static var smoothingIsDownloaded: Bool { ModelFiles.gemma.areDownloaded }
+
+    /// The smoothing of a transcript's paragraphs that have no correction (`Smoother`), downloading its model the
+    /// first time. Cancelling the calling task stops it within a piece of a paragraph.
+    public static func smoothing(of transcript: Transcript, stage: @escaping @Sendable (Stage) -> Void) async throws
+        -> Transcript.Smoothing
+    {
+        if !ModelFiles.gemma.areDownloaded {
+            try await ModelFiles.gemma.download { stage(.downloadingSmoothing($0)) }
+        }
+        try Task.checkCancellation()
+        stage(.smoothing(nil))
+        defer { Memory.clearCache() }
+        // MLX's errors would otherwise end the app.
+        return try withError {
+            let model = try Gemma(directory: ModelFiles.gemma.directory)
+            return try Smoother.smoothing(of: transcript, model: model) { stage(.smoothing($0)) }
+        }
+    }
 
     /// Deletes the models that earlier versions of the app downloaded into its own folder and this one does not use:
     /// the folders of the commits they used. Parakeet v3, which they had FluidAudio download into its folder, stays:
