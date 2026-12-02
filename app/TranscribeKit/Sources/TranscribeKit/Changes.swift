@@ -121,11 +121,15 @@ extension InterviewState {
             return out
         }
         // The smoothing's changes the step applied or took back, first, so corrections compare with the text they
-        // were written over.
+        // were written over. A paragraph corrected since, as an accepted dictionary term corrects it, reads the
+        // change as it is again where it still reads as the step left it.
         if let o = old.smoothing?.changes, let n = new.smoothing?.changes, now.smoothing?.changes.count == o.count,
             n.count == o.count
         {
-            for i in o.indices where o[i].state != n[i].state { now.smoothing!.changes[i].state = o[i].state }
+            for i in o.indices where o[i].state != n[i].state {
+                let since = now.edits.filter { $0.words.overlaps(o[i].words) } != new.edits.filter { $0.words.overlaps(o[i].words) }
+                if !since || (try? now.set(smoothing: i, to: o[i].state)) == nil { now.smoothing!.changes[i].state = o[i].state }
+            }
         }
         // A change of speakers only moved text between paragraphs. When something changed that text since, as an
         // accepted dictionary term does, the text as it reads now goes into the paragraphs as they were.
@@ -159,9 +163,10 @@ extension InterviewState {
             for edit in gone where !merged.contains(edit.words) {
                 if let i = now.edits.firstIndex(of: edit) { now.edits.remove(at: i) }
             }
+            // One the smoothing reads as since, leaving out the same words, is not a correction any more.
             for edit in back where !merged.contains(edit.words) {
                 now.edits.removeAll { $0.words.overlaps(edit.words) }
-                now.edits.append(edit)
+                if edit.text != now.baseText(edit.words) { now.edits.append(edit) }
             }
         }
         now.confirmed.subtract(new.confirmed.subtracting(old.confirmed))

@@ -194,11 +194,33 @@ import Testing
         #expect(t.wordCorrections(in: t.paragraphs[5]).isEmpty)
     }
 
+    /// Undo and redo give back a change, also where the paragraph changed since: a revert undone brings the change's
+    /// text back where the dictionary check has corrected the paragraph since, and keeps that correction; a deletion
+    /// redone that the smoothing has made since is no correction.
     @Test func undoGivesBackTheChange() throws {
         let start = try Fixture.smoothed.state()
         var state = start
         try state.apply(.mark("r40", .revert))
         #expect(text(state, at: 37) == "Wie haben Sie das erlebt?")
         #expect(state.undoing(start, state) == start)
+
+        var reverted = start
+        try reverted.apply(.mark("r24-26", .revert))
+        var now = reverted
+        now.transcript!.add(match: Transcript.Match(words: 16..<17, text: "Papa", term: "Papa", margin: 5))
+        now.transcript!.acceptClearMatches()
+        #expect(text(now, at: 15) == "Mein Papa war bei der Forschunk. Die Forschunk hat uns geholfen.")
+        let undone = now.undoing(start, reverted)
+        #expect(text(undone, at: 15) == "Mein Papa war bei der Forschunk. Die Forschunk half uns.")
+        #expect(undone.transcript!.smoothing!.changes[1].state == .applied)
+
+        let cleaned = try Fixture.cleaned.state()
+        var deleted = cleaned
+        try deleted.apply(.words(38..<39, ""))
+        var later = deleted.undoing(cleaned, deleted)
+        later.transcript!.add(smoothing: Transcript.Smoothing(model: "test", changes: [.init(words: 38..<39, text: "", state: .applied)]))
+        let redone = later.undoing(deleted, cleaned)
+        #expect(text(redone, at: 37) == "Wie Sie das erlebt?")
+        #expect(!redone.transcript!.edits.contains { $0.words.contains(38) })
     }
 }

@@ -20,6 +20,8 @@ import TranscribeKit
         var heard: [Transcript.Laugh] = []
         var smoothed = false
         for step in 0..<Self.steps {
+            let previous = session.state
+            var target: InterviewState?
             let roll = Double.random(in: 0..<1, using: &r)
             var did: String
             if roll < 0.62 {
@@ -50,12 +52,14 @@ import TranscribeKit
             } else if roll < 0.77 {
                 let entry = session.undo()
                 did = "undo"
+                target = entry?.before
                 if let entry, !session.outside {
                     #expect(normalized(session.state) == normalized(entry.before), "seed \(seed) step \(step): undo: \(differences(session.state, entry.before)) after \(log.suffix(6))")
                 }
             } else if roll < 0.87 {
                 let entry = session.redo()
                 did = "redo"
+                target = entry?.after
                 if let entry, !session.outside {
                     #expect(normalized(session.state) == normalized(entry.after), "seed \(seed) step \(step): redo: \(differences(session.state, entry.after)) after \(log.suffix(6))")
                 }
@@ -69,6 +73,7 @@ import TranscribeKit
             }
             log.append("\(step): \(did)")
             checkInvariants(session.state, original: session.original, step: "seed \(seed) step \(step) (\(did))")
+            checkSmoothingFollows(from: previous, to: session.state, target: target, step: "seed \(seed) step \(step) (\(did)) after \(log.suffix(6))")
         }
         // A term the dictionary check accepts now, after the last change, is kept when the history is taken back.
         let accepted = mixed ? acceptOutside(&session, term: "Steiger", using: &r) : []
@@ -135,11 +140,11 @@ func randomChange(_ state: InterviewState, seen: inout Seen, using r: inout Seed
     let paragraphs = t.paragraphs
     let current = Set(paragraphs.map(\.words))
     let p = r.pick(paragraphs)!
-    // The smoothing's changes that are not applied have no mark, but an address.
+    // The smoothing's changes that are not applied, or that were typed over, have no mark, but an address.
     let marks = paragraphs.flatMap { paragraph in
         let tokens = t.tokens(of: paragraph)
         return t.marks(in: paragraph, tokens: tokens).map { t.address(of: $0, in: paragraph, tokens: tokens) }
-    } + (t.smoothing?.changes ?? []).filter { $0.state != .applied }.map {
+    } + (t.smoothing?.changes ?? []).map {
         $0.words.count == 1 ? "r\($0.words.lowerBound)" : "r\($0.words.lowerBound)-\($0.words.upperBound - 1)"
     }
     defer {
@@ -346,13 +351,57 @@ func randomSmoothing(_ t: Transcript, using r: inout Seeded) -> Transcript.Smoot
     var changes: [Transcript.Smoothing.Change] = []
     for p in t.paragraphs where p.words.count >= 4 && r.chance(0.5) {
         let w = p.words.lowerBound + 1
-        switch Int.random(in: 0..<3, using: &r) {
-        case 0: changes.append(.init(words: w..<w + 1, text: "", state: .applied))
-        case 1: changes.append(.init(words: w..<w + 3, text: "zwei Wörter", state: .applied))
-        default: changes.append(.init(words: w..<w + 1, text: "Wort", state: r.chance(0.3) ? .held : .applied))
+        let change: Transcript.Smoothing.Change = switch Int.random(in: 0..<3, using: &r) {
+        case 0: .init(words: w..<w + 1, text: "", state: .applied)
+        case 1: .init(words: w..<w + 3, text: "zwei Wörter", state: .applied)
+        default: .init(words: w..<w + 1, text: "Wort", state: r.chance(0.3) ? .held : .applied)
         }
+        // As the smoothing sends only the words the cleanup kept.
+        if change.words.allSatisfy({ t.cleanup?[$0] != "" }) { changes.append(change) }
     }
     return Transcript.Smoothing(model: "test", changes: changes)
+}
+
+/// What a smoothing change's words read as now, in their paragraph, with words typed among them, and whether the
+/// paragraph has a correction; nil where they are in two paragraphs, or where the change leaves out all the
+/// paragraph would read, so that it reads the words as recognized.
+func reading(of c: Int, in t: Transcript) -> (text: String, corrected: Bool)? {
+    let change = t.smoothing!.changes[c]
+    guard let p = t.paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }),
+        p.words.contains(change.words.upperBound - 1)
+    else { return nil }
+    var uncorrected = t
+    uncorrected.edits = []
+    let shown = uncorrected.tokens(of: p).filter { $0.recognized.overlaps(change.words) }
+    if change.state == .applied, !shown.isEmpty, shown.allSatisfy({ $0.smoothed == nil }) { return nil }
+    let tokens = t.tokens(of: p)
+    let at = tokens.indices.filter { tokens[$0].recognized.overlaps(change.words) }
+    let text = at.isEmpty ? "" : tokens[at.first!...at.last!].map(\.word.text).joined(separator: " ")
+    return (text, t.edits.contains { $0.words == p.words })
+}
+
+/// What a smoothing change's words read as in its state: its text where it is applied, else the words as cleaned up.
+func expected(_ c: Int, in t: Transcript) -> String {
+    let change = t.smoothing!.changes[c]
+    return change.state == .applied ? change.text.split(whereSeparator: \.isWhitespace).joined(separator: " ") : t.smoothing(c).before
+}
+
+/// A smoothing change whose state a step changed reads as its new state, where it read as its old one before, unless
+/// the step put a dictionary term on its words, or it gave back a `target` state, of undo or redo, in which someone
+/// had typed over them.
+func checkSmoothingFollows(from before: InterviewState, to after: InterviewState, target: InterviewState?, step: String) {
+    guard let old = before.transcript, let new = after.transcript, let o = old.smoothing?.changes,
+        let n = new.smoothing?.changes, o.count == n.count
+    else { return }
+    for c in o.indices where o[c].state != n[c].state {
+        let termed = new.matches.contains { m in
+            m.state == .accepted && m.words.overlaps(n[c].words) && !old.matches.contains { $0.words == m.words && $0.state == .accepted }
+        }
+        let typed = target?.transcript.map { t in reading(of: c, in: t).map { $0.text != expected(c, in: t) } ?? true } ?? false
+        guard !termed, !typed, let was = reading(of: c, in: old), was.text == expected(c, in: old), let now = reading(of: c, in: new)
+        else { continue }
+        #expect(now.text == expected(c, in: new), "\(step): r\(n[c].words) is \(n[c].state) but reads “\(now.text)”")
+    }
 }
 
 /// The corrections the window carries further on after a change, as `Agent` asks for them with `--fix-later`.

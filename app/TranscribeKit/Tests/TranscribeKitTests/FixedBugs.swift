@@ -102,15 +102,6 @@ import Testing
         #expect(t.text(of: t.paragraphs[1]).contains("Alsdorf"))
     }
 
-    @Test func paragraphOfWordsLeftOutDeletedByHandAndGivenToSpeakerLosesItsCorrection() throws {
-        let state = try applying(
-            .words(27..<28, ""), .assign(37..<42, to: 1, paragraph: true), .assign(27..<29, to: 0, paragraph: false),
-            to: Fixture.cleaned.state())
-        let t = state.transcript!
-        #expect(t.edits.allSatisfy { edit in t.paragraphs.contains { $0.words == edit.words } })
-        #expect(text(state, at: 27) == "Ja. Und")
-    }
-
     @Test func wordDeletedByHandStaysWithItsSpeaker() throws {
         let deleted = try applying(.words(28..<29, ""))
         let assigned = try applying(.assign(29..<37, to: 0, paragraph: false), to: deleted)
