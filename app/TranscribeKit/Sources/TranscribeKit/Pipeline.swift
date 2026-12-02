@@ -110,10 +110,9 @@ public enum Pipeline {
         // Laughter takes seconds, and the transcription goes on without it.
         async let laughs = try? Laughter.laughs(in: audio)
 
-        let windows = Judge.Windows()
+        let windows = Judge.Windows(keepingFeatures: judging)
         // Parakeet's models go before Cohere's load.
-        let result = try await recognize(
-            audio, models: consume asrModels, encoderOutput: judging ? windows : nil, stage: stage)
+        let result = try await recognize(audio, models: consume asrModels, encoderOutput: windows, stage: stage)
         var recognized = words(result.tokenTimings ?? []).map {
             Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
         }
@@ -130,17 +129,23 @@ public enum Pipeline {
             wordsProgress.withLock { $0.reporting = false }
             try Task.checkCancellation()
         }
+        var replaced: [Range<Double>] = []
         if cohere {
-            recognized = try await retranscribed(recognized, heard: heard?.words, recording: recording, stage: stage)
+            (recognized, replaced) = try await retranscribed(
+                recognized, heard: heard?.words, recording: recording, stage: stage)
         }
         stage(.findingSpeakers(speakersProgress.withLock {
             $0.reporting = true
             return $0.fraction
         }))
 
+        let (turns, probabilities, speakerCount) = try await speakers
+        let assigned = Self.speakers(of: recognized, probabilities: probabilities, speakers: speakerCount)
+        for i in recognized.indices { recognized[i].speaker = assigned[i] }
+        recognized = withoutWindowEnds(recognized, windowEnds: windows.ends, outside: replaced)
+
         let transcribed = recognized, heardWords = heard
         async let opinion = Self.opinion(on: transcribed, heard: heardWords)
-        let (turns, probabilities, speakerCount) = try await speakers
         let checked = await opinion
         let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
         do {
@@ -177,14 +182,8 @@ public enum Pipeline {
             }
         }
         try Task.checkCancellation()
-        let assigned = Self.speakers(of: recognized, probabilities: probabilities, speakers: speakerCount)
-        let words = zip(recognized, assigned).map { word, speaker in
-            var word = word
-            word.speaker = speaker
-            return word
-        }
         var transcript = Transcript(
-            recording: audio.lastPathComponent, duration: result.duration, words: words, turns: turns)
+            recording: audio.lastPathComponent, duration: result.duration, words: recognized, turns: turns)
         transcript.matches = matches + nameMatches
         transcript.alternatives = alternatives
         transcript.laughs = await laughs
@@ -236,14 +235,14 @@ public enum Pipeline {
     }
 
     /// The words with Cohere's in place of the stretches Parakeet is least sure of (`Cohere.unsure`), where Cohere
-    /// knows their language.
+    /// knows their language, and the times of the stretches whose words it changed, from their `Cohere.clip`.
     static func retranscribed(
         _ words: [Transcript.Word], heard: [SecondOpinion.Word]?, recording: @Sendable () async throws -> [Float],
         stage: @escaping @Sendable (Stage) -> Void
-    ) async throws -> [Transcript.Word] {
+    ) async throws -> (words: [Transcript.Word], replaced: [Range<Double>]) {
         guard let language = Cohere.language(of: words), case let unsure = Cohere.unsure(words, heard: heard),
             !unsure.isEmpty
-        else { return words }
+        else { return (words, []) }
         stage(.retranscribing(nil))
         let retranscribed = try Cohere.retranscribe(
             words, stretches: unsure, samples: try await recording(), language: language,
@@ -251,7 +250,11 @@ public enum Pipeline {
         ) { stage(.retranscribing($0)) }
         // MLX would otherwise keep the model's freed buffers, up to 2 GB, for reuse.
         Memory.clearCache()
-        return retranscribed
+        let replaced = unsure.map { Cohere.clip($0, of: words) }.map { $0.from..<$0.to }.filter { clip in
+            let texts = { (words: [Transcript.Word]) in words.filter { clip.contains($0.start) }.map(\.text) }
+            return texts(retranscribed) != texts(words)
+        }
+        return (retranscribed, replaced)
     }
 
     /// What Apple heard, in the language of the words, or nil where there is no second opinion: a language it does not
@@ -335,16 +338,15 @@ public enum Pipeline {
         return try AsrModels.loadLocal(from: ModelFiles.parakeet.directory, version: .v3)
     }
 
-    /// Runs Parakeet over the recording, reporting its progress. `encoderOutput` collects the encoder windows for the
-    /// judge.
+    /// Runs Parakeet over the recording, reporting its progress. `encoderOutput` collects the encoder windows.
     static func recognize(
-        _ audio: URL, models: AsrModels, encoderOutput: Judge.Windows?, stage: @escaping @Sendable (Stage) -> Void
+        _ audio: URL, models: AsrModels, encoderOutput: Judge.Windows, stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> ASRResult {
         let version = AsrModelVersion.v3
         let asr = AsrManager(
             config: ASRConfig(
                 tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize,
-                parallelChunkConcurrency: parakeetWorkers, encoderOutputHandler: encoderOutput.map { $0.add }))
+                parallelChunkConcurrency: parakeetWorkers, encoderOutputHandler: encoderOutput.add))
         try await asr.loadModels(models)
         let progress = await asr.transcriptionProgressStream
         let reporter = Task {
@@ -503,6 +505,28 @@ public enum Pipeline {
             return true
         }
         return tagged.filter { word, n in n >= 2 && 2 * n >= occurrences[word, default: 0] }.keys.sorted()
+    }
+
+    /// The words without the sentence ends Parakeet writes because a window of the recording it hears ends there,
+    /// while the sentence goes on in the next window: a word's ".", "?" or "!" goes when a window ends within 0.5 s
+    /// after it and the next word, of the same speaker, follows within 2 s in lowercase. Words in the stretches Cohere
+    /// `replaced` keep Cohere's marks. On the benchmark's oral history and interviews, the references judge 117 of
+    /// these changes and 89 of them right; with Cohere on, on the full Zenodo and Forschergeist sets, 27 of 27.
+    static func withoutWindowEnds(
+        _ words: [Transcript.Word], windowEnds: [Double], outside replaced: [Range<Double>]
+    ) -> [Transcript.Word] {
+        var words = words
+        for i in words.indices.dropLast() {
+            let (word, next) = (words[i], words[i + 1])
+            guard Sentence.ends(word.text), Sentence.startsLowercase(next.text), word.speaker == next.speaker,
+                next.start - word.end < 2, !replaced.contains(where: { $0.contains(word.start) }),
+                let end = windowEnds.first(where: { $0 >= word.end }), end - word.end <= 0.5
+            else { continue }
+            let closing = word.text.reversed().prefix { "\"'»«“”)".contains($0) }
+            let mark = word.text.dropLast(closing.count)
+            words[i].text = String(mark.reversed().drop { ".?!".contains($0) }.reversed()) + closing.reversed()
+        }
+        return words
     }
 
     /// Each word's speaker: the likeliest run of speakers through the words, by each speaker's mean probability over
