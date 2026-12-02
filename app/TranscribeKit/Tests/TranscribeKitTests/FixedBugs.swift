@@ -288,6 +288,9 @@ import Testing
             Pipeline.withoutWindowEnds(words, windowEnds: ends, outside: replaced).map(\.text).joined(separator: " ")
         }
         #expect(text([3, 7], []) == "Ein Jahr Zeit sich zu orientieren bzw. zu lernen.")
+        words[2].text = "Zeit.)"
+        #expect(text([3, 7], []).contains("Zeit) sich"))
+        words[2].text = "Zeit."
         // Not where the window ends later, in a stretch Cohere replaced, or before another speaker.
         #expect(text([3.5], []).contains("Zeit."))
         #expect(text([3], [1.5..<3]).contains("Zeit."))

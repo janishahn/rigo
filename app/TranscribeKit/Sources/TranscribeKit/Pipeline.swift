@@ -522,7 +522,9 @@ public enum Pipeline {
                 next.start - word.end < 2, !replaced.contains(where: { $0.contains(word.start) }),
                 let end = windowEnds.first(where: { $0 >= word.end }), end - word.end <= 0.5
             else { continue }
-            words[i].text = String(word.text.reversed().drop { ".?!".contains($0) }.reversed())
+            let closing = word.text.reversed().prefix { "\"'»«“”)".contains($0) }
+            let mark = word.text.dropLast(closing.count)
+            words[i].text = String(mark.reversed().drop { ".?!".contains($0) }.reversed()) + closing.reversed()
         }
         return words
     }
