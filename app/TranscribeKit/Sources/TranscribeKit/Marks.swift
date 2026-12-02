@@ -112,10 +112,7 @@ extension Transcript {
                 let term = matches.first {
                     $0.source == .dictionary && $0.state == .accepted && $0.words == token.recognized && $0.text == text
                 }?.term
-                let original = base(paragraph.words).filter {
-                    !$0.recognized.isEmpty && token.recognized.contains($0.recognized.lowerBound)
-                }.map(\.word.text).joined(separator: " ")
-                marks.append(Mark(kind: .correction(original: original, term: term), tokens: j..<end))
+                marks.append(Mark(kind: .correction(original: token.replaced, term: term), tokens: j..<end))
                 j = end
                 continue
             }

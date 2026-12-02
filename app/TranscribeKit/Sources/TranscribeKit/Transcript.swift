@@ -243,6 +243,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         public var changed: Bool
         /// The applied smoothing change (`smoothing`) the word reads from, unless someone changed it.
         public var smoothed: Int?
+        /// For a changed word, the words without corrections that it and the words typed with it replace: of a
+        /// smoothing change that reads as other words, only those, though all share its recognized words.
+        var replaced = ""
 
         public init(word: Word, recognized: Range<Int>, changed: Bool, smoothed: Int? = nil) {
             self.word = word
@@ -515,7 +518,9 @@ public struct Transcript: Codable, Sendable, Equatable {
                 let word = Word(
                     text: typed[i], start: from + Double(n) * step, end: from + Double(n + 1) * step, confidence: 1,
                     speaker: paragraph.speaker)
-                out.append(Token(word: word, recognized: before..<after, changed: true))
+                var token = Token(word: word, recognized: before..<after, changed: true)
+                token.replaced = base[replaced].map(\.word.text).joined(separator: " ")
+                out.append(token)
             }
             new = run.upperBound
         }

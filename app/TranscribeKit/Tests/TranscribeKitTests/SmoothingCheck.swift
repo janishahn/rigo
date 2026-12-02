@@ -149,6 +149,17 @@ import Testing
         #expect(addresses.contains("r24-26") && addresses.contains("u23"), "\(addresses)")
     }
 
+    /// A correction of one word of a change that reads as fewer words reverts to that word alone.
+    @Test func correctionOfAWordOfAChangeRevertsToThatWord() throws {
+        var state = try Fixture.smoothed.state()
+        try state.apply(.text([.init(words: 15..<27, text: "Mein Vater war bei der Forschunk. Die Forschunk hilft uns.")]))
+        let t = state.transcript!, p = t.paragraphs[2], tokens = t.tokens(of: p)
+        let mark = try #require(t.marks(in: p, tokens: tokens).first { if case .correction = $0.kind { true } else { false } })
+        #expect(mark.kind == .correction(original: "half", term: nil))
+        try state.apply(.mark(t.address(of: mark, in: p, tokens: tokens), .revert))
+        #expect(text(state, at: 15) == "Mein Vater war bei der Forschunk. Die Forschunk half uns.")
+    }
+
     @Test func undoGivesBackTheChange() throws {
         let start = try Fixture.smoothed.state()
         var state = start
