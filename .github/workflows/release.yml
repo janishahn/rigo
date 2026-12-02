@@ -9,7 +9,6 @@ on:
       tag:
         description: "Tag to build and draft the release for (e.g. v0.2)"
         required: true
-  pull_request:
 
 permissions:
   contents: write
@@ -50,7 +49,7 @@ jobs:
         run: |
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PRODUCTS/Rigo.app/Contents/Info.plist")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" != pull_request ] && [ "v$version" != "$TAG" ]; then
+          if [ "v$version" != "$TAG" ]; then
             echo "::error::The app's version is $version (MARKETING_VERSION), but the tag is $TAG."
             exit 1
           fi
@@ -66,7 +65,6 @@ jobs:
           codesign --verify --deep --strict dist/unpacked/Rigo/Rigo.app
 
       - name: Take the release notes from the changelog
-        if: ${{ github.event_name != 'pull_request' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -81,7 +79,6 @@ jobs:
           fi
 
       - name: Draft the release
-        if: ${{ github.event_name != 'pull_request' }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
