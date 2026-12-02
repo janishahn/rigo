@@ -456,7 +456,13 @@ extension Transcript {
             return
         }
         guard let (paragraph, mark, tokens) = mark(at: address) else {
-            throw Refusal(message: "There is no mark \(address) any more; `rigo review list` lists the marks now.")
+            let numbered = paragraphs.flatMap { paragraph in
+                let tokens = tokens(of: paragraph)
+                return marks(in: paragraph, tokens: tokens).map { self.address(of: $0, in: paragraph, tokens: tokens) }
+            }.filter { $0.hasPrefix(address + ".") }
+            throw Refusal(message: numbered.isEmpty
+                ? "There is no mark \(address) any more; `rigo review list` lists the marks now."
+                : "\(numbered.count) corrections are on \(address) now: \(numbered.joined(separator: ", ")). Give one of these.")
         }
         switch (action, mark.kind) {
         case (.confirm, .uncertain(let words, _)):
@@ -653,7 +659,8 @@ extension Transcript {
 
     /// A mark's address: its kind's letter and the recognized words it is on, which stay the same while the text
     /// around them changes. Words added between others are `c41+` after word 41, or `c+42` at the start of the
-    /// paragraph that begins with word 42.
+    /// paragraph that begins with word 42. Corrections with the same recognized words, as words typed over some of
+    /// what a smoothing change reads as, are numbered in reading order: `c24-26.1`, `c24-26.2`.
     public func address(of mark: Mark, in paragraph: Paragraph, tokens: [Token]) -> String {
         let span = Self.span
         switch mark.kind {
@@ -662,9 +669,18 @@ extension Transcript {
         case .suggestion(let match): return "s" + span(matches[match].words)
         case .heard(let alternative): return "h" + span(alternatives![alternative].words)
         case .correction:
-            let replaced = tokens[mark.tokens.lowerBound].recognized
-            if !replaced.isEmpty { return "c" + span(replaced) }
-            return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
+            let name = { (replaced: Range<Int>) in
+                if !replaced.isEmpty { return "c" + span(replaced) }
+                return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
+            }
+            let named = name(tokens[mark.tokens.lowerBound].recognized)
+            // Each correction starts where changed words start, or change their recognized words.
+            let same = tokens.indices.filter { j in
+                tokens[j].changed && (j == 0 || !tokens[j - 1].changed || tokens[j - 1].recognized != tokens[j].recognized)
+                    && name(tokens[j].recognized) == named
+            }
+            guard same.count > 1, let n = same.firstIndex(of: mark.tokens.lowerBound) else { return named }
+            return named + ".\(n + 1)"
         }
     }
 
@@ -707,7 +723,9 @@ extension Transcript {
     public func wordCorrections(in paragraph: Paragraph) -> [Int: String] {
         let tokens = tokens(of: paragraph)
         var out: [Int: String] = [:]
-        for (j, token) in tokens.enumerated() where token.changed && token.recognized.count == 1 {
+        // Not a word one recognized word reads as among others, after a smoothing change.
+        for (j, token) in tokens.enumerated()
+        where token.changed && token.recognized.count == 1 && tokens.count(where: { $0.recognized == token.recognized }) == 1 {
             // Changed words next to each other replace their recognized words together.
             if (j == 0 || !tokens[j - 1].changed) && (j + 1 == tokens.count || !tokens[j + 1].changed) {
                 out[token.recognized.lowerBound] = token.word.text

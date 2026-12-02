@@ -160,6 +160,40 @@ import Testing
         #expect(text(state, at: 15) == "Mein Vater war bei der Forschunk. Die Forschunk half uns.")
     }
 
+    /// The fixture with "hat uns geholfen." (24-26) smoothed to `text`.
+    func smoothed(_ text: String) throws -> InterviewState {
+        var state = try Fixture.smoothed.state()
+        state.transcript!.smoothing!.changes[1].text = text
+        return state
+    }
+
+    /// Corrections of two words of a change that reads as other words share its recognized words, so they are
+    /// numbered, and each reverts on its own.
+    @Test func correctionsOfWordsOfAChangeHaveAddressesOfTheirOwn() throws {
+        var state = try smoothed("hat uns sehr geholfen.")
+        try state.apply(.text([.init(words: 15..<27, text: "Mein Vater war bei der Forschunk. Die Forschunk hatte uns sehr geholfen!")]))
+        let t = state.transcript!, p = t.paragraphs[2], tokens = t.tokens(of: p)
+        let corrections = t.marks(in: p, tokens: tokens).filter { if case .correction = $0.kind { true } else { false } }
+        #expect(corrections.map { t.address(of: $0, in: p, tokens: tokens) } == ["c24-26.1", "c24-26.2"])
+        let refusal = #expect(throws: Refusal.self) { try state.apply(.mark("c24-26", .revert)) }
+        #expect(refusal?.message.contains("c24-26.1, c24-26.2") == true)
+        try state.apply(.mark("c24-26.2", .revert))
+        #expect(text(state, at: 15) == "Mein Vater war bei der Forschunk. Die Forschunk hatte uns sehr geholfen.")
+        // A word typed over some of a change's words takes their time, not the whole change's.
+        let shown = state.transcript!.tokens(of: p)
+        #expect(zip(shown, shown.dropFirst()).allSatisfy { $0.word.end <= $1.word.start + 0.001 }, "\(shown.map { ($0.word.text, $0.word.start, $0.word.end) })")
+    }
+
+    /// A word typed over one of the words that one recognized word reads as is no correction of that word, which
+    /// fix-once would carry further.
+    @Test func wordOfAChangeOfOneWordIsNoWordCorrection() throws {
+        var state = try Fixture.smoothed.state()
+        state.transcript!.smoothing!.changes[4].text = "genau dies"
+        try state.apply(.text([.init(words: 37..<42, text: "Wie haben Sie so dies erlebt?")]))
+        let t = state.transcript!
+        #expect(t.wordCorrections(in: t.paragraphs[5]).isEmpty)
+    }
+
     @Test func undoGivesBackTheChange() throws {
         let start = try Fixture.smoothed.state()
         var state = start

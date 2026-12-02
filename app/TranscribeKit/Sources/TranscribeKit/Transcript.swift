@@ -510,9 +510,12 @@ public struct Transcript: Codable, Sendable, Equatable {
             }
             let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].recognized.lowerBound
             let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].recognized.upperBound
-            let from = before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
-            let to = before < after ? words[after - 1].end
-                : next < base.count ? words[base[next].recognized.lowerBound].start : recognized.last!.end
+            // The time of the words replaced, which may be a part of a smoothing change's words.
+            let from = !replaced.isEmpty ? base[replaced.lowerBound].word.start
+                : before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
+            let to = !replaced.isEmpty ? base[replaced.upperBound - 1].word.end
+                : before < after ? words[after - 1].end
+                : next < base.count ? base[next].word.start : recognized.last!.end
             let step = max(0, to - from) / Double(run.count)
             for (n, i) in run.enumerated() {
                 let word = Word(
