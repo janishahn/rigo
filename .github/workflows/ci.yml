@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: bench/uv.lock
+
+      - name: Install SwiftLint and ast-grep
+        run: brew install swiftlint ast-grep
+
+      - name: Download the Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      # Xcode's compilation cache is keyed on file contents, so it hits although checkout gives every file a new date.
+      # SwiftPM's .build is keyed on dates: FluidAudio comes from the cache with its dates, not a new clone.
+      - name: Restore the build cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/.build/cas
+            app/.build/xcode/SourcePackages
+            app/TranscribeKit/.build
+            vendor/FluidAudio
+          key: check-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-${{ github.sha }}
+          restore-keys: check-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-
+
+      - name: Set up FluidAudio
+        if: ${{ hashFiles('vendor/FluidAudio/Package.swift') == '' }}
+        run: ./vendor/fluidaudio.sh
+
+      - name: Check
+        run: |
+          printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\nCOMPILATION_CACHE_CAS_PATH = %s\n' "$PWD/app/.build/cas" > "$RUNNER_TEMP/ci.xcconfig"
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/ci.xcconfig" ./check
+
+      # Pull requests restore what main saved last, as only main saves.
+      - name: Save the build cache
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/.build/cas
+            app/.build/xcode/SourcePackages
+            app/TranscribeKit/.build
+            vendor/FluidAudio
+          key: ${{ steps.cache.outputs.cache-primary-key }}

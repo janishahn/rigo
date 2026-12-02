@@ -1,0 +1,116 @@
+name: Release
+
+# A version tag builds Rigo.zip and drafts its release. Each push to main builds Rigo.zip too, which shows a Release
+# build that fails before a tag does, and saves the compilation cache that the tag's build then reuses.
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and draft the release for (e.g. v0.2)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
+  PRODUCTS: app/.build/release/Build/Products/Release
+
+jobs:
+  release:
+    name: Build Rigo.zip and draft the release
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Download the Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: Restore the build cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/.build/release-cas
+            app/.build/release/SourcePackages
+            vendor/FluidAudio
+          key: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-${{ github.sha }}
+          restore-keys: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-
+
+      - name: Set up FluidAudio
+        if: ${{ hashFiles('vendor/FluidAudio/Package.swift') == '' }}
+        run: ./vendor/fluidaudio.sh
+
+      - name: Build the app
+        run: |
+          printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\nCOMPILATION_CACHE_CAS_PATH = %s\n' "$PWD/app/.build/release-cas" > "$RUNNER_TEMP/release.xcconfig"
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/release.xcconfig" xcodebuild -project app/Transcribe.xcodeproj \
+            -scheme Transcribe -skipPackagePluginValidation -configuration Release -derivedDataPath app/.build/release \
+            ARCHS=arm64 build
+
+      - name: Save the build cache
+        if: ${{ github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/.build/release-cas
+            app/.build/release/SourcePackages
+            vendor/FluidAudio
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Check that the app's version is the tag's
+        id: version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PRODUCTS/Rigo.app/Contents/Info.plist")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$RELEASE" = true ] && [ "v$version" != "$TAG" ]; then
+            echo "::error::The app's version is $version (MARKETING_VERSION), but the tag is $TAG."
+            exit 1
+          fi
+
+      - name: Pack Rigo.zip
+        run: |
+          mkdir -p dist/Rigo
+          cp -R "$PRODUCTS/Rigo.app" dist/Rigo/
+          cp LICENSE NOTICE THIRD-PARTY-NOTICES.md dist/Rigo/
+          (cd dist && ditto -c -k --keepParent Rigo Rigo.zip)
+          mkdir dist/unpacked
+          ditto -x -k dist/Rigo.zip dist/unpacked
+          codesign --verify --deep --strict dist/unpacked/Rigo/Rigo.app
+
+      - name: Take the release notes from the changelog
+        if: ${{ env.RELEASE == 'true' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            /^## \[/ { if (found) exit; found = index($0, heading) == 1; next }
+            /^\[[^]]+\]: / { exit }
+            found
+          ' CHANGELOG.md > dist/notes.md
+          if ! grep -q '[^[:space:]]' dist/notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION."
+            exit 1
+          fi
+
+      - name: Draft the release
+        if: ${{ env.RELEASE == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" dist/Rigo.zip --draft --verify-tag --title "Rigo $VERSION" --notes-file dist/notes.md
