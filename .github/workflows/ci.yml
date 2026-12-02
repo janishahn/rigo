@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: bench/uv.lock
+
+      - name: Install SwiftLint and ast-grep
+        run: brew install swiftlint ast-grep
+
+      - name: Download the Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: Set up FluidAudio
+        run: ./vendor/fluidaudio.sh
+
+      - name: Check
+        run: ./check

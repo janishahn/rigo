@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and draft the release for (e.g. v0.2)"
+        required: true
+  pull_request:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  PRODUCTS: app/.build/release/Build/Products/Release
+
+jobs:
+  draft:
+    name: Build and draft the release
+    runs-on: xcode-27
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Download the Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      - name: Set up FluidAudio
+        run: ./vendor/fluidaudio.sh
+
+      - name: Build the app
+        run: >-
+          xcodebuild -project app/Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation
+          -configuration Release -derivedDataPath app/.build/release build
+
+      - name: Check that the app's version is the tag's
+        id: version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PRODUCTS/Rigo.app/Contents/Info.plist")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != pull_request ] && [ "v$version" != "$TAG" ]; then
+            echo "::error::The app's version is $version (MARKETING_VERSION), but the tag is $TAG."
+            exit 1
+          fi
+
+      - name: Pack Rigo.zip
+        run: |
+          mkdir -p dist/Rigo
+          cp -R "$PRODUCTS/Rigo.app" dist/Rigo/
+          cp LICENSE NOTICE THIRD-PARTY-NOTICES.md dist/Rigo/
+          (cd dist && ditto -c -k --keepParent Rigo Rigo.zip)
+          mkdir dist/unpacked
+          ditto -x -k dist/Rigo.zip dist/unpacked
+          codesign --verify --deep --strict dist/unpacked/Rigo/Rigo.app
+
+      - name: Take the release notes from the changelog
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            /^## \[/ { if (found) exit; found = index($0, heading) == 1; next }
+            /^\[[^]]+\]: / { exit }
+            found
+          ' CHANGELOG.md > dist/notes.md
+          if ! grep -q '[^[:space:]]' dist/notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION."
+            exit 1
+          fi
+
+      - name: Draft the release
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" dist/Rigo.zip --draft --verify-tag --title "Rigo $VERSION" --notes-file dist/notes.md

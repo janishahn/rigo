@@ -68,6 +68,10 @@ commands.
 
 ## Commands
 
+CI runs `./check` on every pull request and every push to `main`, on GitHub's Xcode 27 runner
+(`.github/workflows/ci.yml`). The release gate needs the speech models and takes over the keyboard, so it runs on a Mac
+before the release PR (`releasing.md`).
+
 From the repository's root, after `./vendor/fluidaudio.sh` once in a fresh clone:
 
 ```bash
