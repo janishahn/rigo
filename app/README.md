@@ -48,7 +48,10 @@ confidence in its words is below 0.9457. On the benchmark's public interview sam
 stretches' time and the second 40 %. Apple's disagreement is the better guide even at the same share: it gives 14.8 %
 WER, against 15.1 % for a confidence cut-off of 0.95, which also takes 44 %. This step ("Transcribing
 unclear passages again") comes after Apple has listened and before the speakers. Words both models have keep Parakeet's
-times, and Cohere's other words share the time of the words they replace. On the public interview sample (3.3 hours),
+times, and Cohere's other words share the time of the words they replace. Cohere hears each stretch alone and writes it
+as a sentence, so at a stretch's edges its words take Parakeet's capital and sentence end (`Cohere.edges`): on the
+interview test set and the public sample, 122 of the 134 such changes the references judge are right. On the public
+interview sample (3.3 hours),
 Cohere brings the WER from 16.2 to 14.8 %, and from 19.9 to 18.5 % on oral history recorded far from the speakers; on
 the phone conversations from 12.7 to 12.2 % and from 14.2 to 14.1 %; on the interview test set from 6.3 to 6.2 %
 (`bench-run app+cohere`). Counting the words Apple left out, as earlier versions did, the interview test set went to

@@ -283,6 +283,26 @@ import Testing
         #expect(merged.map(\.text) == ["Das", "also", "war"] && merged[1].start <= merged[2].start)
     }
 
+    // MARK: Cohere's stretch edges
+
+    @Test func stretchCohereHeardAsASentenceKeepsOurFormAtItsEdges() {
+        let texts = ["Ich", "glaube,", "das", "liegt", "vielleicht", "daran,", "dass", "wir", "warten."]
+        let ours = texts.enumerated().map {
+            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
+        }
+        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
+        let edged = { (theirs: [String]) in
+            let merged = Cohere.merge(ours[2..<6], heard(theirs), from: 2, to: 6)
+            let words = Array(ours[..<2]) + merged + ours[6...]
+            let edged = Cohere.edges(words, replaced: [(2..<2 + merged.count, ours[2..<6])])
+            return edged.map(\.text).joined(separator: " ")
+        }
+        #expect(edged(["Das", "liegt", "wohl", "daran."]) == "Ich glaube, das liegt wohl daran, dass wir warten.")
+        // A last word only Cohere has loses its sentence's end before a lowercase word.
+        #expect(edged(["Das", "liegt", "vielleicht", "daran", "halt."])
+            == "Ich glaube, das liegt vielleicht daran halt dass wir warten.")
+    }
+
     // MARK: Words Apple and Cohere leave out
 
     @Test func wordsAppleLeftOutDoNotSendAStretchToCohere() {

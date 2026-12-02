@@ -9,6 +9,7 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 - 18 interface strings in English and German read plainer, among them the Settings descriptions, the agent command's row, the messages on quitting and stopping, and the errors.
 - While the speech models download, the line under Downloading speech models that said each model downloads only once is gone.
 - The cleanup no longer moves a left-out tag's "?" onto the sentence before it, or a sentence's end onto a word such as "und" or "weil"; it keeps the words that carry the end instead.
+- With Cohere on, a passage transcribed again no longer starts with a capital or ends a sentence in the middle of one.
 
 ## [0.1] - 2026-12-01
 
