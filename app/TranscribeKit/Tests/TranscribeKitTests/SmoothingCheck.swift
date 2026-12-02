@@ -102,6 +102,16 @@ import Testing
         #expect(all.transcript!.smoothing == start.transcript!.smoothing && text(all, at: 15) == text(start, at: 15))
     }
 
+    @Test func wordsSaidToBeRightWhileSmoothingAreNotChanged() throws {
+        let smoothed = try Fixture.smoothed.state().transcript!
+        var transcript = smoothed
+        transcript.smoothing = nil
+        transcript.confirmed.insert(40)
+        transcript.add(smoothing: smoothed.smoothing!)
+        let change = transcript.smoothing!.changes.first { $0.words == 40..<41 }
+        #expect(change?.state == .held && change?.reason == "confirmed")
+    }
+
     @Test func changesInACorrectedParagraphKeepTheCorrection() throws {
         let start = try Fixture.smoothed.state()
         var state = start
