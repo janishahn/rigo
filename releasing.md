@@ -34,10 +34,11 @@ tag goes on that PR's merge commit. Do not push release commits to `main` direct
 
 1. Create the annotated tag `vX.Y` on the merge commit on `main` (`git tag -a vX.Y -m vX.Y <merge-commit>`) and push
    the tag.
-2. The release workflow builds the app, packs `Rigo.zip` (the app with `LICENSE`, `NOTICE` and
-   `THIRD-PARTY-NOTICES.md`) and creates a draft release `vX.Y` with it, its notes taken from the changelog's section.
-   If the workflow fails after a fix on `main`, run it again from the Actions tab with the tag as input
-   (`gh workflow run release.yml -f tag=vX.Y`), as a tag push runs the workflow as it was at the tagged commit.
+2. The release workflow, which also builds `Rigo.zip` on each push to `main`, builds the app, packs `Rigo.zip` (the app
+   with `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.md`) and creates a draft release `vX.Y` with it, its notes taken
+   from the changelog's section. If the workflow fails after a fix on `main`, run it again from the Actions tab with the
+   tag as input (`gh workflow run release.yml -f tag=vX.Y`), as a tag push runs the workflow as it was at the tagged
+   commit.
 3. Download `Rigo.zip` from the draft, open the app and check it starts and shows the new version in About Rigo.
 4. Above the changelog notes in the draft, add how to install, as in the previous release, updated if the
    requirements or the model downloads changed. Then publish the draft, and confirm that it is marked as the latest

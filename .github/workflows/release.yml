@@ -13,7 +13,6 @@ on:
       tag:
         description: "Tag to build and draft the release for (e.g. v0.2)"
         required: true
-  pull_request:
 
 permissions:
   contents: write
@@ -65,7 +64,7 @@ jobs:
             ARCHS=arm64 build
 
       - name: Save the build cache
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         with:
           path: |

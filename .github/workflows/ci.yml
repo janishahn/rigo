@@ -60,7 +60,7 @@ jobs:
 
       # Pull requests restore what main saved last, as only main saves.
       - name: Save the build cache
-        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
+        if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v4
         with:
           path: |
