@@ -86,7 +86,8 @@ enum Cleanup {
     /// goes, and the new form of a word whose capital, sentence end or comma changes with it. Words that are `kept` or
     /// that `mayGo` refuses stay, and nothing goes where all would. A modal verb goes only with a form of "sagen" near
     /// it ("muss ich sagen"), a subject pronoun only with the word after it ("ich meine"), unless a punctuation mark
-    /// ends it or that word repeats it, and a set phrase ("das heißt") only as a whole.
+    /// ends it or that word repeats it, and a set phrase ("das heißt") only as a whole. Words that carry a sentence's
+    /// end stay where the end would move as a "?" or onto a word a sentence rarely ends on (`unfinished`).
     static func cleaned(_ words: [String], probabilities: [Float], kept: (Int) -> Bool) -> [Int: String] {
         var going = Set(words.indices.filter { probabilities[$0] > threshold && !kept($0) && mayGo(words, $0) })
         // Each rule only keeps words, which can undo what another let go: "ich" before a kept "das heißt".
@@ -110,6 +111,17 @@ enum Cleanup {
                     if zip(span, phrase).allSatisfy({ key(words[$0]) == $1 }), !span.allSatisfy(going.contains) {
                         going.subtract(span)
                     }
+                }
+            }
+            // A sentence's end that would move stays on its words when it is a "?", which often belonged to a tag
+            // ("…, ne?"), or when the word before would end the sentence unfinished ("weil." for "weil halt.").
+            let staying = words.indices.filter { !going.contains($0) }
+            for (n, i) in staying.enumerated() where !endsSentence(words[i]) {
+                let next = n + 1 < staying.count ? staying[n + 1] : words.count
+                if let end = (i + 1..<next).last(where: { endsSentence(words[$0]) }),
+                    words[end].hasSuffix("?") || unfinished.contains(key(words[i]))
+                {
+                    going.subtract(i + 1...end)
                 }
             }
             if going == before { break }
@@ -173,4 +185,11 @@ enum Cleanup {
         welchem seitdem sobald solange indem sondern
         """.split(separator: " ").map(String.init))
     static let conjunctions: Set = ["und", "oder", "aber", "denn", "sondern"]
+    /// Words a sentence rarely ends on: conjunctions, articles and prepositions that are no verb particle, and
+    /// "nicht". Pronouns, "das", "so" and particles such as "an" or "mit" end sentences often ("Das fängt an.").
+    static let unfinished = Set("""
+        und oder aber sondern denn weil dass daß ob wenn als wie obwohl während bevor nachdem damit sodass falls \
+        der die den dem des eine einen einem einer eines diese dieser dieses diesen diesem \
+        im am vom zum zur beim ins fürs für von ohne gegen zwischen wegen nicht
+        """.split(separator: " ").map(String.init))
 }

@@ -70,6 +70,13 @@ import Testing
         #expect(cleaned("Das war gut. und dann", gone: []) == "Das war gut. und dann")
     }
 
+    @Test func endsThatWouldMoveAsQuestionOrOntoUnfinishedWordStayOnTheirWords() {
+        // A tag's "?" does not make the sentence before it a question.
+        #expect(cleaned("Das war ein langer Tag, ne? Dann", gone: [5]) == "Das war ein langer Tag, ne? Dann")
+        #expect(cleaned("Es hat nicht geklappt, weil halt. Und", gone: [5]) == "Es hat nicht geklappt, weil halt. Und")
+        #expect(cleaned("Wir reden über Preise und so weiter.", gone: [5, 6]) == "Wir reden über Preise und so weiter.")
+    }
+
     @Test func keptWordsAndParagraphsStay() {
         #expect(cleaned("Ähm.", gone: [0]) == "Ähm.")
         #expect(cleaned("Ja, äh, gut.", gone: [1], kept: [1]) == "Ja, äh, gut.")
