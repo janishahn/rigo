@@ -133,7 +133,7 @@ final class Transcriber {
     /// Smooths a transcribed interview, after the recordings waiting to be transcribed.
     func smooth(_ id: UUID) {
         smoothingFailures[id] = nil
-        if !toSmooth.contains(id), running?.id != id { toSmooth.append(id) }
+        if !toSmooth.contains(id), running?.id != id || running?.job.kind != .smoothing { toSmooth.append(id) }
         start()
     }
 
