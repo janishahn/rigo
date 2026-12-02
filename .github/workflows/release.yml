@@ -1,7 +1,11 @@
 name: Release
 
+# A version tag builds Rigo.zip and drafts its release. Each push to main builds Rigo.zip too, which shows a Release
+# build that fails before a tag does, and saves the compilation cache that the tag's build then reuses.
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -20,11 +24,12 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
   PRODUCTS: app/.build/release/Build/Products/Release
 
 jobs:
-  draft:
-    name: Build and draft the release
+  release:
+    name: Build Rigo.zip and draft the release
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -37,20 +42,44 @@ jobs:
       - name: Download the Metal Toolchain
         run: xcodebuild -downloadComponent MetalToolchain
 
+      - name: Restore the build cache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/.build/release-cas
+            app/.build/release/SourcePackages
+            vendor/FluidAudio
+          key: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-${{ github.sha }}
+          restore-keys: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-
+
       - name: Set up FluidAudio
+        if: ${{ hashFiles('vendor/FluidAudio/Package.swift') == '' }}
         run: ./vendor/fluidaudio.sh
 
       - name: Build the app
-        run: >-
-          xcodebuild -project app/Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation
-          -configuration Release -derivedDataPath app/.build/release ARCHS=arm64 build
+        run: |
+          printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\nCOMPILATION_CACHE_CAS_PATH = %s\n' "$PWD/app/.build/release-cas" > "$RUNNER_TEMP/release.xcconfig"
+          XCODE_XCCONFIG_FILE="$RUNNER_TEMP/release.xcconfig" xcodebuild -project app/Transcribe.xcodeproj \
+            -scheme Transcribe -skipPackagePluginValidation -configuration Release -derivedDataPath app/.build/release \
+            ARCHS=arm64 build
+
+      - name: Save the build cache
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/.build/release-cas
+            app/.build/release/SourcePackages
+            vendor/FluidAudio
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Check that the app's version is the tag's
         id: version
         run: |
           version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PRODUCTS/Rigo.app/Contents/Info.plist")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" != pull_request ] && [ "v$version" != "$TAG" ]; then
+          if [ "$RELEASE" = true ] && [ "v$version" != "$TAG" ]; then
             echo "::error::The app's version is $version (MARKETING_VERSION), but the tag is $TAG."
             exit 1
           fi
@@ -66,7 +95,7 @@ jobs:
           codesign --verify --deep --strict dist/unpacked/Rigo/Rigo.app
 
       - name: Take the release notes from the changelog
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ env.RELEASE == 'true' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -81,7 +110,7 @@ jobs:
           fi
 
       - name: Draft the release
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ env.RELEASE == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
