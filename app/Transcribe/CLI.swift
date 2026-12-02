@@ -1184,6 +1184,9 @@ enum CLI {
             interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
         }
         try report(interviews, of: loaded.url, json: invocation.json)
+        if let reason = interviews.first?.smoothingFailed {
+            throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
+        }
     }
 
     /// Waits until the interviews, all of the project's when nil, are transcribed or failed. Says on standard error how
@@ -1410,6 +1413,9 @@ enum CLI {
             interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
         }
         try report(interviews, of: loaded.url, json: invocation.json)
+        if let reason = interviews.first?.smoothingFailed {
+            throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
+        }
     }
 
     private static func setSpeaker(_ invocation: Invocation) throws {

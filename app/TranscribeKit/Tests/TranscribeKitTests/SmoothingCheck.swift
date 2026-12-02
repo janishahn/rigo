@@ -37,6 +37,9 @@ import Testing
         #expect(try changes("Das war nicht so schlimm.", "Das war so schlimm.").map(\.reason) == ["neg"])
         #expect(try changes("Das war kein Problem.", "Das war ein Problem.").map(\.reason) == ["neg"])
         #expect(try changes("Es waren 20 Leute.", "Es waren 30 Leute.").map(\.reason) == ["num"])
+        #expect(try changes("Nein, das war so.", "Das war so.").map(\.reason) == ["neg"])
+        #expect(try changes("Das kostet 1,5 Euro.", "Das kostet 15 Euro.").map(\.reason) == ["num"])
+        #expect(try changes("Es waren 1.000 Leute.", "Es waren 1000 Leute.").map(\.state) == [.applied])
         #expect(try changes("Das war vielleicht gut.", "Das war gut.").map(\.reason) == ["deg"])
         #expect(try changes("Ja, da war ich dann zwei Jahre lang.", "Ja, bei der Wismut war ich dann zwei Jahre lang.",
             context: "Waren Sie bei der Wismut?").map(\.reason) == ["ctx wismut"])

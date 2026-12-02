@@ -179,6 +179,8 @@ enum Agent {
         var state: String
         /// The line under its name in the sidebar, as the user reads it.
         var sidebar: String
+        /// Why its last smoothing failed, until it is smoothed again.
+        var smoothingFailed: String?
     }
 
     /// A project's contents as a window has them, with what was typed last.
@@ -257,7 +259,8 @@ final class OpenProjects {
                 : window.transcriber.job(interview.id) != nil || window.transcriber.toSmooth.contains(interview.id) ? "working"
                 : interview.queued != nil ? "waiting" : "transcribed"
             return Agent.InterviewStatus(
-                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text)
+                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text,
+                smoothingFailed: window.transcriber.smoothingFailures[interview.id])
         }
         var shows = "overview"
         var selected: Agent.InterviewStatus?

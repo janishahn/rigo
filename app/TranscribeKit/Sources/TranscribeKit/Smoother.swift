@@ -300,7 +300,7 @@ public enum Smoother {
         let all = Set(guardWords(words)), stems = Set(all.map(stem))
         return edits.map { edit in
             let kind = kind(words[edit.range], edit.text)
-            guard kind != .form else { return nil }
+            guard kind != .form else { return written(words[edit.range]) == written(edit.text) ? nil : "num" }
             let a = guardWords(Array(words[edit.range])), b = guardWords(edit.text)
             let added = b.filter { !all.contains($0) }
             let gone = a.filter { isContent($0) && !b.contains($0) }
@@ -359,6 +359,12 @@ public enum Smoother {
     private static func numbers(_ words: [String]) -> [String: Int] {
         counts(words.filter { numberWords[$0] != nil || $0.contains(where: \.isNumber) || $0.wholeMatch(of: numberPattern) != nil }
             .map { numberWords[$0] ?? (String($0.filter(\.isASCIIDigit)).nonEmpty ?? $0) })
+    }
+
+    /// The numbers in words as written, with a decimal comma and without a thousands point: "1,5" stays apart from
+    /// "15", which the words' keys are not.
+    private static func written(_ words: some Sequence<String>) -> [String] {
+        words.joined(separator: " ").matches(of: /\d+(?:[.,]\d+)*/).map { $0.output.replacingOccurrences(of: ".", with: "") }
     }
 
     private static func counts(_ words: [String]) -> [String: Int] {
@@ -427,7 +433,7 @@ public enum Smoother {
         "mal", "na", "nun", "und", "da", "was", "ne",
     ]
     static let negations = Set("""
-        kein keine keinem keinen keiner keines nicht nichts nie niemals niemand niemanden nirgends nirgendwo ohne weder
+        kein keine keinem keinen keiner keines nein nicht nichts nie niemals niemand niemanden nirgends nirgendwo ohne weder
         """.split(whereSeparator: \.isWhitespace).map(String.init))
     static let degree = Set("""
         absolut alle allen alles beide beiden bestimmt bisschen definitiv eher eigentlich einige einigen einiger einiges \
