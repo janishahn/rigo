@@ -376,6 +376,8 @@ struct InterviewRow: View {
                 .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
                 .monospacedDigit()
                 .lineLimit(1)
+                // Cuts a long step's name in the middle, so its percent stays in view.
+                .truncationMode(.middle)
             if let fraction = state.fraction {
                 ProgressView(value: fraction)
                     .progressViewStyle(.linear)
