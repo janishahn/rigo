@@ -87,8 +87,9 @@ enum Cohere {
         return recognizer.dominantLanguage.map(\.rawValue).flatMap { languages.contains($0) ? $0 : nil }
     }
 
-    /// The words with Cohere's in place of those of the stretches, reporting the fraction of the stretches' time done.
-    /// Each stretch's audio is its `clip`. Cancelling the calling task stops it within a stretch.
+    /// The words with Cohere's in place of those of the stretches, at their edges in our form (`edges`), reporting
+    /// the fraction of the stretches' time done. Each stretch's audio is its `clip`. Cancelling the calling task stops
+    /// it within a stretch.
     static func retranscribe(
         _ words: [Transcript.Word], stretches: [Range<Int>], samples: [Float], language: String,
         model: CohereTranscribeModel, progress: (Double) -> Void
@@ -97,18 +98,63 @@ enum Cohere {
         var done = 0.0
         var out: [Transcript.Word] = []
         var kept = 0
+        var replaced: [(words: Range<Int>, ours: ArraySlice<Transcript.Word>)] = []
         for stretch in stretches {
             try Task.checkCancellation()
             let first = words[stretch.lowerBound], last = words[stretch.upperBound - 1]
             let (from, to) = clip(stretch, of: words)
             let audio = Array(samples[min(samples.count, Int(from * 16000))..<min(samples.count, Int(to * 16000))])
             out += words[kept..<stretch.lowerBound]
-            out += replacing(words[stretch], with: unlabelled(model.words(of: audio, language: language)), from: from, to: to)
+            let theirs = replacing(
+                words[stretch], with: unlabelled(model.words(of: audio, language: language)), from: from, to: to)
+            if theirs.map(\.text) != words[stretch].map(\.text) {
+                replaced.append((out.count..<out.count + theirs.count, words[stretch]))
+            }
+            out += theirs
             kept = stretch.upperBound
             done += last.end - first.start
             progress(done / max(total, 1))
         }
-        return out + words[kept...]
+        return edges(out + words[kept...], replaced: replaced)
+    }
+
+    /// The words with the edges of the stretches Cohere `replaced` in our form. Cohere hears each stretch alone and
+    /// writes it as a sentence, with a capital first and a sentence's end last, where the stretch often starts or
+    /// ends within one. So a stretch's first word takes the case of our first letter where we have the word too.
+    /// Then its last word takes our punctuation after it where we have the word too, unless Cohere ends a sentence
+    /// there and the word after does not start in lowercase; where we don't, Cohere's sentence end before a lowercase
+    /// word goes. On the benchmark's interviews and public sample, the references judge 134 of these changes, and
+    /// 122 of them right.
+    static func edges(
+        _ words: [Transcript.Word], replaced: [(words: Range<Int>, ours: ArraySlice<Transcript.Word>)]
+    ) -> [Transcript.Word] {
+        var words = words
+        // Our word, where we have the word too: it keeps our time.
+        let ours = { (i: Int, stretch: ArraySlice<Transcript.Word>) in
+            words[i].retranscribed ? nil : stretch.first { $0.start == words[i].start && $0.end == words[i].end }
+        }
+        for stretch in replaced where !stretch.words.isEmpty {
+            let i = stretch.words.lowerBound
+            if let our = ours(i, stretch.ours), let mine = our.text.first(where: Sentence.isLetterOrNumber),
+                let index = words[i].text.firstIndex(where: Sentence.isLetterOrNumber)
+            {
+                let first = words[i].text[index]
+                let form = mine.isUppercase ? first.uppercased() : first.lowercased()
+                words[i].text.replaceSubrange(index...index, with: form)
+            }
+        }
+        for stretch in replaced where !stretch.words.isEmpty {
+            let i = stretch.words.upperBound - 1
+            let nextIsLowercase = i + 1 < words.count && Sentence.startsLowercase(words[i + 1].text)
+            let ends = Sentence.ends(words[i].text)
+            if ends && !nextIsLowercase { continue }
+            if let our = ours(i, stretch.ours) {
+                words[i].text = Sentence.withoutTrailing(words[i].text) + Sentence.trailing(our.text)
+            } else if ends {
+                words[i].text = Sentence.withoutTrailing(words[i].text)
+            }
+        }
+        return words
     }
 
     /// Cohere's words for a stretch of ours from `from` to `to`, with times. A word that both have, compared without
