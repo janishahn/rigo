@@ -113,8 +113,10 @@ found 5 of the 6 laughs the reference transcripts note, and 3 they do not.
 German transcripts are cleaned up for reading ("Cleaning up", the last step; Settings has a switch for it, on by
 default). Fillers, repetitions and sentences started again lose their extra words. Where words went, the next word
 starts its sentence with a capital, and a sentence's end moves to the word before, as does a comma before a subordinate
-clause ("ist einfach, dass" becomes "ist, dass"). A word tagger does this: mmBERT-small (580 MB, downloaded once) with
-an adapter fine-tuned for the task, run on MLX by the app's own code. The adapter (`Cleanup.safetensors`, CC BY-SA 4.0)
+clause ("ist einfach, dass" becomes "ist, dass"). Where the end would move as a "?" or onto a word a sentence rarely
+ends on, such as "und", "weil" or "die", the words that carry it stay ("geklappt, weil halt." does not become
+"geklappt, weil."). A word tagger does this: mmBERT-small (580 MB, downloaded once) with an adapter fine-tuned for the
+task, run on MLX by the app's own code. The adapter (`Cleanup.safetensors`, CC BY-SA 4.0)
 was trained on transcripts of the benchmark's public German interviews: Wismut-Erbe, the Zenodo interviews and
 Forschergeist. The tagger reads each paragraph once and gives every word the probability that it goes. It adds nothing
 and rewords nothing, and it never leaves out a negation, a number in digits, a capitalized word within a sentence (a
