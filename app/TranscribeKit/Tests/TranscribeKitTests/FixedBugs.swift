@@ -260,6 +260,24 @@ import Testing
         #expect(confirmed.transcript!.confirmed.isSuperset(of: 15..<17))
     }
 
+    // MARK: Speakers by sentence
+
+    @Test func sentenceKeepsItsSpeakerAndReplyAfterItsEndGetsItsOwn() {
+        // Each word half a second, with the speaker model's probabilities of two speakers, 0.1 s behind the words.
+        let said: [(String, Float)] = [
+            ("Haben", 0.9), ("Sie", 0.9), ("das", 0.9), ("getragen?", 0.4), ("Ja.", 0.3), ("Und", 0.6), ("dann", 0.9),
+        ]
+        let words = said.enumerated().map {
+            Transcript.Word(text: $1.0, start: Double($0) / 2, end: Double($0 + 1) / 2, confidence: 0.9, speaker: 0)
+        }
+        let probabilities = (0..<said.count * 50 + 10).flatMap { frame in
+            let first = said[min(max((frame - 10) / 50, 0), said.count - 1)].1
+            return [first, 1 - first]
+        }
+        #expect(Pipeline.speakers(of: words, probabilities: probabilities, speakers: 2) == [0, 0, 0, 0, 1, 0, 0])
+        #expect(Pipeline.speakers(of: words, probabilities: [], speakers: 0) == Array(repeating: 0, count: said.count))
+    }
+
     // MARK: Cohere's loops
 
     @Test func cohereRunningInALoopKeepsOurWords() {

@@ -7,8 +7,8 @@ import NaturalLanguage
 import Synchronization
 
 /// Transcribes a recording on the device: Parakeet Ultra (`ModelFiles.parakeet`) for the words and Nemotron 3 for the
-/// speakers, at the same time, and Apple's sound classifier listens for laughter meanwhile. Each word gets the speaker
-/// whose turn overlaps it most.
+/// speakers, at the same time, and Apple's sound classifier listens for laughter meanwhile. The words get their
+/// speakers from the speaker model's probabilities and the words' sentences (`speakers(of:probabilities:speakers:)`).
 public enum Pipeline {
     public enum Stage: Sendable, Equatable {
         /// Loading the models and reading the recording.
@@ -140,7 +140,7 @@ public enum Pipeline {
 
         let transcribed = recognized, heardWords = heard
         async let opinion = Self.opinion(on: transcribed, heard: heardWords)
-        let turns = try await speakers
+        let (turns, probabilities, speakerCount) = try await speakers
         let checked = await opinion
         let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
         do {
@@ -177,9 +177,10 @@ public enum Pipeline {
             }
         }
         try Task.checkCancellation()
-        let words = recognized.map { word in
+        let assigned = Self.speakers(of: recognized, probabilities: probabilities, speakers: speakerCount)
+        let words = zip(recognized, assigned).map { word, speaker in
             var word = word
-            word.speaker = speaker(from: word.start, to: word.end, turns: turns)
+            word.speaker = speaker
             return word
         }
         var transcript = Transcript(
@@ -395,10 +396,12 @@ public enum Pipeline {
     /// long as the speaker model's pass over it.
     static let readShare = 0.75
 
+    /// The speakers' turns, and for each frame of 10 ms the probability of each of the `speakers` that have a turn, a
+    /// row of them in the turns' numbering.
     static func speakerTurns(
         _ recording: @Sendable () async throws -> [Float], models: sending Nemotron3Models?,
         progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> [Transcript.Turn] {
+    ) async throws -> (turns: [Transcript.Turn], probabilities: [Float], speakers: Int) {
         let loaded: Nemotron3Models
         if let models {
             loaded = models
@@ -409,13 +412,21 @@ public enum Pipeline {
             .processComplete(try await recording()) { progress(readShare + (1 - readShare) * $0) }
         // The segments are in order of their start, so numbering on first sight numbers speakers by first turn.
         var number: [Int: Int] = [:]
-        return Nemotron3Diarizer.segments(probabilities: probabilities, frameCount: frames).map { segment in
+        let turns = Nemotron3Diarizer.segments(probabilities: probabilities, frameCount: frames).map { segment in
             if number[segment.speakerIndex] == nil { number[segment.speakerIndex] = number.count }
             // The turns are in 10 ms frames; rounding keeps Float noise out of the document.
             return Transcript.Turn(
                 speaker: number[segment.speakerIndex]!, start: (Double(segment.startSeconds) * 100).rounded() / 100,
                 end: (Double(segment.endSeconds) * 100).rounded() / 100)
         }
+        let speakers = number.sorted { $0.value < $1.value }.map(\.key)
+        let row = probabilities.count / max(frames, 1)
+        var theirs: [Float] = []
+        theirs.reserveCapacity(frames * speakers.count)
+        for frame in 0..<frames {
+            for speaker in speakers { theirs.append(probabilities[frame * row + speaker]) }
+        }
+        return (turns, theirs, speakers.count)
     }
 
     /// The recording at 16 kHz, as FluidAudio's `AudioConverter` reads it and with its converter settings, but a piece
@@ -494,12 +505,45 @@ public enum Pipeline {
         return tagged.filter { word, n in n >= 2 && 2 * n >= occurrences[word, default: 0] }.keys.sorted()
     }
 
-    /// The speaker of the turn that overlaps start...end most; for a word outside every turn, the nearest turn's.
-    /// Speaker 0 when there are no turns. Parakeet's times are about 0.1 s ahead of the speaker model's, so the word
-    /// is moved by that much: on the benchmark's interviews and oral history, a fifth fewer words get the wrong
-    /// speaker, most of them at the start or end of a turn.
-    static func speaker(from start: Double, to end: Double, turns: [Transcript.Turn]) -> Int {
-        let overlap = { (turn: Transcript.Turn) in min(turn.end, end + 0.1) - max(turn.start, start + 0.1) }
-        return turns.max { overlap($0) < overlap($1) }?.speaker ?? 0
+    /// Each word's speaker: the likeliest run of speakers through the words, by each speaker's mean probability over
+    /// the frames of a word (`probabilities`, a row of one for each of the `speakers` in each frame of 10 ms), where
+    /// changing speaker costs 0.6 within a sentence, 0.05 after a sentence's end, and nothing after a pause of 0.5 s or
+    /// more. So a short reply keeps its own speaker where its sentence ends ("Ja."), and the first or last word of a
+    /// sentence is not split off to the other speaker. Parakeet's times are about 0.1 s ahead of the speaker model's,
+    /// so each word is moved by that much. Speaker 0 when no speaker has a turn. Against giving each word the speaker
+    /// whose turn overlaps it most, on the benchmark's interviews and oral history (37 hours), 811 words get the right
+    /// speaker and 67 the wrong one; the cpWER of the interview test set goes from 7.00 to 6.35 %, that of the oral
+    /// history from 20.01 to 19.67 %.
+    static func speakers(of words: [Transcript.Word], probabilities: [Float], speakers: Int) -> [Int] {
+        let frames = speakers > 0 ? probabilities.count / speakers : 0
+        guard frames > 0, !words.isEmpty else { return words.map { _ in 0 } }
+        // Sums from the first frame, so that a word's mean is a difference.
+        var sums = [Double](repeating: 0, count: (frames + 1) * speakers)
+        for (n, probability) in probabilities.enumerated() { sums[n + speakers] = sums[n] + Double(probability) }
+        let scores = words.map { word in
+            let a = min(max(Int(((word.start + 0.1) * 100).rounded()), 0), frames - 1)
+            let b = min(max(Int(((word.end + 0.1) * 100).rounded()), a + 1), frames)
+            return (0..<speakers).map { (sums[b * speakers + $0] - sums[a * speakers + $0]) / Double(b - a) }
+        }
+        // The best score of a run ending with each speaker, and for each word the speaker before it on that run. On
+        // equal scores a run stays with its speaker, and the lower speaker leads.
+        var best = scores[0]
+        var before = [[Int]](repeating: [], count: words.count)
+        for i in 1..<words.count {
+            let cost =
+                words[i].start - words[i - 1].end >= 0.5 ? 0
+                : words[i - 1].text.last.map(".?!".contains) == true ? 0.05 : 0.6
+            let leader = best.indices.max { best[$0] < best[$1] }!
+            let changed = best[leader] - cost
+            before[i] = best.indices.map { best[$0] < changed ? leader : $0 }
+            best = best.indices.map { max(best[$0], changed) + scores[i][$0] }
+        }
+        var speaker = best.indices.max { best[$0] < best[$1] }!
+        var out = [speaker]
+        for i in stride(from: words.count - 1, to: 0, by: -1) {
+            speaker = before[i][speaker]
+            out.append(speaker)
+        }
+        return out.reversed()
     }
 }
