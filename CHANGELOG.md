@@ -11,6 +11,7 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 - The cleanup no longer moves a left-out tag's "?" onto the sentence before it, or a sentence's end onto a word such as "und" or "weil"; it keeps the words that carry the end instead.
 - With Cohere on, a passage transcribed again no longer starts with a capital or ends a sentence in the middle of one.
 - Fewer words land with the wrong speaker: the first or last word of a sentence no longer splits off into the other speaker's paragraph, and a short reply keeps its own speaker.
+- A sentence no longer ends where Parakeet's 15-second window of the recording ends while the speaker goes on in lowercase.
 
 ## [0.1] - 2026-12-01
 

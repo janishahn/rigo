@@ -1,5 +1,6 @@
 This patch modifies FluidAudio (https://github.com/FluidInference/FluidAudio, Apache License 2.0) at v0.17.2:
-it hands each window's encoder output to a callback (for the dictionary judge), gives each parallel window its own
+it hands each window's encoder output to a callback, marking the seam-gap repair's probes (for the dictionary judge
+and the sentence ends at window ends), gives each parallel window its own
 decoder and joint, lets Nemotron 3 stop when cancelled and report progress, averages the channels of stereo audio,
 retries Core ML predictions that fail with a generic error, and leaves out the LuxTTS lexicon, which is unused here.
 
@@ -21,7 +22,7 @@ index 79c2365..9774702 100644
          // Byte-exact NeMo text normalization (FST engine, all 7 languages).
          // Prebuilt xcframework from FluidInference/text-processing-rs v0.3.1
 diff --git a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift b/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
-index 7b849b0..4b0efe9 100644
+index 7b849b0..8afcdff 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/AsrTypes.swift
 @@ -53,6 +53,11 @@ public struct ASRConfig: Sendable {
@@ -48,7 +49,7 @@ index 7b849b0..4b0efe9 100644
          self.sampleRate = sampleRate
          self.tdtConfig = tdtConfig
          self.encoderHiddenSize = encoderHiddenSize
-@@ -85,6 +92,18 @@ public struct ASRConfig: Sendable {
+@@ -85,6 +92,20 @@ public struct ASRConfig: Sendable {
      }
  }
  
@@ -62,16 +63,56 @@ index 7b849b0..4b0efe9 100644
 +    public let globalFrameOffset: Int
 +    /// Leading frames of prepended mel context, which the decoder skips.
 +    public let contextFrames: Int
++    /// Whether the window is a probe of the seam-gap repair pass, not one of the recording's windows.
++    public let seamRepair: Bool
 +}
 +
  // MARK: - Results
  
  public struct ASRResult: Codable, Sendable {
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
-index 87a86fa..3b7af00 100644
+index 87a86fa..281681e 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/AsrManager+Pipeline.swift
-@@ -205,6 +205,13 @@ extension AsrManager {
+@@ -96,7 +96,8 @@ extension AsrManager {
+         globalFrameOffset: Int = 0,
+         language: Language? = nil,
+         emitTokensAfterGlobalFrame: Int? = nil,
+-        initialTimeIndexOverride: Int? = nil
++        initialTimeIndexOverride: Int? = nil,
++        seamRepair: Bool = false
+     ) async throws -> (hypothesis: TdtHypothesis, encoderSequenceLength: Int) {
+         let audioLength = originalLength ?? paddedAudio.count
+         // Demonstrated on parakeet-tdt-0.6b-v3 only; the other models keep the
+@@ -113,7 +114,7 @@ extension AsrManager {
+             contextFrameAdjustment: contextFrameAdjustment, isLastChunk: isLastChunk,
+             globalFrameOffset: globalFrameOffset, language: language,
+             emitTokensAfterGlobalFrame: emitTokensAfterGlobalFrame,
+-            initialTimeIndexOverride: initialTimeIndexOverride)
++            initialTimeIndexOverride: initialTimeIndexOverride, seamRepair: seamRepair)
+         guard Self.isWholeWindowBlank(result.hypothesis), let entryState else { return result }
+ 
+         for policy in Self.emptyDecodeRecoveryPolicies {
+@@ -124,7 +125,7 @@ extension AsrManager {
+                 contextFrameAdjustment: contextFrameAdjustment, isLastChunk: isLastChunk,
+                 globalFrameOffset: globalFrameOffset, language: language,
+                 emitTokensAfterGlobalFrame: emitTokensAfterGlobalFrame,
+-                initialTimeIndexOverride: initialTimeIndexOverride)
++                initialTimeIndexOverride: initialTimeIndexOverride, seamRepair: seamRepair)
+             guard Self.recoveryIsCredible(retry.hypothesis) else { continue }
+             logger.info(
+                 "Empty decode of \(String(format: "%.1f", Double(audioLength) / Double(ASRConstants.sampleRate))) s of speech recovered with the \(String(describing: policy)) length policy (#909): \(retry.hypothesis.ySequence.count) tokens"
+@@ -146,7 +147,8 @@ extension AsrManager {
+         globalFrameOffset: Int,
+         language: Language?,
+         emitTokensAfterGlobalFrame: Int?,
+-        initialTimeIndexOverride: Int?
++        initialTimeIndexOverride: Int?,
++        seamRepair: Bool
+     ) async throws -> (hypothesis: TdtHypothesis, encoderSequenceLength: Int) {
+         let fullLength = originalLength ?? paddedAudio.count
+         // `.trimmedTail`: declare the audio 0.2 s shorter on a frame boundary and
+@@ -205,6 +207,14 @@ extension AsrManager {
                  lengthPolicy.contains(.trimmedTail)
                  ? ASRConstants.calculateEncoderFrames(from: effectiveLength)
                  : actualAudioFrames ?? ASRConstants.calculateEncoderFrames(from: fullLength)
@@ -80,12 +121,13 @@ index 87a86fa..3b7af00 100644
 +                handler(
 +                    EncoderWindow(
 +                        features: Self.frameMajor(rawEncoderOutput, frames: frames), frames: frames,
-+                        globalFrameOffset: globalFrameOffset, contextFrames: contextFrameAdjustment))
++                        globalFrameOffset: globalFrameOffset, contextFrames: contextFrameAdjustment,
++                        seamRepair: seamRepair))
 +            }
              let hypothesis = try await tdtDecodeWithTimings(
                  encoderOutput: rawEncoderOutput,
                  encoderSequenceLength: encoderSequenceLength,
-@@ -230,6 +237,22 @@ extension AsrManager {
+@@ -230,6 +240,22 @@ extension AsrManager {
          }
      }
  
@@ -202,7 +244,7 @@ index 6eba129..018848a 100644
          logger.info("Successfully loaded all ASR models with optimized compute units")
          return asrModels
 diff --git a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
-index 04224dc..7c2897e 100644
+index 04224dc..27d0421 100644
 --- a/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
 +++ b/Sources/FluidAudio/ASR/Parakeet/SlidingWindow/TDT/ChunkProcessor.swift
 @@ -733,11 +733,22 @@ struct ChunkProcessor {
@@ -232,6 +274,36 @@ index 04224dc..7c2897e 100644
          }
          logger.debug("ChunkProcessor using worker pool of size \(workers.count)")
          return workers
+@@ -761,7 +772,8 @@ struct ChunkProcessor {
+         maxModelSamples: Int,
+         language: Language? = nil,
+         emitTokensAfterFrame: Int? = nil,
+-        initialTimeIndexOverride: Int? = nil
++        initialTimeIndexOverride: Int? = nil,
++        seamRepair: Bool = false
+     ) async throws -> (tokens: [Int], timestamps: [Int], confidences: [Float], durations: [Int]) {
+         guard !samples.isEmpty else { return ([], [], [], []) }
+ 
+@@ -787,7 +799,8 @@ struct ChunkProcessor {
+             globalFrameOffset: globalFrameOffset,
+             language: language,
+             emitTokensAfterGlobalFrame: emitTokensAfterFrame,
+-            initialTimeIndexOverride: initialTimeIndexOverride
++            initialTimeIndexOverride: initialTimeIndexOverride,
++            seamRepair: seamRepair
+         )
+ 
+         if hypothesis.isEmpty || encoderSequenceLength == 0 {
+@@ -1467,7 +1480,8 @@ struct ChunkProcessor {
+                             using: manager,
+                             decoderState: &decoderState,
+                             maxModelSamples: maxModelSamples,
+-                            language: language
++                            language: language,
++                            seamRepair: true
+                         )
+ 
+                     guard windowTokens.count == windowTimestamps.count,
 diff --git a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift b/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift
 index d3c8ce3..d0c0070 100644
 --- a/Sources/FluidAudio/Diarizer/Nemotron3/Nemotron3Diarizer.swift

@@ -278,6 +278,23 @@ import Testing
         #expect(Pipeline.speakers(of: words, probabilities: [], speakers: 0) == Array(repeating: 0, count: said.count))
     }
 
+    // MARK: Sentence ends at Parakeet's window ends
+
+    @Test func sentenceEndWhereAWindowEndsGoesBeforeALowercaseWord() {
+        var words = ["Ein", "Jahr", "Zeit.", "sich", "zu", "orientieren", "bzw.", "zu", "lernen."].enumerated().map {
+            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 0.8, confidence: 0.9, speaker: 0)
+        }
+        let text = { (ends: [Double], replaced: [Range<Double>]) in
+            Pipeline.withoutWindowEnds(words, windowEnds: ends, outside: replaced).map(\.text).joined(separator: " ")
+        }
+        #expect(text([3, 7], []) == "Ein Jahr Zeit sich zu orientieren bzw. zu lernen.")
+        // Not where the window ends later, in a stretch Cohere replaced, or before another speaker.
+        #expect(text([3.5], []).contains("Zeit."))
+        #expect(text([3], [1.5..<3]).contains("Zeit."))
+        words[3].speaker = 1
+        #expect(text([3], []).contains("Zeit."))
+    }
+
     // MARK: Cohere's loops
 
     @Test func cohereRunningInALoopKeepsOurWords() {
