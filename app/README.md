@@ -150,8 +150,10 @@ yet.
   them away.
 - To give words to another speaker, or to a new one, select them and pick the speaker under Speaker of Selection in
   their context menu; with only the caret, Speaker of Paragraph gives the whole paragraph. The paragraphs split and
-  join to match, and keep their corrections. The speaker model gives 0.3 to 0.8 % of the words of the benchmark's
-  interviews to the wrong speaker, most of them short replies such as "ja" in the other speaker's paragraph.
+  join to match, and keep their corrections. The app gives about 0.2 to 0.4 % of the words of the benchmark's
+  interviews to the wrong speaker: it follows the speaker model, but within a sentence it changes speaker only where
+  the model is clearly sure, so the first or last word of a sentence stays with it, and a short reply that ends its
+  sentence ("Ja.") keeps its own speaker.
 - A laughter tag moves and deletes as one piece. Its context menu plays it, says who laughed, or removes it; a word's
   context menu adds one after the word.
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L skip
