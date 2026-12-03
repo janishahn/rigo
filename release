@@ -1,7 +1,7 @@
 #!/bin/bash
 # Opens the release PR for version X.Y (releasing.md): from the latest main, on the branch release/X.Y, sets the app's
 # version, dates the changelog's Unreleased section, commits "Release X.Y" and opens the PR, which merges once CI
-# passes. Write the Unreleased section first; uncommitted changes to CHANGELOG.md come along.
+# passes. Write the Unreleased section first; uncommitted changes to CHANGELOG.md and .github/install.md come along.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -36,8 +36,8 @@ sed -i '' -E \
 [$version]: $repo/compare/$previous...v$version|" \
     CHANGELOG.md
 
-git add CHANGELOG.md app/Transcribe.xcodeproj/project.pbxproj
+git add CHANGELOG.md .github/install.md app/Transcribe.xcodeproj/project.pbxproj
 git commit --quiet -m "Release $version"
 git push --quiet -u origin "release/$version"
-gh pr create --title "Release $version" --body "The release gate in TESTING.md passed."
+gh pr create --title "Release $version" --body "Version $version and its changelog."
 gh pr merge --auto --squash
