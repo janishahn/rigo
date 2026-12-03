@@ -10,7 +10,7 @@ final class Player {
     let duration: TimeInterval
     private(set) var isPlaying = false
     private(set) var time: TimeInterval = 0
-    /// Why the recording cannot be played, once AVFoundation has given up on it.
+    /// Why the recording cannot be played, once AVFoundation has given up on it; empty when it gives no reason.
     private(set) var failure: String?
     var rate: Float = 1 {
         didSet {
@@ -62,7 +62,7 @@ final class Player {
                 }
             },
             item.observe(\.status) { [weak self] item, _ in
-                let failure = item.status == .failed ? item.error?.localizedDescription ?? String(localized: "It couldn’t be played.") : nil
+                let failure = item.status == .failed ? item.error?.localizedDescription ?? "" : nil
                 Task { @MainActor in self?.failure = failure }
             },
         ]

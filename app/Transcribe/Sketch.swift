@@ -197,7 +197,8 @@ struct MinuteTicks: View {
                 context.stroke(
                     Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: 5)) },
                     with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
-                let label = step < 60 ? Duration.seconds(t).formatted(.time(pattern: .minuteSecond)) : "\(Int(t / 60)) min"
+                let label = step < 60 ? Duration.seconds(t).formatted(.time(pattern: .minuteSecond))
+                    : Duration.seconds(t).formatted(.units(allowed: [.minutes], width: .abbreviated))
                 context.draw(Text(label).font(.caption2).monospacedDigit().foregroundStyle(.tertiary), at: CGPoint(x: x, y: 14))
                 t += step
             }

@@ -1112,7 +1112,7 @@ struct TranscriptView: NSViewRepresentable {
                 case .uncertain:
                     item("Looks Right") { [weak self] in self?.perform(.looksRight, paragraph: p, mark: mark) }
                 case .suggestion(let m):
-                    item("Replace with “\(transcript.matches[m].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
+                    item("Accept “\(transcript.matches[m].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
                     item("Dismiss Suggestion") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
                 case .heard(let a):
                     let words = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
@@ -1363,8 +1363,9 @@ enum Style {
         return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
-    /// Whole seconds, cut off as players and the exported timestamps show them.
-    static func clock(_ seconds: TimeInterval, duration: TimeInterval) -> String {
+    /// Whole seconds, cut off as players show them, with hours when the recording has them, so all its times have one
+    /// form.
+    nonisolated static func clock(_ seconds: TimeInterval, duration: TimeInterval) -> String {
         Duration.seconds(Int(seconds)).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
@@ -1554,15 +1555,15 @@ final class ReadableTextView: NSTextView {
             rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
         {
             switch mark.kind {
-            case .uncertain(_, let confidence):
-                tip = String(localized: "Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))")
+            case .uncertain:
+                tip = String(localized: "Uncertain")
             case .suggestion(let m):
                 let match = coordinator.transcript.matches[m]
                 tip = match.source == .name
-                    ? String(localized: "Name: \(match.text) · click to review")
-                    : String(localized: "Dictionary: \(match.text) · click to review")
+                    ? String(localized: "Name: \(match.text)")
+                    : String(localized: "Dictionary: \(match.text)")
             case .heard(let a):
-                tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)” · click to review")
+                tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)”")
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
                 tip = term != nil ? String(localized: "\(what) · from the dictionary") : what
@@ -1777,8 +1778,8 @@ struct CheckPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch mark.kind {
-            case .uncertain(_, let confidence):
-                Text("Uncertain · \(confidence.formatted(.number.precision(.fractionLength(2))))")
+            case .uncertain:
+                Text("Uncertain")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
@@ -1793,7 +1794,7 @@ struct CheckPopover: View {
                     } else if (match.margin ?? .infinity) > Judge.auto {
                         Text("Dictionary · clear match")
                     } else {
-                        Text("Dictionary · likely")
+                        Text("Dictionary · likely match")
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -1843,7 +1844,6 @@ struct CheckPopover: View {
 /// The popover for a speaker's name and colour. Return saves; an empty name goes back to "Speaker N".
 struct RenameSpeaker: View {
     let placeholder: String
-    let turns: Int
     @State private var name: String
     @State private var color: Int
     @State private var interviewer: Bool
@@ -1851,9 +1851,6 @@ struct RenameSpeaker: View {
 
     init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int, Bool) -> Void) {
         placeholder = transcript.label(of: speaker)
-        turns = transcript.paragraphs.indices.filter { p in
-            transcript.paragraphs[p].speaker == speaker && (p == 0 || transcript.paragraphs[p - 1].speaker != speaker)
-        }.count
         _name = State(initialValue: transcript.speakerName(speaker))
         _color = State(initialValue: transcript.colorIndex(of: speaker))
         _interviewer = State(initialValue: speaker < transcript.roles.count && transcript.roles[speaker] == .interviewer)
@@ -1862,7 +1859,6 @@ struct RenameSpeaker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Rename Speaker").font(.caption).foregroundStyle(.secondary)
             TextField(placeholder, text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
@@ -1887,7 +1883,6 @@ struct RenameSpeaker: View {
             // The others with a share of the words become participants; without an interviewer, nobody has a role.
             Toggle("Interviewer", isOn: $interviewer)
             HStack {
-                Text("Applies to all \(turns) turns and to exports.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { commit(name, color, interviewer) } label: { KeyLabel("Rename", key: "↩") }
                     .keyboardShortcut(.defaultAction)

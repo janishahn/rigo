@@ -91,7 +91,6 @@ struct ReviewPanel: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.vertical, 3)
-                    .help("Shows the words and plays a short clip")
                 }
                 // After the marks left, so they stay where they are when it appears.
                 if checks == 0, filter != .corrections, filter != .smoothing {
@@ -100,15 +99,16 @@ struct ReviewPanel: View {
                             .frame(width: 28, height: 28)
                         Group {
                             if case .term(let term) = filter {
-                                Text("No suggestions left for “\(term)” in this interview.")
+                                Text("No suggestions left for “\(term)”.")
                             } else {
                                 // Marks find a part of the wrong words only; what played says how much was heard.
                                 let (played, toEnd) = interview.listening(to: transcript)
-                                Text("No marks left.")
+                                Text("Nothing left to check.")
                                 if toEnd {
-                                    Text("Full recording played.")
+                                    Text("All played.")
                                 } else if played >= 1 {
                                     Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+                                        .monospacedDigit()
                                 }
                             }
                         }
@@ -133,7 +133,7 @@ struct ReviewPanel: View {
                     // Reverting puts back whole paragraphs, typing included, so it is offered only with all corrections in view.
                     let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
                     if corrections > 0, !showsOriginal, filter == .everything || filter == .corrections {
-                        Button("Revert all \(corrections) corrections") {
+                        Button("Revert All \(corrections) Corrections") {
                             editor.transcriptView?.revertAll()
                         }
                         .buttonStyle(.link)
@@ -142,7 +142,7 @@ struct ReviewPanel: View {
                     }
                     let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
                     if smoothed > 0, !showsOriginal, filter == .smoothing {
-                        Button("Revert all \(smoothed) smoothing changes") {
+                        Button("Revert All \(smoothed) Smoothing Changes") {
                             editor.transcriptView?.revertSmoothing()
                         }
                         .buttonStyle(.link)
@@ -157,17 +157,19 @@ struct ReviewPanel: View {
         .onDisappear { editor.reviewShown = false }
     }
 
-    /// Every mark, uncertain words, suggestions, corrections, and each dictionary term found here, with their numbers.
+    /// Every mark, uncertain words, suggestions, words heard differently, corrections, and each dictionary term found
+    /// here, with their numbers.
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
-        Text("All marks (\(count(.everything)))").tag(ReviewFilter.everything)
-        ForEach([ReviewFilter.uncertain, .proposals, .corrections, .smoothing], id: \.self) { filter in
+        Text("All Marks (\(count(.everything)))").tag(ReviewFilter.everything)
+        ForEach([ReviewFilter.uncertain, .allSuggestions, .heard, .corrections, .smoothing], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
                 switch filter {
-                case .uncertain: Text("Uncertain words (\(n))").tag(filter)
-                case .proposals: Text("Suggestions (\(n))").tag(filter)
+                case .uncertain: Text("Uncertain Words (\(n))").tag(filter)
+                case .allSuggestions: Text("Suggestions (\(n))").tag(filter)
+                case .heard: Text("Heard Differently (\(n))").tag(filter)
                 case .smoothing: Text("Smoothing (\(n))").tag(filter)
                 default: Text("Corrections (\(n))").tag(filter)
                 }
@@ -231,8 +233,8 @@ struct DictionaryPanel: View {
                 terms(of: interview)
             } else {
                 ContentUnavailableView(
-                    "No Interview Selected", systemImage: "character.book.closed",
-                    description: Text("Each interview has its own dictionary. Select an interview to see or add its terms."))
+                    "No interview selected", systemImage: "character.book.closed",
+                    description: Text("Select an interview to see its dictionary."))
                 .frame(maxHeight: .infinity)
             }
         }
@@ -244,7 +246,7 @@ struct DictionaryPanel: View {
         let items = transcript?.review ?? []
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                TextField("Add a term…", text: $term)
+                TextField("Term", text: $term, prompt: Text(verbatim: "Wieczorek"))
                     .textFieldStyle(.roundedBorder)
                     .focused($adding)
                     .focusedValue(\.textField, true)
@@ -260,7 +262,7 @@ struct DictionaryPanel: View {
                 .truncationMode(.middle)
                 .padding(.horizontal, 16)
             if terms.isEmpty {
-                Text("No terms yet. Add names, places and technical terms the recognizer should know, such as Wieczorek, Personio or Jour fixe.")
+                Text("Add names and terms the recognizer gets wrong.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -288,7 +290,7 @@ struct DictionaryPanel: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .help("Review “\(term)” in this interview")
+                                .help("Show in Review")
                             } else {
                                 label
                                 Spacer()
@@ -333,21 +335,21 @@ struct DictionaryPanel: View {
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
         guard let transcript else { return String(localized: "Applied during transcription") }
         guard transcript.judgedTerms.contains(term) else {
-            return checking ? String(localized: "Checking…") : String(localized: "Not checked yet")
+            return checking ? String(localized: "Looking for it…") : String(localized: "Not looked for yet")
         }
         return Self.found(term, in: transcript, items: items) ?? String(localized: "No match in this interview")
     }
 
-    /// "2 to review · 5 corrected · 1 dismissed", counted from what Review shows; nil without any.
+    /// "2 to check · 5 corrected · 1 dismissed", counted from what Review shows; nil without any.
     static func found(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> String? {
         let shown = items.filter { ReviewFilter.term(term).shows($0.mark, in: transcript) }
-        let toReview = shown.filter(\.mark.needsCheck).count
+        let toCheck = shown.filter(\.mark.needsCheck).count
         let dismissed = transcript.matches.filter {
             $0.source == .dictionary && $0.term == term && $0.state == .dismissed
         }.count
         let parts = [
-            toReview > 0 ? String(localized: "\(toReview) to review") : nil,
-            shown.count > toReview ? String(localized: "\(shown.count - toReview) corrected") : nil,
+            toCheck > 0 ? String(localized: "\(toCheck) to check") : nil,
+            shown.count > toCheck ? String(localized: "\(shown.count - toCheck) corrected") : nil,
             dismissed > 0 ? String(localized: "\(dismissed) dismissed") : nil,
         ].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

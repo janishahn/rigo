@@ -149,6 +149,8 @@ struct EditorView: View {
                     isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
                     .overlay(alignment: .top) {
                         if showsOriginal {
+                            // A status of the page, not an action.
+                            // ast-grep-ignore: title-case
                             Label("Original transcript · read-only", systemImage: "text.badge.checkmark")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -282,7 +284,7 @@ struct EditorView: View {
                     }
                     Button("Smooth") { transcriber.smooth(id) }
                         .buttonStyle(.accessoryBar)
-                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review › Smoothing; paragraphs you corrected stay as they are.")
+                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.")
                 }
             }
             .fixedSize()
@@ -359,8 +361,10 @@ struct PlayerBar: View {
             } else {
                 Image(systemName: "waveform.slash")
                     .foregroundStyle(.secondary)
-                Text(editor.player?.failure.map { String(localized: "“\(transcript.recording)” can’t be played: \($0)") }
-                    ?? String(localized: "“\(transcript.recording)” isn’t where it was"))
+                Text(editor.player?.failure.map {
+                    $0.isEmpty ? String(localized: "“\(transcript.recording)” can’t be played.")
+                        : String(localized: "“\(transcript.recording)” can’t be played: \($0)")
+                } ?? String(localized: "“\(transcript.recording)” isn’t where it was"))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -442,7 +446,7 @@ struct PlayerBar: View {
     }
 
     static func label(_ rate: Float) -> String {
-        rate.formatted(.number.precision(.fractionLength(1...2))) + "×"
+        rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 }
 

@@ -250,7 +250,8 @@ struct ProjectView: View {
         if !unreadable.isEmpty {
             problem = Problem(
                 title: unreadable.count == 1
-                    ? String(localized: "Can’t read “\(unreadable[0])”") : String(localized: "Can’t read \(unreadable.count) files"),
+                    ? String(localized: "Rigo can’t read “\(unreadable[0])”.")
+                    : String(localized: "Rigo can’t read \(unreadable.count) files."),
                 message: String(localized: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV."))
         }
     }
@@ -293,7 +294,7 @@ struct Sidebar: View {
         List(selection: $selection) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(.headline)
-                Text(summary).font(.caption).foregroundStyle(.secondary)
+                Text(summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.vertical, 3)
             .tag(SidebarItem.project)
@@ -303,7 +304,7 @@ struct Sidebar: View {
                         InterviewRow(document: document, interview: interview, transcriber: transcriber)
                             .tag(SidebarItem.interview(interview.id))
                             .contextMenu {
-                                Button("Remove…", role: .destructive) { remove(interview) }
+                                Button("Remove", role: .destructive) { remove(interview) }
                             }
                     }
                 }
@@ -324,7 +325,7 @@ struct Sidebar: View {
                 transcriber.remove(interview.id)
             }
         } message: { _ in
-            Text("Its transcript and corrections are deleted from the project. The recording stays where it is.")
+            Text("Deletes its transcript and corrections; the recording file stays.")
         }
         .safeAreaInset(edge: .bottom) {
             Button(action: add) {
@@ -409,14 +410,14 @@ struct InterviewRow: View {
             case .downloading, .downloadingJudge, .downloadingCohere: step = String(localized: "Downloading speech models")
             case .downloadingCleanup: step = String(localized: "Downloading the cleanup model")
             case .downloadingSmoothing: step = String(localized: "Downloading the smoothing model")
-            case _ where job.kind == .dictionaryCheck: step = String(localized: "Checking the dictionary")
+            case _ where job.kind == .dictionaryCheck: step = String(localized: "Looking for dictionary terms")
             case _ where job.kind == .laughter: return (String(localized: "Finding laughter"), false, nil)
             case .preparing: step = String(localized: "Loading models")
             case .transcribing: step = String(localized: "Transcribing")
             case .retranscribing(nil): step = String(localized: "Loading Cohere Transcribe")
             case .retranscribing: step = String(localized: "Transcribing unclear passages again")
             case .findingSpeakers: step = String(localized: "Finding speakers")
-            case .checkingWords: step = String(localized: "Checking words")
+            case .checkingWords: step = String(localized: "Comparing with Apple’s recognizer")
             case .cleaningUp: step = String(localized: "Cleaning up")
             case .smoothing: step = String(localized: "Smoothing")
             }
@@ -450,7 +451,7 @@ struct Overview: View {
             if !empty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).font(.largeTitle.weight(.semibold))
-                    Text(summary).font(.title3).foregroundStyle(.secondary)
+                    Text(summary).font(.title3).foregroundStyle(.secondary).monospacedDigit()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 12)
@@ -547,9 +548,9 @@ struct ProgressDetail: View {
     /// of the cleanup model.
     static let modelMegabytes = 830.0
     static let judgeMegabytes = 36.0
-    static let cohereMegabytes = 2421.0
-    static let cleanupMegabytes = 581.0
-    static let smoothingMegabytes = 5179.0
+    static let cohereMegabytes = 2400.0
+    static let cleanupMegabytes = 580.0
+    static let smoothingMegabytes = 5200.0
 
     enum Step: CaseIterable { case download, load, transcribe, words, retranscribe, speakers, cleanup, smooth, done }
     enum State { case todo, now, done, failed }
@@ -684,7 +685,7 @@ struct ProgressDetail: View {
             let checks = transcript.review.filter(\.mark.needsCheck).count
             let speakers = transcript.speakerCount
             return String(localized: "Done · \(speakers) speakers") + " · "
-                + (checks == 0 ? String(localized: "no marks") : String(localized: "\(checks) words to check"))
+                + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check"))
         }
         if let failure { return message(failure) }
         guard job == nil else { return nil }
@@ -785,7 +786,7 @@ struct ProgressDetail: View {
         case .transcribe: String(localized: "Transcribing")
         case .retranscribe: String(localized: "Transcribing unclear passages again")
         case .speakers: String(localized: "Finding speakers")
-        case .words: String(localized: "Checking words")
+        case .words: String(localized: "Comparing with Apple’s recognizer")
         case .cleanup: String(localized: "Cleaning up")
         case .smooth: String(localized: "Smoothing")
         case .done: String(localized: "Done")
@@ -830,23 +831,20 @@ struct ProgressDetail: View {
         return try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
     }
 
-    /// "2:37" for short recordings, "61 min" for long ones.
+    /// A recording's length on the clock, such as "2:37" or "1:01:12".
     nonisolated static func length(_ seconds: TimeInterval) -> String {
-        seconds < 600
-            ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-            : String(localized: "\(Int((seconds / 60).rounded())) min")
+        Style.clock(seconds, duration: seconds)
     }
 
-    /// A total length: hours and minutes from 10 minutes on, minutes and seconds below.
+    /// A total length over interviews, cut off: hours and minutes from 10 minutes on, minutes and seconds below.
     static func total(_ seconds: TimeInterval) -> String {
         let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 600 ? [.hours, .minutes] : [.minutes, .seconds]
-        return Duration.seconds(seconds.rounded()).formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2))
+        return Duration.seconds(Int(seconds)).formatted(
+            .units(allowed: units, width: .condensedAbbreviated, maximumUnitCount: 2, fractionalPart: .hide(rounded: .down)))
     }
 
     static func progress(_ done: TimeInterval, of total: TimeInterval) -> String {
-        total < 600
-            ? String(localized: "\(length(done)) of \(length(total))")
-            : String(localized: "\(Int(done / 60)) of \(Int((total / 60).rounded())) min")
+        String(localized: "\(Style.clock(done, duration: total)) of \(length(total))")
     }
 
     /// How much of an interview's recording has played, such as "1:30 played", or "all played" once all its speech
@@ -855,22 +853,23 @@ struct ProgressDetail: View {
         let (played, toEnd) = interview.listening(to: transcript)
         if toEnd { return String(localized: "all played") }
         guard played >= 1 else { return nil }
-        // Whole minutes down, so it does not read as the whole length before it is.
-        return played < 600
-            ? String(localized: "\(length(played.rounded(.down))) played") : String(localized: "\(Int(played / 60)) min played")
+        return String(localized: "\(Style.clock(played, duration: transcript.duration)) played")
     }
 
-    /// "37 %", as the language writes it.
+    /// "37 %", as the language writes it, rounded down so it never says 100 % before the end.
     nonisolated static func percent(_ fraction: Double) -> String {
-        fraction.formatted(.percent.precision(.fractionLength(0)))
+        fraction.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
     }
 
-    /// A download's size, such as "830 MB" or "2.42 GB".
+    /// A download's size, such as "830 MB" or "2.4 GB".
     static func size(_ megabytes: Double) -> String {
         Int64(megabytes * 1_000_000).formatted(.byteCount(style: .file))
     }
 
+    /// An estimate of the time left: seconds below a minute, then minutes, and hours from an hour on.
     static func remaining(_ seconds: Double) -> String {
-        seconds < 60 ? String(localized: "\(max(1, Int(seconds.rounded()))) s") : String(localized: "\(Int((seconds / 60).rounded())) min")
+        let rounded = seconds < 59.5 ? max(1, seconds.rounded()) : (seconds / 60).rounded() * 60
+        let units: Set<Duration.UnitsFormatStyle.Unit> = rounded < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(rounded).formatted(.units(allowed: units, width: .condensedAbbreviated, maximumUnitCount: 2))
     }
 }

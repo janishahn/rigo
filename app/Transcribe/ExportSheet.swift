@@ -83,7 +83,7 @@ struct ExportSheet: View {
                         .pickerStyle(.radioGroup)
                         .horizontalRadioGroupLayout()
                         if ruleSet != .none, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
-                            Text("No interviewer is assigned, so speakers keep their names. To assign one, click a speaker’s name in the transcript and select Interviewer.")
+                            Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

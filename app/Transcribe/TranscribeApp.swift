@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         UserDefaults.standard.set(latest, forKey: "announcedVersion")
         let alert = NSAlert()
-        alert.messageText = String(localized: "Rigo \(latest) is available")
+        alert.messageText = String(localized: "Rigo \(latest) is available.")
         alert.informativeText = String(localized: "You have version \(current).")
         alert.addButton(withTitle: String(localized: "Download"))
         alert.addButton(withTitle: String(localized: "Not Now"))
@@ -135,17 +135,17 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $cleanup) {
                     Text("Remove fillers and repetitions")
-                    Text("German only; 580 MB download. “Show original transcript” still shows every word.")
+                    Text("German only; \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. “Show original transcript” still shows every word.")
                 }
                 Toggle(isOn: $smooth) {
                     Text("Smooth the wording with a language model")
                     Text(
-                        "German only; 5.2 GB download, about 20 min per hour of recording. Can change the meaning; undo each change in Review."
+                        "German only; \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about 20 min per hour of recording. Can change the meaning; undo each change in Review."
                     )
                 }
                 Toggle(isOn: $cohere) {
                     Text("Transcribe unclear passages again with a larger model")
-                    Text("2.4 GB download, about 4 GB of memory.")
+                    Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about 4 GB of memory.")
                 }
             } footer: {
                 Text("Changes apply to new transcriptions.")

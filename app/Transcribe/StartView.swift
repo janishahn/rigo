@@ -41,7 +41,7 @@ struct StartView: View {
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Still Transcribing")
+                    Text("Still transcribing")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 10)
@@ -54,7 +54,7 @@ struct StartView: View {
             }
             if !recents.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Recent Projects")
+                    Text("Recent projects")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 10)
@@ -123,7 +123,7 @@ private struct TranscribingRow: View {
             .buttonStyle(.plain)
             Button("Stop", action: project.close)
                 .controlSize(.small)
-                .help("Stops transcribing and closes the project. Unfinished transcriptions resume when you reopen it.")
+                .help("Closes the project; the rest resumes when you reopen it.")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

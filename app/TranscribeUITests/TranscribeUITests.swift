@@ -335,7 +335,7 @@ final class TranscribeUITests: XCTestCase {
         // 30 minutes, which takes long enough to close the window and stop.
         let long = try repeated(90)
         let app = launch()
-        let still = app.staticTexts["Still Transcribing"]
+        let still = app.staticTexts["Still transcribing"]
         // The question whether to keep a new document: its "Delete".
         let delete = app.sheets.buttons["DontSaveButton"]
 

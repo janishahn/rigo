@@ -7,29 +7,30 @@ enum Actor: String, Codable, Sendable {
 }
 
 extension Change {
-    /// What the change is called in the Edit menu.
+    /// What the change is called in the Edit menu. In German a noun, as macOS composes „%@ widerrufen“: where the
+    /// English name is also a button's or menu item's, it has a key of its own.
     func name(by actor: Actor) -> String {
         switch self {
         case .text: actor == .user ? String(localized: "Typing") : String(localized: "Edit Text")
         case .words: String(localized: "Edit Text")
         case .mark(let address, let action):
             switch (action, address.first) {
-            case (.confirm, _): String(localized: "Looks Right")
-            case (.accept, "h"): String(localized: "Replace")
+            case (.confirm, _): String(localized: "Looks Right (undo name)", defaultValue: "Looks Right")
+            case (.accept, "h"): String(localized: "Replace (undo name)", defaultValue: "Replace")
             case (.accept, "r"): String(localized: "Apply Smoothing")
             case (.accept, _): String(localized: "Accept Suggestion")
             case (.dismiss, "h"): String(localized: "Keep Words")
-            case (.dismiss, _): String(localized: "Dismiss Suggestion")
+            case (.dismiss, _): String(localized: "Dismiss Suggestion (undo name)", defaultValue: "Dismiss Suggestion")
             case (.revert, "r"): String(localized: "Revert Smoothing")
-            case (.revert, _): String(localized: "Revert to Original")
+            case (.revert, _): String(localized: "Revert Correction")
             }
         case .revertAll: String(localized: "Revert All Corrections")
         case .revertSmoothing: String(localized: "Revert All Smoothing")
         case .speaker(_, nil, nil, _?): String(localized: "Change Roles")
-        case .speaker: String(localized: "Rename Speaker")
+        case .speaker: String(localized: "Rename Speaker (undo name)", defaultValue: "Rename Speaker")
         case .assign: String(localized: "Change Speaker")
-        case .laugh(nil, _): String(localized: "Add Laughter")
-        case .laugh(_, nil): String(localized: "Remove Laughter")
+        case .laugh(nil, _): String(localized: "Add Laughter (undo name)", defaultValue: "Add Laughter")
+        case .laugh(_, nil): String(localized: "Remove Laughter (undo name)", defaultValue: "Remove Laughter")
         case .laugh: String(localized: "Change Laughter")
         case .dictionary: String(localized: "Change Dictionary")
         case .title: String(localized: "Rename Interview")
