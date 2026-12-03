@@ -195,14 +195,21 @@ public enum Smoother {
     }
 
     /// The answer's words as they go in: without quotation marks, dashes and semicolons the piece did not have, as they
-    /// only restyle and small models leave them unpaired, and with the case of the paragraph's first letter, as a
-    /// capital there hides a wrong change of speaker.
-    static func output(_ words: [String], _ out: String, first: Bool) -> [String] {
+    /// only restyle and small models leave them unpaired, with a punctuation mark that stands apart, as one after such
+    /// a dash, on the word before, and with the case of the paragraph's first letter, as a capital there hides a wrong
+    /// change of speaker.
+    static func output(_ words: [String], _ answer: String, first: Bool) -> [String] {
         let had = Set(words.joined())
         let marks = Set("„“”\"‚‘’»«–—").subtracting(had)
-        var out = out.split(whereSeparator: \.isWhitespace).map { String($0.filter { !marks.contains($0) }) }
-        if !had.contains(";") { out = out.map { $0.replacingOccurrences(of: ";", with: ",") } }
-        out.removeAll(where: \.isEmpty)
+        var out: [String] = []
+        for word in answer.split(whereSeparator: \.isWhitespace).map({ String($0.filter { !marks.contains($0) }) }) {
+            let word = had.contains(";") ? word : word.replacingOccurrences(of: ";", with: ",")
+            if !out.isEmpty, !word.isEmpty, word.allSatisfy({ ",.:?!".contains($0) }) {
+                out[out.count - 1] += word
+            } else if !word.isEmpty {
+                out.append(word)
+            }
+        }
         if first, let new = out.first, let old = words.first, key(new) == key(old), new.first != old.first {
             out[0] = String(old.prefix(1)) + new.dropFirst()
         }

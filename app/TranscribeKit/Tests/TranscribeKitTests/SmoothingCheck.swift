@@ -29,6 +29,8 @@ import Testing
     @Test func fillersRepeatsAndFormGo() throws {
         let c = try changes("Ja, äh, wir wir waren da im sommer.", "Ja, wir waren da im Sommer.")
         #expect(c == [.init(words: 1..<3, text: "", state: .applied), .init(words: 7..<8, text: "Sommer.", state: .applied)])
+        // A comma left standing apart by a dash that goes stays on its word.
+        #expect(try changes("Das war blöd, aber gut.", "Das war blöd – , aber gut.").isEmpty)
     }
 
     @Test func changesOfWhatWasSaidAreHeld() throws {
