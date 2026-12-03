@@ -43,8 +43,8 @@ A project opens on the interview the user had open last, and an interview opens 
 Marks are where the transcript may be wrong, and where the user changed it.
 
 - **Uncertain** (`u`), a wavy amber line: the recognizer was unsure of the word. The user says it is right with "Looks Right" (Stimmt), or corrects it.
-- **Heard differently** (`h`, "Anders gehört"), a dotted line in the accent colour: Apple's speech recognizer, which listens a second time, heard something else. The user replaces the words with what it heard, or keeps them.
-- **Suggestion** (`s`), a dotted line in the accent colour as well: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
+- **Heard differently** (`h`, "Anders gehört"), a dotted amber line: Apple's speech recognizer, which listens a second time, heard something else. The user replaces the words with what it heard, or keeps them.
+- **Suggestion** (`s`), a dotted grey line: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
 - **Correction** (`c`), a thin pencil line: words changed by the user or by an accepted dictionary term. The original stays, so a correction can be reverted (Zurücknehmen).
 - **Smoothed** (`r`, "Geglättet"), a fainter pencil line under reworded words: a change the smoothing made (below). Changes of case or punctuation and left-out words have no line; Review lists them all under "Smoothing" (Glättungen), and each can be reverted.
 

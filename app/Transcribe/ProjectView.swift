@@ -874,9 +874,10 @@ struct ProgressDetail: View {
         return String(localized: "\(Style.clock(played, duration: transcript.duration)) played")
     }
 
-    /// "37 %", as the language writes it, rounded down so it never says 100 % before the end.
+    /// "37 %", as the language writes it, of work still running: rounded down and at most 99 %, so it never says 100 %
+    /// before the work is done.
     nonisolated static func percent(_ fraction: Double) -> String {
-        fraction.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
+        min(fraction, 0.99).formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
     }
 
     /// A download's size, such as "830 MB" or "2.4 GB".
