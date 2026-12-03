@@ -4,6 +4,7 @@ For coding agents working in this repository. (`app/Transcribe/Guide.md` is the 
 command line, not for working on the code.)
 
 - `app/README.md` describes the app and how to build it; `bench/README.md` the benchmark.
+- `app/DESIGN.md` decides how the windows look and read: work on the UI follows it and its review checklist.
 - `TESTING.md` says what a change must keep and how it is tested. Run `./check` before committing.
 - `main` changes only through squash-merged pull requests: work on a branch, and write the PR title the way commits
   here read, as it becomes the commit on `main`. CI runs `./check` on each pull request, and a pull request merges only
