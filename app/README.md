@@ -247,7 +247,7 @@ warnings as errors and runs SwiftLint, ast-grep, the `TranscribeKitTests` and Ru
 `TranscribeKitTests` run without models on checked-in fixtures and cover the edit model, the stored formats, and the
 command line's places and subtitles.
 
-Before a release, and after changes to the pipeline or the windows, two tests run the real pipeline end to end:
+After changes to the pipeline or the windows, while developing, two tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview, which it records with macOS's German
   voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording).
