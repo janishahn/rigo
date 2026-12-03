@@ -234,7 +234,7 @@ struct DictionaryPanel: View {
                 terms(of: interview)
             } else {
                 ContentUnavailableView(
-                    "No interview selected", systemImage: "character.book.closed",
+                    "No Interview Selected", systemImage: "character.book.closed",
                     description: Text("Select an interview to see its dictionary."))
                 .frame(maxHeight: .infinity)
             }

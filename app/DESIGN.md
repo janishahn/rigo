@@ -170,8 +170,9 @@ Everything else is left out: sublines that explain a screen, helper text under f
 repeat the label, and reassurance. A placeholder is a name or a real example ("Wieczorek"), never an instruction.
 
 - **Case.** Title Case, as the macOS guidelines set it, for buttons, menu items (a toggle in a menu is one), pop-up
-  button items, and window and toolbar titles; a tooltip that names an action writes it as its menu item does. Sentence
-  case for section headers, empty-state titles, toggle and checkbox labels in forms, captions and body text. An alert's
+  button items, window and toolbar titles, and an empty state's title ("No Transcript Open", as the system's own empty
+  states write it); a tooltip that names an action writes it as its menu item does. Sentence case for section headers,
+  toggle and checkbox labels in forms, captions and body text. An alert's
   title that is a full sentence takes sentence case and a period ("Rigo can’t read “x”."); one that is a fragment takes
   Title Case and no period.
 - **German.** German has no Title Case: buttons and menu items keep normal German capitals („Aufnahme hinzufügen …“).
@@ -206,7 +207,7 @@ where they quote the windows.
 | clear match, likely match          | eindeutiger, wahrscheinlicher Treffer | likely (alone)                  | how sure a dictionary match is |
 | Correction: Revert                 | Korrektur: zurücknehmen               | wiederherstellen, Zurück zu, Revert to Original | the user's change of words; its undo name is Revert Correction |
 | Cleanup                            | Bereinigen                            |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“) |
-| Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model's rewording; the setting is "Smooth wording with a language model" („Formulierungen mit Sprachmodell glätten“) |
+| Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model's rewording; the setting is "Smooth the wording with a language model" („Formulierungen mit einem Sprachmodell glätten“) |
 | Laughter                           | Lachen                                |                                 | a laughter tag in the text |
 | Dictionary; term                   | Wörterbuch; Begriff                   |                                 | an interview's names and words the recognizer gets wrong |
 | Stop                               | Stoppen                               |                                 | ends transcribing for now; the rest resumes when the project opens |
@@ -214,6 +215,7 @@ where they quote the windows.
 | Remove                             | Entfernen                             |                                 | takes an interview out of the project |
 | Comparing with Apple’s recognizer  | Abgleich mit Apples Erkennung         | Checking words                  | the step where Apple's recognizer listens too |
 | Looking for dictionary terms       | Suche nach Wörterbuchbegriffen        | Checking the dictionary         | the step that matches the dictionary; a term's row says "Looking for it…" („Wird gesucht …“) or "Not looked for yet" („Noch nicht gesucht“) |
+| Finding speakers, Finding laughter | Personenerkennung, Lacherkennung      | Telling speakers apart          | the steps that tell the speakers apart and find laughter |
 
 Pipeline steps never say "check": that word belongs to the words waiting for the user.
 

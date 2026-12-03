@@ -314,26 +314,6 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "Downloads %@ once; uses about 4 GB more memory. Applies to new transcriptions.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lädt einmal %@ herunter; braucht etwa 4 GB mehr Arbeitsspeicher. Gilt für neue Transkriptionen."
-          }
-        }
-      }
-    },
-    "German only. Downloads %@ once; takes about 20 minutes per hour of recording. May change what was said; Review lists each change.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Deutsch. Lädt einmal %@ herunter; braucht etwa 20 Minuten pro Stunde Aufnahme. Kann ändern, was gesagt wurde; „Prüfen“ listet jede Änderung."
-          }
-        }
-      }
-    },
     "%@ download, about 4 GB of memory.": {
       "localizations": {
         "de": {
@@ -504,16 +484,6 @@
         }
       }
     },
-    "Smooth wording with a language model": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Formulierungen mit Sprachmodell glätten"
-          }
-        }
-      }
-    },
     "Smooth the wording with a language model": {
       "localizations": {
         "de": {
@@ -564,22 +534,12 @@
         }
       }
     },
-    "May change what was said; each change is listed in Review > Smoothing.": {
+    "Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kann ändern, was gesagt wurde; jede Änderung steht unter „Prüfen“ > „Glättungen“."
-          }
-        }
-      }
-    },
-    "Smooths the wording with a language model, which can change the meaning. Undo each change in Review › Smoothing; paragraphs you corrected stay as they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glättet die Formulierungen mit einem Sprachmodell, das den Sinn ändern kann. Nimm Änderungen unter „Prüfen“ › „Glättungen“ zurück; Absätze, die du korrigiert hast, bleiben, wie sie sind."
+            "value": "Glättet die Formulierungen mit einem Sprachmodell, das den Sinn ändern kann. Nimm Änderungen unter „Prüfen“ > „Glättungen“ zurück; Absätze, die du korrigiert hast, bleiben, wie sie sind."
           }
         }
       }
@@ -1467,16 +1427,6 @@
         }
       }
     },
-    "Linked to the copy at %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit der Kopie unter %@ verknüpft."
-          }
-        }
-      }
-    },
     "Linked to the copy at %@. Install switches to the running app.": {
       "localizations": {
         "de": {
@@ -1576,16 +1526,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kuckartz & Rädiker"
-          }
-        }
-      }
-    },
-    "German only. Downloads %@ once; applies to new transcriptions.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Deutsch. Lädt einmal %@ herunter; gilt für neue Transkriptionen."
           }
         }
       }
@@ -1720,16 +1660,6 @@
         }
       }
     },
-    "Audio or video. Or [choose a file…](transcribe:choose)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio oder Video. Oder [eine Datei auswählen …](transcribe:choose)"
-          }
-        }
-      }
-    },
     "Or [choose a file…](transcribe:choose)": {
       "localizations": {
         "de": {
@@ -1746,16 +1676,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moos"
-          }
-        }
-      }
-    },
-    "Move Rigo to the Applications folder first.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewege Rigo zuerst in den Ordner „Programme“."
           }
         }
       }
@@ -1823,7 +1743,7 @@
         }
       }
     },
-    "No interview selected": {
+    "No Interview Selected": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -1953,16 +1873,6 @@
         }
       }
     },
-    "Nothing to review": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nichts zu prüfen"
-          }
-        }
-      }
-    },
     "No Transcript Open": {
       "localizations": {
         "de": {
@@ -2009,16 +1919,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkript öffnen"
-          }
-        }
-      }
-    },
-    "Select a transcribed interview.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle ein transkribiertes Interview."
           }
         }
       }
@@ -2185,16 +2085,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorheriges Wort prüfen"
-          }
-        }
-      }
-    },
-    "macOS may ask for your password.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS fragt eventuell nach deinem Passwort."
           }
         }
       }
@@ -3230,36 +3120,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ kann nicht abgespielt werden."
-          }
-        }
-      }
-    },
-    "Couldn’t install the command: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Befehl konnte nicht installiert werden: %@"
-          }
-        }
-      }
-    },
-    "Couldn’t remove the command: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Befehl konnte nicht entfernt werden: %@"
-          }
-        }
-      }
-    },
-    "Use This Copy": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Kopie verwenden"
           }
         }
       }
