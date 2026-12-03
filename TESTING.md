@@ -40,7 +40,8 @@ commands.
      outside the history, undo and redo give back the state before and after each step, and undoing everything gives
      back the fixture; with them, undoing everything keeps a term the dictionary check accepted after the last change
      and the laughter heard since. A failure names the seed and the step.
-   - `FixedBugs` keeps each fixed bug as the example that showed it, under the commit that fixed it.
+   - `FixedBugs` holds examples of bugs fixed before December 2026, under the commit that fixed each. It takes no
+     new ones, and an example goes when the code it guarded does.
    - `Formats` opens every fixture and saves and reopens it unchanged, and Rigo takes over the folder
      Transcribe, its earlier name, kept.
    - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `rigo` does, in process.
@@ -50,9 +51,10 @@ commands.
 
 ## Rules
 
-- **A bug fix comes with its example.** A fixed bug in an area above gets a test that fails without the fix: an
-  example in `FixedBugs`, under the commit's hash or what it fixed, or a seed in a property test. Check that it fails
-  with the fix taken out.
+- **A bug fix adds no test for its one case.** First make the kind of bug impossible where a type, SwiftLint or an
+  ast-grep rule can. If the bug breaks something in What must not break, extend the property test that checks it so it
+  would have failed, and check that it fails with the fix taken out; add a test only when none checks that yet.
+  Otherwise rely on review.
 - **Formats.** A change to what is stored adds a file in the format before it to `Tests/TranscribeKitTests/Fixtures`
   and a test that it opens. Fixtures are not changed once checked in, so they stay the files users have.
 - **What tests test.** Tests go through what the app and the command line use: `InterviewState.apply` and `undoing`,
@@ -63,14 +65,14 @@ commands.
   They wait for what they expect to appear, never for a time.
 - **No skipped or focused tests.** No `.disabled`, `withKnownIssue`, `XCTSkip` or filters in the check. A test that
   fails is fixed, or the behaviour it describes is changed on purpose and the test with it.
-- **Seeds are fixed.** The property tests run the same seeds every time; a failing seed found while working becomes
-  an example in `FixedBugs` once fixed. To look further, raise `EditProperties.seeds` for a run, not in a commit.
+- **Seeds are fixed.** The property tests run the same seeds every time. To look further, raise
+  `EditProperties.seeds` for a run, not in a commit.
 
 ## Commands
 
 CI runs `./check` on every pull request and every push to `main`, on GitHub's Xcode 27 runner
-(`.github/workflows/ci.yml`), and each push to `main` also builds `Rigo.zip` as a release would
-(`.github/workflows/release.yml`). The release gate needs the speech models and takes over the keyboard, so it runs on a
+(`.github/workflows/ci.yml`); a pull request merges only once it passes. Each push to `main` also builds `Rigo.zip` as
+a release would (`.github/workflows/release.yml`). The release gate needs the speech models and takes over the keyboard, so it runs on a
 Mac before the release PR (`releasing.md`).
 
 From the repository's root, after `./vendor/fluidaudio.sh` once in a fresh clone:

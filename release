@@ -1,0 +1,43 @@
+#!/bin/bash
+# Opens the release PR for version X.Y (releasing.md): from the latest main, on the branch release/X.Y, sets the app's
+# version, dates the changelog's Unreleased section, commits "Release X.Y" and opens the PR, which merges once CI
+# passes. Write the Unreleased section first; uncommitted changes to CHANGELOG.md come along.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+version=${1:-}
+if ! [[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "Usage: ./release X.Y" >&2
+    exit 1
+fi
+
+git fetch --quiet --tags origin main
+previous=$(git describe --tags --abbrev=0 origin/main)
+if git rev-parse --quiet --verify "refs/tags/v$version" >/dev/null; then
+    echo "v$version exists already." >&2
+    exit 1
+fi
+if ! awk '/^## \[Unreleased\]/ { on = 1; next } /^(## |\[)/ { on = 0 } on && NF && !/^###/ { found = 1 } END { exit !found }' \
+    CHANGELOG.md; then
+    echo "CHANGELOG.md's Unreleased section is empty: write it from git log $previous..origin/main first." >&2
+    exit 1
+fi
+git switch --quiet -c "release/$version" origin/main
+
+repo=https://github.com/janishahn/rigo
+sed -i '' -E \
+    -e "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $version;/" \
+    app/Transcribe.xcodeproj/project.pbxproj
+sed -i '' -E \
+    -e "s/^## \[Unreleased\]$/## [Unreleased]\\
+\\
+## [$version] - $(date +%Y-%m-%d)/" \
+    -e "s|^\[Unreleased\]: .*$|[Unreleased]: $repo/compare/v$version...HEAD\\
+[$version]: $repo/compare/$previous...v$version|" \
+    CHANGELOG.md
+
+git add CHANGELOG.md app/Transcribe.xcodeproj/project.pbxproj
+git commit --quiet -m "Release $version"
+git push --quiet -u origin "release/$version"
+gh pr create --title "Release $version" --body "The release gate in TESTING.md passed."
+gh pr merge --auto --squash
