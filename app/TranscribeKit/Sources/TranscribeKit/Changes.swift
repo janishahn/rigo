@@ -574,15 +574,16 @@ extension Transcript {
         }
         guard speaker >= 0, speaker <= speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
         guard speakers[range].contains(where: { $0 != speaker }) else { return }
-        // Words corrected together stay together, as words can only be changed together.
+        // Words corrected or smoothed together stay together, as words can only be changed together.
+        let smoothed = smoothing?.changes.filter { $0.state == .applied }.map(\.words) ?? []
         for paragraph in paragraphs where paragraph.words.overlaps(range) {
-            let covered = tokens(of: paragraph).map(\.recognized).filter { $0.overlaps(range) }.reduce(range) {
+            let covered = (tokens(of: paragraph).map(\.recognized) + smoothed).filter { $0.overlaps(range) }.reduce(range) {
                 min($0.lowerBound, $1.lowerBound)..<max($0.upperBound, $1.upperBound)
             }
             guard covered == range else {
                 let name = range.count == 1 ? "w\(range.lowerBound)" : "w\(range.lowerBound)-\(range.upperBound - 1)"
                 throw Refusal(message: """
-                    \(name) cuts through words corrected together; give w\(covered.lowerBound)-\(covered.upperBound - 1) to \
+                    \(name) cuts through words corrected or smoothed together; give w\(covered.lowerBound)-\(covered.upperBound - 1) to \
                     the speaker, or the paragraph \(Self.address(of: paragraph)).
                     """)
             }

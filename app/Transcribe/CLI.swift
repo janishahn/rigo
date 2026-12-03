@@ -1351,6 +1351,11 @@ enum CLI {
             let words = try words(at: address, in: transcript).words
             return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
         }
+        // A smoothing change held back or taken back has no mark: it is where the words it would replace are.
+        let name = { (w: Range<Int>) in "r" + (w.count == 1 ? "\(w.lowerBound)" : "\(w.lowerBound)-\(w.upperBound - 1)") }
+        if let words = transcript.smoothing?.changes.first(where: { $0.state != .applied && name($0.words) == address })?.words {
+            return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
+        }
         guard let (_, mark, tokens) = transcript.mark(at: address) else {
             throw Failure.notFound(
                 "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (u24).")

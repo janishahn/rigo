@@ -375,10 +375,12 @@ public enum Smoother {
         }
     }
 
-    /// A word ending in a full stop that shortens a word, as "Dr.", "bzw." or "z.B." do.
+    /// A word ending in a full stop that shortens a word, as "Dr.", "bzw." or "z.B." do, or a day or month, as "3." in
+    /// "am 3. Mai".
     static func isAbbreviation(_ word: String) -> Bool {
         let letters = word.filter { $0 != "." }
-        return word.hasSuffix(".") && (word.dropLast().contains(".") || abbreviations.contains(letters.lowercased()))
+        return word.hasSuffix(".") && (word.dropLast().contains(".") || abbreviations.contains(letters.lowercased())
+            || (1...2).contains(letters.count) && letters.allSatisfy(\.isNumber))
     }
 
     /// Each of `words` with a lower-case letter followed by a capital is in `text` as it was, letter for letter.
