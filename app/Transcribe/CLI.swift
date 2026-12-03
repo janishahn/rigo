@@ -1420,7 +1420,10 @@ enum CLI {
         if let reason = interviews.first?.smoothingFailed {
             throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
         }
-        if invocation.flags.contains("--wait"), try target(invocation).transcript.smoothing == nil {
+        let project = try load(invocation.arguments[0]).project
+        if invocation.flags.contains("--wait"), let now = project.interviews.first(where: { $0.id == interview.id }),
+            try transcript(of: now, in: project).smoothing == nil
+        {
             throw Failure(code: 1, message: "“\(interview.title)” was not smoothed: its smoothing was stopped.")
         }
     }

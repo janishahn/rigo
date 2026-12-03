@@ -54,23 +54,24 @@ public enum Smoother {
             done += piece.words.count
             progress(Double(done) / Double(total))
         }
-        let sentences = pieces.map { zip($0.indices, $0.words).map { (index: $0, text: $1) } }
-        return Transcript.Smoothing(model: Self.model, changes: holdingSentences(changes, in: sentences))
+        let paragraphs = transcript.paragraphs.map { transcript.kept($0.words) }
+        return Transcript.Smoothing(model: Self.model, changes: holdingSentences(changes, in: paragraphs))
     }
 
     /// The changes, with those applied in a sentence with a held one held too ("sentence"), so that each sentence
     /// reads as the model wrote it or as it was: the model rewrites a sentence as a whole, its rewrite comes as
     /// several changes, and half of it can say something else. A change that takes a sentence's end away is in the
     /// next sentence too, which it joins. `parts` are the words that read, each part ending a sentence; a word ending
-    /// in ".", "?" or "!" ends one too.
+    /// in ".", "?" or "!" ends one too where a capital follows, unless it is an abbreviation ("Dr.", "z.B.").
     static func holdingSentences(_ changes: [Transcript.Smoothing.Change], in parts: [[(index: Int, text: String)]])
         -> [Transcript.Smoothing.Change]
     {
         var sentence: [Int: Int] = [:], ends: Set<Int> = [], n = 0
         for part in parts {
-            for word in part {
+            for (k, word) in part.enumerated() {
                 sentence[word.index] = n
-                if word.text.last.map(".?!".contains) == true {
+                let next = k + 1 < part.count ? part[k + 1].text : ""
+                if word.text.last.map(".?!".contains) == true, next.first?.isLowercase != true, !isAbbreviation(word.text) {
                     ends.insert(word.index)
                     n += 1
                 }
@@ -374,6 +375,12 @@ public enum Smoother {
         }
     }
 
+    /// A word ending in a full stop that shortens a word, as "Dr.", "bzw." or "z.B." do.
+    static func isAbbreviation(_ word: String) -> Bool {
+        let letters = word.filter { $0 != "." }
+        return word.hasSuffix(".") && (word.dropLast().contains(".") || abbreviations.contains(letters.lowercased()))
+    }
+
     /// Each of `words` with a lower-case letter followed by a capital is in `text` as it was, letter for letter.
     static func keepsInnerCapitals(_ words: some Sequence<String>, _ text: [String]) -> Bool {
         let letters = { (w: String) in String(w.filter(\.isLetter)) }
@@ -493,6 +500,10 @@ public enum Smoother {
 
     // MARK: Word lists
 
+    static let abbreviations: Set = [
+        "dr", "prof", "nr", "st", "hr", "fr", "bzw", "ca", "vgl", "usw", "etc", "ggf", "evtl", "inkl", "max", "min", "mio",
+        "mrd", "tel", "str", "abs", "bspw", "sog", "z", "u", "d", "s",
+    ]
     static let fillerSounds: Set = ["äh", "ähm", "öh", "öhm", "hm", "hmm", "mhm", "uh", "uhm", "erm", "ah"]
     static let fillers: Set = [
         "äh", "ähm", "öh", "hm", "mhm", "also", "halt", "so", "ja", "eben", "irgendwie", "quasi", "sozusagen", "dann",

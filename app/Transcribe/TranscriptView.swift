@@ -749,9 +749,12 @@ struct TranscriptView: NSViewRepresentable {
                 if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
                     range = shownRange(ofTokens: mark.tokens, inParagraph: p)
                 } else {
-                    // The original words are shown: the mark is where the recognized words it covers are.
+                    // The original words are shown: the mark is where the recognized words it covers are, or a
+                    // smoothing change's words, which it may have left out.
                     let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }
-                    if let first = covered.first, let last = covered.last {
+                    if case .smoothed(let c) = mark.kind, let changed = transcript.smoothing?.changes[c].words {
+                        words = changed
+                    } else if let first = covered.first, let last = covered.last {
                         words = first.lowerBound..<last.upperBound
                     } else {
                         words = paragraph.words
@@ -791,20 +794,23 @@ struct TranscriptView: NSViewRepresentable {
                 return
             }
             let read = transcript.tokens(of: paragraphs[p])[mark.tokens]
-            let covered = read.map(\.recognized).filter { !$0.isEmpty }, start = paragraphs[p].words.lowerBound
+            let start = paragraphs[p].words.lowerBound
+            var covered = read.map(\.recognized).filter { !$0.isEmpty }
+            // A smoothing change covers the words it replaced, also where it left them out and reads as none.
+            if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words { covered = [words] }
             // The original words as shown are split at white space, which a recognized word may hold.
             let shown = { (end: Int) in
                 self.transcript.words[start..<end].reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
             }
-            guard let textView, let first = read.first, let last = read.last else { return }
-            if let from = covered.first?.lowerBound, let to = covered.last?.upperBound,
-                let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p)
-            {
+            guard let textView, let from = covered.first?.lowerBound ?? read.first?.recognized.lowerBound,
+                let to = covered.last?.upperBound ?? read.last?.recognized.upperBound
+            else { return }
+            if !covered.isEmpty, let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p) {
                 textView.window?.makeFirstResponder(textView)
                 textView.setSelectedRange(range)
                 textView.scrollRangeToVisible(range)
             }
-            editor.playClip(from: first.word.start, to: last.word.end)
+            editor.playClip(from: read.first?.word.start ?? transcript.words[from].start, to: read.last?.word.end ?? transcript.words[to - 1].end)
         }
 
         /// Selects the words of a mark, shows them, and offers what can be done with them.

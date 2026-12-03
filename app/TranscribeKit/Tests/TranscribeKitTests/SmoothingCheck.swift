@@ -56,6 +56,9 @@ import Testing
             == ["neg", "sentence"])
         #expect(try changes("Das war nicht so. Wir wir waren da.", "Das war so. Wir waren da.").map(\.reason)
             == ["neg", nil])
+        // An abbreviation ends no sentence.
+        #expect(try changes("Er hat nicht für Dr. Müller gearbeitet, sondern für uns.", "Er hat für Dr. Müller gearbeitet.")
+            .allSatisfy { $0.state == .held })
         // A change that joins two sentences is in both.
         #expect(try changes("Ich glaube das. Anna hat uns nicht geholfen.", "Ich glaube, Anna hat uns geholfen.")
             .allSatisfy { $0.state == .held })
