@@ -15,7 +15,8 @@ commands.
   the address of the one before.
 - **Export.** Subtitles stay within about 70 characters and 5.5 seconds, apart from the word that crosses the limit;
   a sentence's end ends a subtitle; times run forward.
-- **Accuracy.** The `app` system of the benchmark matches `parakeet-ultra` in WER and `nemotron3-offline` in DER.
+- **Accuracy.** A change to the recognition, the speakers, the cleanup or the smoothing is measured with the benchmark
+  while it is made, and says what it changed in its pull request.
 - **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
   downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second opinion,
   which macOS downloads (`SecondOpinion.swift`).
@@ -46,8 +47,9 @@ commands.
      Transcribe, its earlier name, kept.
    - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `rigo` does, in process.
    - `ExportProperties` checks the subtitles of randomly edited transcripts.
-3. **Release gate**, before a release and after changes to the pipeline or the windows: the UI tests
-   (`TranscribeUITests`, the real pipeline on a synthetic interview) and the benchmark's `app` system.
+3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and
+   the UI tests (`TranscribeUITests`, the real pipeline on a synthetic interview). They need the speech models, and
+   the UI tests take over the keyboard, so neither CI nor a release runs them again.
 
 ## Rules
 
@@ -72,8 +74,7 @@ commands.
 
 CI runs `./check` on every pull request and every push to `main`, on GitHub's Xcode 27 runner
 (`.github/workflows/ci.yml`); a pull request merges only once it passes. Each push to `main` also builds `Rigo.zip` as
-a release would (`.github/workflows/release.yml`). The release gate needs the speech models and takes over the keyboard, so it runs on a
-Mac before the release PR (`releasing.md`).
+a release would (`.github/workflows/release.yml`).
 
 From the repository's root, after `./vendor/fluidaudio.sh` once in a fresh clone:
 
@@ -85,16 +86,17 @@ builds the app, the package and the UI tests with warnings as errors and runs Sw
 Ruff, at once: about 20 seconds after a first build, which takes a few minutes. It needs Xcode 26.4 or later (mlx-swift
 needs Swift 6.3) with its Metal Toolchain, `brew install swiftlint ast-grep` and `uv`.
 
-The release gate, from `app/` and `bench/`; the UI tests take over the keyboard for about two minutes:
+The UI tests, from `app/`, take over the keyboard for about two minutes:
 
 ```bash
 xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test
 ```
 
-The benchmark keeps results it has, so the app's are removed first; `bench-score` then prints the tables, where the
-`app` rows must match `parakeet-ultra` in WER and `nemotron3-offline` in DER on the sets that have rows for them, over
-the same recordings: one that failed leaves a `.log` in its results folder and no result, and is left out of the
-scores, so in the `app`, `parakeet-ultra` and `nemotron3-offline` folders every `.log` must have its `.json`.
+The benchmark, from `bench/`, keeps results it has, so the app's are removed first; `bench-score` then prints the
+tables, where the `app` rows must match `parakeet-ultra` in WER and `nemotron3-offline` in DER on the sets that have
+rows for them, over the same recordings: one that failed leaves a `.log` in its results folder and no result, and is
+left out of the scores, so in the `app`, `parakeet-ultra` and `nemotron3-offline` folders every `.log` must have its
+`.json`.
 
 ```bash
 bash -c 'rm -rf results/*/app' && uv run bench-run parakeet-ultra nemotron3-offline app && uv run bench-score
