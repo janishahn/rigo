@@ -1497,12 +1497,12 @@
         }
       }
     },
-    "Linked to the copy at %@. Install switches to this one.": {
+    "Linked to the copy at %@. Install switches to the running app.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit der Kopie unter %@ verknüpft. „Installieren“ wechselt zu dieser."
+            "value": "Mit der Kopie unter %@ verknüpft. „Installieren“ wechselt zur geöffneten App."
           }
         }
       }

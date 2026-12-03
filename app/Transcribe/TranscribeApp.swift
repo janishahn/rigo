@@ -187,7 +187,7 @@ struct AgentCommandRow: View {
                 case .installed:
                     EmptyView()
                 case .otherCopy(let app):
-                    Text("Linked to the copy at \((app as NSString).abbreviatingWithTildeInPath). Install switches to this one.")
+                    Text("Linked to the copy at \((app as NSString).abbreviatingWithTildeInPath). Install switches to the running app.")
                 case .taken:
                     Text("Another program is already installed as “rigo”.")
                 case .translocated:
