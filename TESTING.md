@@ -15,8 +15,9 @@ commands.
   the address of the one before.
 - **Export.** Subtitles stay within about 70 characters and 5.5 seconds, apart from the word that crosses the limit;
   a sentence's end ends a subtitle; times run forward.
-- **Accuracy.** A change to the recognition, the speakers, the cleanup or the smoothing is measured with the benchmark
-  while it is made, and says what it changed in its pull request.
+- **Accuracy.** A change to the recognition, the speakers, the cleanup or the smoothing is measured on the recordings
+  it affects while it is made (the benchmark scores the recognition and the speakers), and its pull request says what
+  it changed.
 - **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
   downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second opinion,
   which macOS downloads (`SecondOpinion.swift`).

@@ -26,7 +26,8 @@ build it ships.
    `.github/install.md` and the changelog's section. If the run fails, fix the cause in its own PR or run the workflow
    again from the Actions tab (`gh workflow run release.yml`); either drafts the release from the latest `main`.
 3. Download `Rigo.zip` from the draft, open the app, check that About Rigo shows the new version, and transcribe a
-   short recording with what the release adds switched on. A failure is fixed in its own PR before publishing.
+   short recording with what the release adds switched on. If it fails, delete the draft
+   (`gh release delete vX.Y --yes`) and fix the cause in its own PR: its merge drafts the release again.
 4. Publish the draft, which creates the tag `vX.Y`, and confirm that it is marked as the latest release.
 
 Do not edit published release notes. Record corrections in the next release.
