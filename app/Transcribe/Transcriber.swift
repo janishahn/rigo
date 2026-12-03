@@ -245,7 +245,9 @@ final class Transcriber {
         let content = UNMutableNotificationContent()
         content.title = interview.title
         content.body =
-            failures[interview.id] == nil ? String(localized: "Transcribed.") : String(localized: "Couldn’t be transcribed.")
+            failures[interview.id] != nil ? String(localized: "Couldn’t be transcribed.")
+            : smoothingFailures[interview.id] != nil ? String(localized: "Transcribed, but couldn’t be smoothed.")
+            : String(localized: "Transcribed.")
         content.sound = .default
         let request = UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil)
         Task { try? await UNUserNotificationCenter.current().add(request) }

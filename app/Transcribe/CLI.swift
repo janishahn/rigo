@@ -1355,6 +1355,10 @@ enum CLI {
             throw Failure.notFound(
                 "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (u24).")
         }
+        // A smoothing change that left words out has no tokens: it is where the words it replaced were.
+        if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words {
+            return (nil, address, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
+        }
         return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
     }
 
@@ -1415,6 +1419,9 @@ enum CLI {
         try report(interviews, of: loaded.url, json: invocation.json)
         if let reason = interviews.first?.smoothingFailed {
             throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
+        }
+        if invocation.flags.contains("--wait"), try target(invocation).transcript.smoothing == nil {
+            throw Failure(code: 1, message: "“\(interview.title)” was not smoothed: its smoothing was stopped.")
         }
     }
 

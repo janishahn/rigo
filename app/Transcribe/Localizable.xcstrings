@@ -2752,6 +2752,16 @@
         }
       }
     },
+    "Transcribed, but couldn’t be smoothed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkribiert, aber nicht geglättet."
+          }
+        }
+      }
+    },
     "Transcribed.": {
       "localizations": {
         "de": {

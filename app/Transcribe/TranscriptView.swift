@@ -747,7 +747,7 @@ struct TranscriptView: NSViewRepresentable {
             var words = pending.words, range: NSRange?
             if let address = pending.mark, let (paragraph, mark, marked) = transcript.mark(at: address) {
                 if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
-                    range = self.range(ofTokens: mark.tokens, inParagraph: p)
+                    range = shownRange(ofTokens: mark.tokens, inParagraph: p)
                 } else {
                     // The original words are shown: the mark is where the recognized words it covers are.
                     let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }

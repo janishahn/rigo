@@ -60,20 +60,32 @@ public enum Smoother {
 
     /// The changes, with those applied in a sentence with a held one held too ("sentence"), so that each sentence
     /// reads as the model wrote it or as it was: the model rewrites a sentence as a whole, its rewrite comes as
-    /// several changes, and half of it can say something else. `parts` are the words that read, each part ending a
-    /// sentence; a word ending in ".", "?" or "!" ends one too.
+    /// several changes, and half of it can say something else. A change that takes a sentence's end away is in the
+    /// next sentence too, which it joins. `parts` are the words that read, each part ending a sentence; a word ending
+    /// in ".", "?" or "!" ends one too.
     static func holdingSentences(_ changes: [Transcript.Smoothing.Change], in parts: [[(index: Int, text: String)]])
         -> [Transcript.Smoothing.Change]
     {
-        var sentence: [Int: Int] = [:], n = 0
+        var sentence: [Int: Int] = [:], ends: Set<Int> = [], n = 0
         for part in parts {
             for word in part {
                 sentence[word.index] = n
-                if word.text.last.map(".?!".contains) == true { n += 1 }
+                if word.text.last.map(".?!".contains) == true {
+                    ends.insert(word.index)
+                    n += 1
+                }
             }
             n += 1
         }
-        let sentences = changes.map { Set($0.words.compactMap { sentence[$0] }) }
+        let sentences = changes.map { change in
+            var ids = Set(change.words.compactMap { sentence[$0] })
+            if let last = change.words.last(where: { sentence[$0] != nil }), ends.contains(last),
+                change.text.last.map(".?!".contains) != true
+            {
+                ids.insert(sentence[last]! + 1)
+            }
+            return ids
+        }
         var out = changes, grew = true
         while grew {
             let held = out.indices.filter { out[$0].state == .held }.reduce(into: Set<Int>()) { $0.formUnion(sentences[$1]) }
