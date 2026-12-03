@@ -354,22 +354,22 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "A larger speech model for fewer errors in difficult audio. Downloads once (2.4 GB) and uses about 4 GB of memory while running, so it is off by default on Macs with 8 GB. Applies to new transcriptions.": {
+    "2.4 GB download, about 4 GB of memory.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein größeres Sprachmodell für weniger Fehler bei schwer verständlichen Aufnahmen. Wird einmal heruntergeladen (2,4 GB) und braucht beim Transkribieren etwa 4 GB Arbeitsspeicher, daher ist es auf Macs mit 8 GB standardmäßig aus. Gilt für neue Transkriptionen."
+            "value": "2,4 GB Download, etwa 4 GB Arbeitsspeicher."
           }
         }
       }
     },
-    "After the cleanup, a language model on this Mac (Gemma 4) fixes misrecognized words, punctuation and capitalization and smooths spoken sentences. It changes what was said about 3 to 5 times per 1,000 words, so each change is listed in Review under Smoothing and can be taken back, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (5.2 GB), uses about 5 GB of memory and takes about 20 minutes per hour of recording. Applies to new transcriptions; Smooth above a transcript smooths one already transcribed.": {
+    "German only; 5.2 GB download, about 20 min per hour of recording. Changes the meaning 3–5 times per 1,000 words; undo each in Review.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach dem Bereinigen korrigiert ein Sprachmodell auf diesem Mac (Gemma 4) falsch erkannte Wörter, Zeichensetzung und Großschreibung und glättet gesprochene Sätze. Etwa 3- bis 5-mal pro 1.000 Wörter ändert es, was gesagt wurde. Darum steht jede Änderung unter „Prüfen“ bei „Glättungen“ und lässt sich zurücknehmen, und „Ursprüngliches Transkript zeigen“ zeigt jedes gesprochene Wort. Für deutsche Interviews; das Modell wird einmal geladen (5,2 GB), braucht etwa 5 GB Arbeitsspeicher und etwa 20 Minuten pro Stunde Aufnahme. Gilt für neue Transkriptionen; „Glätten“ über einem Transkript glättet ein schon transkribiertes."
+            "value": "Nur Deutsch; 5,2 GB Download, etwa 20 Min. pro Stunde Aufnahme. Ändert den Sinn 3- bis 5-mal pro 1.000 Wörter; jede Änderung lässt sich unter „Prüfen“ zurücknehmen."
           }
         }
       }
@@ -504,12 +504,12 @@
         }
       }
     },
-    "Smooth transcripts for reading": {
+    "Smooth the wording with a language model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transkripte zum Lesen glätten"
+            "value": "Formulierungen mit einem Sprachmodell glätten"
           }
         }
       }
@@ -554,12 +554,12 @@
         }
       }
     },
-    "Smooths the wording for reading with a language model on this Mac, as the setting does for new transcripts. Each change can be taken back in Review › Smoothing; corrected paragraphs stay as they are.": {
+    "Smooths the wording for reading. Each change can be taken back in Review › Smoothing; paragraphs you corrected stay as they are.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Glättet die Formulierungen zum Lesen mit einem Sprachmodell auf diesem Mac, wie es die Einstellung für neue Transkripte tut. Jede Änderung kannst du unter „Prüfen“ › „Glättungen“ zurücknehmen; korrigierte Absätze bleiben, wie sie sind."
+            "value": "Glättet die Formulierungen zum Lesen. Jede Änderung kannst du unter „Prüfen“ › „Glättungen“ zurücknehmen; Absätze, die du korrigiert hast, bleiben, wie sie sind."
           }
         }
       }
@@ -744,12 +744,12 @@
         }
       }
     },
-    "Another program is already installed as “rigo”, so Rigo won’t overwrite it.": {
+    "Another program is already installed as “rigo”.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein anderes Programm ist bereits als „rigo“ installiert; Rigo überschreibt es nicht."
+            "value": "Ein anderes Programm ist bereits als „rigo“ installiert."
           }
         }
       }
@@ -954,12 +954,12 @@
         }
       }
     },
-    "Clean up transcripts for reading": {
+    "Remove fillers and repetitions": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transkripte zum Lesen bereinigen"
+            "value": "Füllwörter und Wiederholungen entfernen"
           }
         }
       }
@@ -1477,12 +1477,12 @@
         }
       }
     },
-    "Command for AI agents": {
+    "“rigo” command for AI agents": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Befehl für KI-Agenten"
+            "value": "Befehl „rigo“ für KI-Agenten"
           }
         }
       }
@@ -1497,12 +1497,12 @@
         }
       }
     },
-    "Currently linked to the copy at %@. Install to switch to this copy.": {
+    "Linked to the copy at %@. Install switches to this one.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Derzeit mit der Kopie unter %@ verknüpft. „Installieren“ wechselt zu dieser Kopie."
+            "value": "Mit der Kopie unter %@ verknüpft. „Installieren“ wechselt zu dieser."
           }
         }
       }
@@ -1610,22 +1610,22 @@
         }
       }
     },
-    "Removes fillers, repeated words and restarted sentences, adjusting capitalization and punctuation where words are removed. Nothing is reworded, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (580 MB). Applies to new transcriptions.": {
+    "German only. “Show original transcript” still shows every word.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernt Füllwörter, Wiederholungen und abgebrochene Satzanfänge und passt Großschreibung und Zeichensetzung an. Nichts wird umformuliert, und „Ursprüngliches Transkript zeigen“ zeigt jedes gesprochene Wort. Für deutsche Interviews; das Modell wird einmal heruntergeladen (580 MB). Gilt für neue Transkriptionen."
+            "value": "Nur Deutsch. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
           }
         }
       }
     },
-    "Listening for laughter": {
+    "Finding laughter": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Lachen hören"
+            "value": "Lachen erkennen"
           }
         }
       }
@@ -1740,12 +1740,12 @@
         }
       }
     },
-    "M4A, MP3, WAV, MP4, MOV and most others. Or [choose a file…](transcribe:choose)": {
+    "Or [choose a file…](transcribe:choose)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "M4A, MP3, WAV, MP4, MOV und die meisten anderen. Oder [eine Datei auswählen …](transcribe:choose)"
+            "value": "Oder [eine Datei auswählen …](transcribe:choose)"
           }
         }
       }
@@ -1760,12 +1760,12 @@
         }
       }
     },
-    "Move Rigo to the Applications folder first; until then, macOS runs it from a temporary location.": {
+    "Move Rigo to Applications first.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewege Rigo zuerst in den Ordner „Programme“; bis dahin führt macOS die App von einem temporären Ort aus."
+            "value": "Bewege Rigo zuerst in den Ordner „Programme“."
           }
         }
       }
@@ -2003,16 +2003,6 @@
         }
       }
     },
-    "Open a transcript to review it.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öffne ein Transkript, um es zu prüfen."
-          }
-        }
-      }
-    },
     "Original transcript · read-only": {
       "localizations": {
         "de": {
@@ -2179,12 +2169,12 @@
         }
       }
     },
-    "Installs the “rigo” command in a protected system folder so AI agents can use the app. macOS may ask for your password once.": {
+    "Links “rigo” in /usr/local/bin. macOS may ask for your password.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installiert den Befehl „rigo“ in einem geschützten Systemordner, damit KI-Agenten die App nutzen können. macOS fragt dafür möglicherweise einmal nach deinem Passwort."
+            "value": "Verknüpft „rigo“ in /usr/local/bin. macOS fragt eventuell nach deinem Passwort."
           }
         }
       }
@@ -2682,12 +2672,12 @@
         }
       }
     },
-    "Telling speakers apart": {
+    "Finding speakers": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personen unterscheiden"
+            "value": "Personen erkennen"
           }
         }
       }
@@ -2702,12 +2692,12 @@
         }
       }
     },
-    "That didn’t work: %@": {
+    "Couldn’t install: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das hat nicht geklappt: %@"
+            "value": "Installieren fehlgeschlagen: %@"
           }
         }
       }
@@ -2742,12 +2732,12 @@
         }
       }
     },
-    "Transcribe unclear passages again with Cohere Transcribe": {
+    "Transcribe unclear passages again with a larger model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unklare Stellen mit Cohere Transcribe noch einmal transkribieren"
+            "value": "Unklare Stellen mit einem größeren Modell noch einmal transkribieren"
           }
         }
       }
@@ -2802,22 +2792,22 @@
         }
       }
     },
-    "Transcription runs on this Mac.": {
+    "Couldn’t remove: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Transkription läuft auf diesem Mac."
+            "value": "Entfernen fehlgeschlagen: %@"
           }
         }
       }
     },
-    "Transcription runs on this Mac. Recordings and transcripts stay in your folders.": {
+    "Changes apply to new transcriptions.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Transkription läuft auf diesem Mac. Aufnahmen und Transkripte bleiben in deinen Ordnern."
+            "value": "Änderungen gelten für neue Transkriptionen."
           }
         }
       }

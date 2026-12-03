@@ -135,23 +135,23 @@ yet.
 
 ## Smoothing of German transcripts
 
-A German transcript can also be smoothed for reading: after each transcription with "Smooth transcripts for reading"
-in Settings (off by default), or with Smooth above the transcript. Gemma 4 E4B, instruction-tuned, in mlx-community's
-4-bit MLX conversion (5.2 GB, downloaded with the first smoothing), runs on the GPU through MLX Swift LM. Each
-paragraph without a correction goes to it in pieces of about 120 words, cut after a sentence's end, with the last 80
-words of the paragraph before, and it writes the piece as a clean transcript close to what was said: recognition
+A German transcript can also be smoothed for reading: after each transcription with "Smooth the wording with a language
+model" in Settings (off by default), or with Smooth above the transcript. Gemma 4 E4B, instruction-tuned, in
+mlx-community's 4-bit MLX conversion (5.2 GB, downloaded with the first smoothing), runs on the GPU through MLX Swift
+LM. Each paragraph without a correction goes to it in pieces of about 120 words, cut after a sentence's end, with the
+last 80 words of the paragraph before, and it writes the piece as a clean transcript close to what was said: recognition
 errors, punctuation and case fixed, fillers, repetitions and restarts left out, and sentences smoothed where they are
 hard to read. The app does not take that text as it is. A piece whose answer is empty, repeats the prompt, runs to its
 token limit or has less than half or more than 1.3 times its words keeps its words; quotation marks, dashes and
 semicolons the piece did not have are dropped, and the paragraph's first letter keeps its case. The rest is compared
 with the cleaned text word by word, and each change is kept on its own, with the recognized words it replaces. A guard
 holds back a change that may alter what was said: one that brings in a content word from the paragraph before or one
-that is no form of the piece's words, unless it fixes a misrecognized word ("Erskkontakt" as "Erstkontakt": a word
-not in wordfreq's German list replaced by a similar one that is), that changes the count of negations, numbers,
-degree words or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), or that cuts a word to
-its start ("nachfragen" as "nach"). Changes of words said to be right, or of words waiting for a check, are held back
-too, and with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of
-a rewrite can say something else.
+that is no form of the piece's words, unless it fixes a misrecognized word ("Erskkontakt" as "Erstkontakt": a word not
+in wordfreq's German list replaced by a similar one that is), that changes the count of negations, numbers, degree words
+or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), or that cuts a word to its start
+("nachfragen" as "nach"). Changes of words said to be right, or of words waiting for a check, are held back too, and
+with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of a rewrite
+can say something else.
 
 The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
 and "Show original transcript" shows what was said. Reworded words have a faint pencil line, and their context menu

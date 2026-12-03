@@ -32,7 +32,7 @@ struct Inspector: View {
                         interview: interview, transcript: transcript, dictionary: interview.dictionary, editor: editor,
                         showsOriginal: $showsOriginal)
                 } else {
-                    ContentUnavailableView("Nothing to Review", systemImage: "checklist", description: Text("Open a transcript to review it."))
+                    ContentUnavailableView("Nothing to Review", systemImage: "checklist")
                         .frame(maxHeight: .infinity)
                 }
             case .dictionary:
