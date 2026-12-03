@@ -364,12 +364,12 @@
         }
       }
     },
-    "German only; 5.2 GB download, about 20 min per hour of recording. Changes the meaning 3–5 times per 1,000 words; undo each in Review.": {
+    "German only; 5.2 GB download, about 20 min per hour of recording. Can change the meaning; undo each change in Review.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Deutsch; 5,2 GB Download, etwa 20 Min. pro Stunde Aufnahme. Ändert den Sinn 3- bis 5-mal pro 1.000 Wörter; jede Änderung lässt sich unter „Prüfen“ zurücknehmen."
+            "value": "Nur Deutsch; 5,2 GB, etwa 20 Min. pro Stunde Aufnahme. Kann den Sinn ändern; jede Änderung lässt sich unter „Prüfen“ zurücknehmen."
           }
         }
       }
@@ -1610,12 +1610,12 @@
         }
       }
     },
-    "German only. “Show original transcript” still shows every word.": {
+    "German only; 580 MB download. “Show original transcript” still shows every word.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Deutsch. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
+            "value": "Nur Deutsch; 580 MB. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
           }
         }
       }
@@ -1953,12 +1953,12 @@
         }
       }
     },
-    "Nothing to Review": {
+    "No Transcript Open": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nichts zu prüfen"
+            "value": "Kein Transkript geöffnet"
           }
         }
       }

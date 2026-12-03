@@ -135,12 +135,12 @@ struct SettingsView: View {
             Section {
                 Toggle(isOn: $cleanup) {
                     Text("Remove fillers and repetitions")
-                    Text("German only. “Show original transcript” still shows every word.")
+                    Text("German only; 580 MB download. “Show original transcript” still shows every word.")
                 }
                 Toggle(isOn: $smooth) {
                     Text("Smooth the wording with a language model")
                     Text(
-                        "German only; 5.2 GB download, about 20 min per hour of recording. Changes the meaning 3–5 times per 1,000 words; undo each in Review."
+                        "German only; 5.2 GB download, about 20 min per hour of recording. Can change the meaning; undo each change in Review."
                     )
                 }
                 Toggle(isOn: $cohere) {

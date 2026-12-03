@@ -62,7 +62,7 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
 - "Remove fillers and repetitions" (Füllwörter und Wiederholungen entfernen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
-- "Smooth the wording with a language model" (Formulierungen mit einem Sprachmodell glätten), a switch, off by default: after the cleanup, a language model on the Mac smooths German transcripts (below).
+- "Smooth the wording with a language model" (Formulierungen mit einem Sprachmodell glätten), a switch, off by default: a language model on the Mac smooths German transcripts and leaves out fillers too, also with the cleanup off (below).
 - "Transcribe unclear passages again with a larger model" (Unklare Stellen mit einem größeren Modell noch einmal transkribieren), a switch: Cohere Transcribe.
 - "“rigo” command for AI agents" (Befehl „rigo“ für KI-Agenten) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
