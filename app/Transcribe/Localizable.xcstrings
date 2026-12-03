@@ -369,7 +369,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Deutsch; 5,2 GB, etwa 20 Min. pro Stunde Aufnahme. Kann den Sinn ändern; jede Änderung lässt sich unter „Prüfen“ zurücknehmen."
+            "value": "Nur Deutsch; 5,2 GB Download, etwa 20 Min. pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
           }
         }
       }
@@ -554,12 +554,12 @@
         }
       }
     },
-    "Smooths the wording for reading. Each change can be taken back in Review › Smoothing; paragraphs you corrected stay as they are.": {
+    "Smooths the wording with a language model, which can change the meaning. Undo each change in Review › Smoothing; paragraphs you corrected stay as they are.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Glättet die Formulierungen zum Lesen. Jede Änderung kannst du unter „Prüfen“ › „Glättungen“ zurücknehmen; Absätze, die du korrigiert hast, bleiben, wie sie sind."
+            "value": "Glättet die Formulierungen mit einem Sprachmodell, das den Sinn ändern kann. Nimm Änderungen unter „Prüfen“ › „Glättungen“ zurück; Absätze, die du korrigiert hast, bleiben, wie sie sind."
           }
         }
       }
@@ -1615,7 +1615,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Deutsch; 580 MB. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
+            "value": "Nur Deutsch; 580 MB Download. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
           }
         }
       }
