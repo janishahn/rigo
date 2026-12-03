@@ -314,22 +314,22 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "%@ download, about 4 GB of memory.": {
+    "%@ download, about %@ of memory.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download, etwa 4 GB Arbeitsspeicher."
+            "value": "%@ Download, etwa %@ Arbeitsspeicher."
           }
         }
       }
     },
-    "German only; %@ download, about 20 min per hour of recording. Can change the meaning; undo each change in Review.": {
+    "German only; %@ download, about %@ per hour of recording. Can change the meaning; undo each change in Review.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Deutsch; %@ Download, etwa 20 Min. pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
+            "value": "Nur Deutsch; %@ Download, etwa %@ pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
           }
         }
       }

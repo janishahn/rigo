@@ -18,6 +18,8 @@ valid:
     Text("a").offset(y: 2).lineSpacing(4)
   - |
     Text("a").padding(EdgeInsets(top: Space.page, leading: 0, bottom: Space.xxl, trailing: 0))
+  - |
+    let cell = name.padding(toLength: 12, withPad: " ", startingAt: 0)
 invalid:
   - |
     VStack(alignment: .leading, spacing: 10) { Text("a") }

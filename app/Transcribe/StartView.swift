@@ -138,7 +138,7 @@ private struct TranscribingRow: View {
             ?? interviews.filter({ $0.queued != nil }).min(by: { $0.added < $1.added })
         else { return "" }
         let row = InterviewRow(document: project.document, interview: interview, transcriber: project.transcriber)
-        return "\(interview.title) · \(row.state.text)"
+        return "\(interview.title) · \(row.line)"
     }
 }
 

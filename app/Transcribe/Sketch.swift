@@ -42,7 +42,7 @@ enum Palette {
         case .uncertain, .heard: attention
         case .suggestion: .secondaryLabelColor
         case .correction: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
-        case .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.6)
+        case .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.16)
         }
     }
 }
@@ -230,9 +230,8 @@ struct MinuteTicks: View {
                 context.stroke(
                     Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: 5)) },
                     with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
-                let label = step < 60 ? Duration.seconds(t).formatted(.time(pattern: .minuteSecond))
-                    : Duration.seconds(t).formatted(.units(allowed: [.minutes], width: .abbreviated))
-                context.draw(Text(label).font(.caption2).monospacedDigit().foregroundStyle(.tertiary), at: CGPoint(x: x, y: 14))
+                let label = Style.clock(t, duration: duration)
+                context.draw(Text(label).font(.caption).monospacedDigit().foregroundStyle(.secondary), at: CGPoint(x: x, y: 14))
                 t += step
             }
         }
@@ -356,18 +355,19 @@ struct SketchedCross: View {
 
 /// A pencil circle going round, for the step in progress.
 struct SketchedCircle: View {
-    @State private var turn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Canvas { context, size in
-            context.stroke(
-                Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        // Turned by the clock, not by an animation, which would also animate the circle's first layout.
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let turn = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
+            Canvas { context, size in
+                context.stroke(
+                    Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            }
+            .rotationEffect(.degrees(turn * 360))
         }
-        .rotationEffect(.degrees(turn ? 360 : 0))
-        .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turn)
-        .onAppear { turn = true }
     }
 
     /// A circle drawn by hand, from the top clockwise.

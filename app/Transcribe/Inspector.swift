@@ -85,7 +85,7 @@ struct ReviewPanel: View {
                             Text(Style.clock(item.time, duration: transcript.duration))
                                 .font(.caption)
                                 .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
                     }
@@ -95,7 +95,7 @@ struct ReviewPanel: View {
                 // After the marks left, so they stay where they are when it appears.
                 if checks == 0, filter != .corrections, filter != .smoothing {
                     VStack(spacing: Space.s) {
-                        SketchedCheck(color: Color(nsColor: Palette.speakers[1]))
+                        SketchedCheck()
                             .frame(width: 28, height: 28)
                         Group {
                             if case .term(let term) = filter {
@@ -196,12 +196,12 @@ struct ReviewPanel: View {
         let marked: Text
         switch item.mark.kind {
         case .uncertain:
-            marked = Text(item.text).underline(pattern: .dot, color: ink)
+            marked = Text(item.text).underline(pattern: .dash, color: ink)
         case .suggestion(let m):
-            let word = Text(item.text).underline(pattern: .dash, color: ink)
+            let word = Text(item.text).underline(pattern: .dot, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.matches[m].text)").foregroundStyle(.secondary))")
         case .heard(let a):
-            let word = Text(item.text).underline(pattern: .dash, color: ink)
+            let word = Text(item.text).underline(pattern: .dot, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.alternatives![a].text)").foregroundStyle(.secondary))")
         case .correction(let original, _):
             let was = original.isEmpty ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.tertiary)

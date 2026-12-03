@@ -215,18 +215,31 @@ struct TranscriptView: NSViewRepresentable {
             let place = topPlace()
             if wasOriginal != showsOriginal || new.speakerChanges != old.speakerChanges {
                 let selection = textView?.selectedRange()
-                // Between the original words and the reading the text differs: the caret stays on its recognized word.
-                let word = wasOriginal == showsOriginal ? nil
-                    : selection.flatMap { token(at: $0.location) }.flatMap { tokens[$0.paragraph][$0.token].recognized.first }
+                // Between the original words and the reading the text differs: the selection stays on its recognized
+                // words, from the first selected word's first to the last one's last.
+                func recognized(at location: Int, last: Bool) -> Int? {
+                    guard let (p, t) = token(at: location) else { return nil }
+                    return last ? tokens[p][t].recognized.last : tokens[p][t].recognized.first
+                }
+                let word = wasOriginal == showsOriginal ? nil : selection.flatMap { recognized(at: $0.location, last: false) }
+                let lastWord = wasOriginal == showsOriginal ? nil
+                    : selection.flatMap { $0.length > 0 ? recognized(at: NSMaxRange($0) - 1, last: true) : nil }
                 paragraphs = new.paragraphs
                 paragraphStarts = paragraphs.map { new.words[$0.words.lowerBound].start }
                 textView?.playingParagraph = nil
                 closeCheck()
                 render()
-                if let word, let p = paragraphs.firstIndex(where: { $0.words.contains(word) }) {
-                    let location = tokens[p].firstIndex { $0.recognized.upperBound > word }
-                        .flatMap { range(ofTokens: $0..<$0 + 1, inParagraph: p)?.location } ?? starts[p]
-                    textView?.setSelectedRange(NSRange(location: location, length: 0))
+                // The token a recognized word is in now, or the paragraph's start; for the end of a selection, the last
+                // token of a run that shares the word, or the token before a word that went.
+                func tokenRange(of word: Int, last: Bool) -> NSRange? {
+                    guard let p = paragraphs.firstIndex(where: { $0.words.contains(word) }) else { return nil }
+                    let t = last ? tokens[p].lastIndex { $0.recognized.lowerBound <= word }
+                        : tokens[p].firstIndex { $0.recognized.upperBound > word }
+                    return t.flatMap { range(ofTokens: $0..<$0 + 1, inParagraph: p) } ?? NSRange(location: starts[p], length: 0)
+                }
+                if let word, let start = tokenRange(of: word, last: false) {
+                    let end = lastWord.flatMap { tokenRange(of: $0, last: true) }.map(NSMaxRange) ?? start.location
+                    textView?.setSelectedRange(NSRange(location: start.location, length: max(0, end - start.location)))
                 } else if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
                     textView?.setSelectedRange(selection)
                 }
@@ -846,14 +859,15 @@ struct TranscriptView: NSViewRepresentable {
             showCheck(paragraph: p, mark: mark)
         }
 
-        func showCheck(paragraph p: Int, mark: Mark) {
+        /// Shows the check of a mark; it grows from its words when a click opened it, and appears at once for the keyboard.
+        func showCheck(paragraph p: Int, mark: Mark, animated: Bool = false) {
             guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p),
                 let anchor = textView.rects(for: range).first
             else { return }
             closeCheck()
             let popover = NSPopover()
             popover.behavior = .transient
-            popover.animates = false
+            popover.animates = animated
             let content = NSHostingController(
                 rootView: CheckPopover(mark: mark, transcript: transcript, text: tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")) {
                     [weak self] action in self?.perform(action, paragraph: p, mark: mark)
@@ -1465,7 +1479,7 @@ final class ReadableTextView: NSTextView {
 
     /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
     private func layoutColumn() {
-        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: 40)
+        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
@@ -1601,7 +1615,7 @@ final class ReadableTextView: NSTextView {
             mark.proposes, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
                 .contains(where: { $0.contains(point) })
         else { return }
-        coordinator.showCheck(paragraph: p, mark: mark)
+        coordinator.showCheck(paragraph: p, mark: mark, animated: true)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

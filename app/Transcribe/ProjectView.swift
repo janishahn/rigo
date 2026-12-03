@@ -332,7 +332,7 @@ struct Sidebar: View {
                 HStack {
                     Label("Add Recording…", systemImage: "plus")
                     Spacer()
-                    Text("⇧⌘I").foregroundStyle(.tertiary)
+                    Text("⇧⌘I").foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
@@ -369,32 +369,56 @@ struct InterviewRow: View {
     @ObservedObject var document: ProjectDocument
     let interview: Interview
     let transcriber: Transcriber
+    /// Increased on a selected row, whose background is the accent colour.
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             Text(interview.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Text(state.text)
-                .font(.caption)
-                .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                .monospacedDigit()
-                .lineLimit(1)
-                // Cuts a long step's name in the middle, so its percent stays in view.
-                .truncationMode(.middle)
+            // A long step's name is cut at its end; its percent stays in view.
+            HStack(spacing: 0) {
+                Text(state.text)
+                    .truncationMode(.tail)
+                if let fraction = state.fraction {
+                    Text(verbatim: " · " + ProgressDetail.percent(fraction))
+                        .fixedSize()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .monospacedDigit()
+            .lineLimit(1)
             // Kept while a job runs, also through its steps that report no progress, so the row keeps its height.
             if state.fraction != nil || transcriber.job(interview.id).map({ $0.kind != .laughter }) == true {
-                ProgressView(value: state.fraction ?? 0)
-                    .progressViewStyle(.linear)
-                    .controlSize(.mini)
+                // Drawn rather than a ProgressView, which eases to each new value: it lagged the percent beside it and
+                // refilled from empty at each step. The height is a mini bar's.
+                Capsule()
+                    .fill(.quaternary)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { size in
+                            Capsule().fill(prominence == .increased ? Color.white : Color.accentColor)
+                                .frame(width: size.size.width * (state.fraction ?? 0))
+                        }
+                    }
+                    .frame(height: 6)
+                    .frame(height: 12)
                     .opacity(state.fraction == nil ? 0 : 1)
-                    .accessibilityHidden(state.fraction == nil)
+                    // The percent beside the step says it.
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, Space.xxs)
     }
 
-    /// Also what `rigo status` reports for the interview.
+    /// The line under the interview's name, also what `rigo status` reports for it: where it is, and the step's percent.
+    var line: String {
+        let state = state
+        return state.fraction.map { state.text + " · " + ProgressDetail.percent($0) } ?? state.text
+    }
+
+    /// Where the interview is, and how far its step has got: never all the way while it runs.
     var state: (text: String, isProblem: Bool, fraction: Double?) {
         if let failure = transcriber.failures[interview.id] {
             switch failure {
@@ -421,8 +445,7 @@ struct InterviewRow: View {
             case .cleaningUp: step = String(localized: "Cleaning up")
             case .smoothing: step = String(localized: "Smoothing")
             }
-            let fraction = job.stage.fraction
-            return (fraction.map { step + " · " + ProgressDetail.percent($0) } ?? step, false, fraction)
+            return (step, false, job.stage.fraction.map { min($0, 0.99) })
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
@@ -589,7 +612,7 @@ struct ProgressDetail: View {
             // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
             // is read in the same pass, so the first frame is in place, and asks for no minimum height that would make the
             // window taller.
-            .padding(.top, max(48, proxy.size.height * 0.22))
+            .padding(.top, max(Space.page, proxy.size.height * 0.22))
             .padding(.bottom, Space.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -672,8 +695,8 @@ struct ProgressDetail: View {
         }
     }
 
-    /// Under the waveform: how the transcription ended, why it stopped, or what it waits for. A blank line meanwhile, so
-    /// the steps below stay where they are.
+    /// Under the waveform: how the transcription ended, why it stopped, how far the step under way has got, or what it
+    /// waits for. A blank line meanwhile, so the steps below stay where they are.
     private func status(_ transcript: Transcript?) -> some View {
         Text(statusText(transcript) ?? " ")
             .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
@@ -688,14 +711,14 @@ struct ProgressDetail: View {
                 + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check"))
         }
         if let failure { return message(failure) }
-        guard job == nil else { return nil }
+        guard job == nil else { return caption() }
         if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
             return String(localized: "Waiting · starts after \(running.title)")
         }
         return String(localized: "Waiting")
     }
 
-    /// Under the step under way: how far it has got and how long it will take, in the same form for every step, such
+    /// The step under way: how far it has got and how long it will take, in the same form for every step, such
     /// as "37 % · about 2 min left"; or the model it loads before it can tell.
     private func caption() -> String? {
         guard failure == nil, let job else { return nil }
@@ -753,7 +776,8 @@ struct ProgressDetail: View {
             }
             .frame(width: 16, height: 16)
             .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
-            VStack(alignment: .leading, spacing: Space.xxs) {
+            // One line per step, the reason for a skipped one beside it, so no step moves when another finishes.
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text(title(step))
                     .strikethrough(skipped)
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
@@ -766,12 +790,6 @@ struct ProgressDetail: View {
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
-                }
-                // A blank line until there is a caption, so the steps below stay where they are.
-                if state == .now {
-                    Text(caption() ?? " ")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .monospacedDigit()
                 }
             }
         }

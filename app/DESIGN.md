@@ -33,8 +33,9 @@ gives the idea in a paragraph; this file holds the rules.
   reaches 4.5:1 against the paper in both appearances; a new or changed speaker colour is measured before it goes in.
 - **Attention amber** (`Palette.attention`) is for uncertain words and words heard differently, at full strength, and
   for nothing else: never for warnings, buttons or progress.
-- **Mark inks** are defined once in `Palette` and used by the transcript and the Review list alike, so a mark looks the
-  same in both.
+- **Mark inks** are defined once in `Palette.ink` and used by the transcript and the Review list alike. The Review list
+  draws suggestions and words heard differently dotted, uncertain words dashed (SwiftUI draws no wave) and changes
+  solid.
 - **No shadows.** Surfaces are told apart by their background and by separators.
 
 ## Type
@@ -80,19 +81,20 @@ value off the scale that only looks right in one place carries an ignore comment
   clicking it renames the speaker and picks their colour. Each paragraph's time, in the secondary label colour with
   monospaced digits, under the name on a turn's first paragraph. Under the pointer a play button appears before the
   time. A pencil stroke 2 pt wide runs down each turn in the speaker's colour at 0.6; the turn playing is at full ink.
-- **Marks.** Each kind has its own line shape, so the kinds differ without colour:
+- **Marks.** A mark that asks for a check is wavy or dotted and a change is a solid line, so the two differ without
+  colour; within each, ink tells the kinds apart, and the popover names the kind:
 
   | Mark               | Line                        | Ink                          | Means                                        |
   | ------------------ | --------------------------- | ---------------------------- | -------------------------------------------- |
   | Uncertain          | wavy                        | attention amber              | the recognizer may have it wrong             |
   | Heard differently  | dotted                      | attention amber              | Apple's recognizer heard other words         |
   | Suggestion         | dotted                      | graphite (secondary label)   | a dictionary term or a name from the interview fits here |
-  | Correction         | pencil line                 | tertiary label at 0.8        | the user changed these words                 |
-  | Smoothing change   | light pencil line           | tertiary label at 0.6        | the language model reworded these words      |
+  | Correction         | pencil line                 | label ink at alpha 0.8       | the user changed these words                 |
+  | Smoothing change   | light pencil line           | label ink at alpha 0.16      | the language model reworded these words      |
 
   A smoothing change of case or punctuation alone has no line. Each word carries at most one mark, in the order
   smoothing change, correction, suggestion, heard differently, uncertain (`Marks.swift`), so underlines never stack. A
-  new kind of mark gets a place in that order and a line shape no other kind has. Marks sit 3.5 pt below the baseline.
+  new kind of mark gets a place in that order, and a line or an ink no other kind has. Marks sit 3.5 pt below the baseline.
 - **Playhead.** The word being played has a pill behind it in the accent colour at 0.18, 2 pt wider than the word on
   each side, with a 4 pt radius.
 - **Place.** When the text rewraps or is rebuilt (the inspector opens, the window resizes, the original transcript is
@@ -103,14 +105,15 @@ value off the scale that only looks right in one place carries an ignore comment
 
 The recording is drawn as pencil strokes, one every 3.5 pt, each as high as the recording is loud there. While it is
 transcribed, the part done is in full ink and the rest faint. When it is done the strokes take the speakers' colours,
-the same as in the margin, wiping in from the left. Minute ticks below give at most seven times. Until the recording has
+the same as in the margin, wiping in from the left. Ticks below give at most seven times, on the clock. Until the recording has
 been read there is no waveform: its place stays empty at its full height, and no placeholder shape stands in for it.
 
 ## Progress, long-running and error states
 
 - **The progress screen** shows the interview's title, its length and file, the waveform, a status line and the list of
   steps. A step that reports how far it is has a pencil ring inked that far; one that cannot tell has a turning circle;
-  a finished step a drawn tick; a failed one a red cross.
+  a finished step a drawn tick; a failed one a red cross. Each step is one line: what the running step reports goes in
+  the status line, and a skipped step's reason beside its title, so the steps and the button stay where they are.
 - **The status line** joins its parts with " · ": the percent, rounded down so it never says 100 % before the step is
   done, then the time left. The time left appears once a fifth of the step is done, as earlier estimates come out up
   to twice too long.
@@ -151,7 +154,8 @@ Every shortcut has a menu item, so it can be found in the menu bar and in Help's
 - Standard macOS shortcuts keep their meaning: ⌘E is Use Selection for Find, ⌘F and ⌘G find, ⌘Z undoes. Rigo gives none
   of them another command.
 - A menu item or button that asks for more before it acts (opens a dialog, sheet, panel or popover that asks something)
-  ends in "…". One that acts at once has none, even when it is destructive.
+  ends in "…". One that acts at once has none, even when it is destructive, and so has one that only asks for
+  confirmation, such as Remove.
 - An action has one name everywhere it appears: menu bar, context menu, popover, button, Review and its undo name.
   Accepting a suggestion is Accept in the popover, Accept “x” in the context menu and Accept Suggestion as undo.
 
@@ -171,7 +175,7 @@ repeat the label, and reassurance. A placeholder is a name or a real example ("W
 
 - **Case.** Title Case, as the macOS guidelines set it, for buttons, menu items (a toggle in a menu is one), pop-up
   button items, window and toolbar titles, and an empty state's title ("No Transcript Open", as the system's own empty
-  states write it); a tooltip that names an action writes it as its menu item does. Sentence case for section headers,
+  states write it); a tooltip that names an action writes it as its menu item does, without the "…". Sentence case for section headers,
   toggle and checkbox labels in forms, captions and body text. An alert's
   title that is a full sentence takes sentence case and a period ("Rigo can’t read “x”."); one that is a fragment takes
   Title Case and no period.
@@ -206,7 +210,7 @@ where they quote the windows.
 | Heard differently: Replace, Keep   | Anders gehört: Ersetzen, Behalten     | second opinion (in the windows) | Apple's recognizer heard other words; Replace takes them |
 | clear match, likely match          | eindeutiger, wahrscheinlicher Treffer | likely (alone)                  | how sure a dictionary match is |
 | Correction: Revert                 | Korrektur: zurücknehmen               | wiederherstellen, Zurück zu, Revert to Original | the user's change of words; its undo name is Revert Correction |
-| Cleanup                            | Bereinigen                            |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“) |
+| Cleanup                            | Bereinigen; Bereinigung (the step)    |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“) |
 | Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model's rewording; the setting is "Smooth the wording with a language model" („Formulierungen mit einem Sprachmodell glätten“) |
 | Laughter                           | Lachen                                |                                 | a laughter tag in the text |
 | Dictionary; term                   | Wörterbuch; Begriff                   |                                 | an interview's names and words the recognizer gets wrong |
@@ -256,8 +260,8 @@ that line keeps the separator and updates `app/Transcribe/Guide.md`.
   check (the amber wave and dots, the graphite dots) reach 3:1; the lines of corrections and smoothing changes are
   lighter, as they record a change and ask for nothing.
 - Icon-only buttons have `.help` and an accessibility label naming the action.
-- Colour is never the only signal: the marks differ by line shape, and a step's state by its tick, cross, ring or
-  circle.
+- Colour is never the only signal: a mark that asks for a check differs from a change by its line, its popover names
+  its kind, and a step's state shows by its tick, cross, ring or circle.
 
 ## Screenshots
 

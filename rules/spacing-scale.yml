@@ -26,9 +26,18 @@ rule:
             - kind: integer_literal
             - kind: real_literal
   not:
-    has:
-      field: value
-      regex: ^0(\.0)?$
+    any:
+      - has:
+          field: value
+          regex: ^0(\.0)?$
+      # `String.padding(toLength:withPad:startingAt:)` pads text, not a view.
+      - inside:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            has:
+              field: name
+              regex: ^toLength$
   any:
     - has:
         field: name
