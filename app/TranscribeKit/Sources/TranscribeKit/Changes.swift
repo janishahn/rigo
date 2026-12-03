@@ -23,7 +23,10 @@ public enum Change: Codable, Sendable {
     /// What a mark offers, by its address.
     case mark(String, MarkAction)
     /// The recognized text everywhere again; what accepted suggestions and differences put in counts as dismissed.
+    /// The smoothing's changes stay.
     case revertAll
+    /// Every applied smoothing change taken back.
+    case revertSmoothing
     /// A speaker's name, empty for the default, colour, or whether they interview, which gives the others with a
     /// share of the words the participant's role, or takes everybody's role away; nil leaves it as it is.
     case speaker(Int, name: String?, color: Int?, interviewer: Bool? = nil)
@@ -117,6 +120,17 @@ extension InterviewState {
             out.transcript?.forget(lost)
             return out
         }
+        // The smoothing's changes the step applied or took back, first, so corrections compare with the text they
+        // were written over. A paragraph corrected since, as an accepted dictionary term corrects it, reads the
+        // change as it is again where it still reads as the step left it.
+        if let o = old.smoothing?.changes, let n = new.smoothing?.changes, now.smoothing?.changes.count == o.count,
+            n.count == o.count
+        {
+            for i in o.indices where o[i].state != n[i].state {
+                let since = now.edits.filter { $0.words.overlaps(o[i].words) } != new.edits.filter { $0.words.overlaps(o[i].words) }
+                if !since || (try? now.set(smoothing: i, to: o[i].state)) == nil { now.smoothing!.changes[i].state = o[i].state }
+            }
+        }
         // A change of speakers only moved text between paragraphs. When something changed that text since, as an
         // accepted dictionary term does, the text as it reads now goes into the paragraphs as they were.
         let moved = Set(old.paragraphs.map(\.words)).symmetricDifference(new.paragraphs.map(\.words))
@@ -139,7 +153,7 @@ extension InterviewState {
                     // A paragraph the change split or joined goes back whole.
                     !(gone + back).contains(where: { $0.words != range && $0.words.overlaps(range) })
                 else { continue }
-                let recognized = now.cleaned(range).map(\.text).joined(separator: " ")
+                let recognized = now.baseText(range)
                 let text = Self.merge(
                     gone.first { $0.words == range }?.text ?? recognized, now: now.edits[i].text,
                     back: back.first { $0.words == range }?.text ?? recognized)
@@ -149,9 +163,10 @@ extension InterviewState {
             for edit in gone where !merged.contains(edit.words) {
                 if let i = now.edits.firstIndex(of: edit) { now.edits.remove(at: i) }
             }
+            // One the smoothing reads as since, leaving out the same words, is not a correction any more.
             for edit in back where !merged.contains(edit.words) {
                 now.edits.removeAll { $0.words.overlaps(edit.words) }
-                now.edits.append(edit)
+                if edit.text != now.baseText(edit.words) { now.edits.append(edit) }
             }
         }
         now.confirmed.subtract(new.confirmed.subtracting(old.confirmed))
@@ -288,6 +303,10 @@ extension Transcript {
             edits = []
             for i in matches.indices where matches[i].state == .accepted { matches[i].state = .dismissed }
             for i in alternatives?.indices ?? 0..<0 where alternatives![i].state == .accepted { alternatives![i].state = .dismissed }
+        case .revertSmoothing:
+            for c in smoothing?.changes.indices ?? 0..<0 where smoothing!.changes[c].state == .applied {
+                try set(smoothing: c, to: .reverted)
+            }
         case .speaker(let speaker, let name, let color, let interviewer):
             guard speaker >= 0, speaker < speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
             while speakerNames.count <= speaker { speakerNames.append(nil) }
@@ -356,7 +375,7 @@ extension Transcript {
     private mutating func store(_ text: String, in paragraph: Range<Int>) {
         // Corrections of paragraphs the words were in before a change of speakers go too.
         edits.removeAll { $0.words.overlaps(paragraph) }
-        if text != cleaned(paragraph).map(\.text).joined(separator: " ") { edits.append(Edit(words: paragraph, text: text)) }
+        if text != baseText(paragraph) { edits.append(Edit(words: paragraph, text: text)) }
     }
 
     private static func notAsItWas(_ paragraph: Range<Int>) -> Refusal {
@@ -373,7 +392,7 @@ extension Transcript {
         var i = current.startIndex
         if !edits.contains(where: { $0.words == paragraph.words }) {
             // A recognized word may hold a space.
-            for word in cleaned(paragraph.words) {
+            for word in base(paragraph.words).map(\.word) {
                 let end = current.index(i, offsetBy: word.text.count)
                 runs.append(i..<end)
                 i = end < current.endIndex ? current.index(after: end) : end
@@ -429,8 +448,26 @@ extension Transcript {
     /// Does what a mark offers: says uncertain words are right, accepts or dismisses a suggestion or what the second
     /// opinion heard, or puts back the recognized words of a correction.
     private mutating func act(on address: String, _ action: Change.MarkAction) throws {
+        if address.hasPrefix("r"), let c = smoothing?.changes.indices.first(where: { "r" + Self.span(smoothing!.changes[$0].words) == address }) {
+            switch (action, smoothing!.changes[c].state) {
+            case (.revert, .applied): try set(smoothing: c, to: .reverted)
+            case (.accept, .held), (.accept, .reverted): try set(smoothing: c, to: .applied)
+            default:
+                throw Refusal(message: """
+                    \(action.rawValue.capitalized) is not for \(address), which is \(smoothing!.changes[c].state.rawValue): revert takes \
+                    back an applied change, accept applies one that was held or taken back.
+                    """)
+            }
+            return
+        }
         guard let (paragraph, mark, tokens) = mark(at: address) else {
-            throw Refusal(message: "There is no mark \(address) any more; `rigo review list` lists the marks now.")
+            let numbered = paragraphs.flatMap { paragraph in
+                let tokens = tokens(of: paragraph)
+                return marks(in: paragraph, tokens: tokens).map { self.address(of: $0, in: paragraph, tokens: tokens) }
+            }.filter { $0.hasPrefix(address + ".") }
+            throw Refusal(message: numbered.isEmpty
+                ? "There is no mark \(address) any more; `rigo review list` lists the marks now."
+                : "\(numbered.count) corrections are on \(address) now: \(numbered.joined(separator: ", ")). Give one of these.")
         }
         switch (action, mark.kind) {
         case (.confirm, .uncertain(let words, _)):
@@ -460,10 +497,57 @@ extension Transcript {
         default:
             let marks: [Change.MarkAction: String] = [
                 .confirm: "uncertain words (u)", .accept: "suggestions (s) and words heard differently (h)",
-                .dismiss: "suggestions (s) and words heard differently (h)", .revert: "corrections (c)",
+                .dismiss: "suggestions (s) and words heard differently (h)",
+                .revert: "corrections (c) and smoothing changes (r)",
             ]
             throw Refusal(message: "\(action.rawValue.capitalized) is for \(marks[action]!), not for \(address).")
         }
+    }
+
+    /// Applies a smoothing change or takes it back. In a corrected paragraph, the words that read from it, or that it
+    /// replaces, are written anew too, so the correction keeps only what was typed; where someone typed over them,
+    /// only the change's state changes. A change in two paragraphs, after a change of speakers, reads in neither, so
+    /// it can be taken back but not applied.
+    mutating func set(smoothing c: Int, to state: Smoothing.State) throws {
+        let change = smoothing!.changes[c]
+        guard let paragraph = paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }),
+            paragraph.words.contains(change.words.upperBound - 1)
+        else {
+            guard state != .applied else {
+                throw Refusal(message: "r\(Self.span(change.words)) is in two paragraphs now that words were given to another speaker.")
+            }
+            smoothing!.changes[c].state = state
+            return
+        }
+        guard edits.contains(where: { $0.words == paragraph.words }) else {
+            smoothing!.changes[c].state = state
+            return
+        }
+        let tokens = tokens(of: paragraph)
+        let apply = state == .applied
+        let at = tokens.indices.filter {
+            apply
+                ? !tokens[$0].changed && tokens[$0].smoothed == nil && tokens[$0].recognized.count == 1
+                    && change.words.contains(tokens[$0].recognized.lowerBound)
+                : tokens[$0].smoothed == c
+        }
+        let old = apply ? kept(change.words).map(\.text) : change.text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let new = apply ? change.text : kept(change.words).map(\.text).joined(separator: " ")
+        var texts = tokens.map(\.word.text)
+        // Every word of what reads now must still be there as it was.
+        if let first = at.first, let last = at.last, at.count == old.count, last - first + 1 == at.count {
+            texts.replaceSubrange(first...last, with: new.isEmpty ? [] : [new])
+        } else if old.isEmpty, !new.isEmpty, !tokens.contains(where: { $0.recognized.overlaps(change.words) }) {
+            let place = tokens.firstIndex { !$0.recognized.isEmpty && $0.recognized.lowerBound >= change.words.upperBound } ?? tokens.count
+            texts.insert(new, at: place)
+        } else {
+            // Typed over: the correction stays as it is, unless it now reads as the text without it.
+            smoothing!.changes[c].state = state
+            store(edits.first { $0.words == paragraph.words }!.text, in: paragraph.words)
+            return
+        }
+        smoothing!.changes[c].state = state
+        store(texts.joined(separator: " "), in: paragraph.words)
     }
 
     /// Gives recognized words to a speaker. The paragraphs whose words change keep their text as it reads, with
@@ -490,15 +574,16 @@ extension Transcript {
         }
         guard speaker >= 0, speaker <= speakerCount else { throw Refusal(message: "There is no speaker \(speaker + 1).") }
         guard speakers[range].contains(where: { $0 != speaker }) else { return }
-        // Words corrected together stay together, as words can only be changed together.
+        // Words corrected or smoothed together stay together, as words can only be changed together.
+        let smoothed = smoothing?.changes.filter { $0.state == .applied }.map(\.words) ?? []
         for paragraph in paragraphs where paragraph.words.overlaps(range) {
-            let covered = tokens(of: paragraph).map(\.recognized).filter { $0.overlaps(range) }.reduce(range) {
+            let covered = (tokens(of: paragraph).map(\.recognized) + smoothed).filter { $0.overlaps(range) }.reduce(range) {
                 min($0.lowerBound, $1.lowerBound)..<max($0.upperBound, $1.upperBound)
             }
             guard covered == range else {
                 let name = range.count == 1 ? "w\(range.lowerBound)" : "w\(range.lowerBound)-\(range.upperBound - 1)"
                 throw Refusal(message: """
-                    \(name) cuts through words corrected together; give w\(covered.lowerBound)-\(covered.upperBound - 1) to \
+                    \(name) cuts through words corrected or smoothed together; give w\(covered.lowerBound)-\(covered.upperBound - 1) to \
                     the speaker, or the paragraph \(Self.address(of: paragraph)).
                     """)
             }
@@ -535,9 +620,14 @@ extension Transcript {
             if let recognized { q = new.firstIndex { $0.words.contains(recognized) } ?? q }
             texts[q].append((space, word))
         }
-        // A paragraph of only words the cleanup left out reads as recognized.
-        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) && !(texts[q].isEmpty && self.kept(paragraph.words).isEmpty) {
-            store(joined(texts[q]), in: paragraph.words)
+        for (q, paragraph) in new.enumerated() where !kept.contains(paragraph.words) {
+            if texts[q].isEmpty, self.kept(paragraph.words).isEmpty {
+                // A paragraph of only words the cleanup left out reads as recognized, without the correction of the
+                // paragraph they were in.
+                edits.removeAll { $0.words.overlaps(paragraph.words) }
+            } else {
+                store(joined(texts[q]), in: paragraph.words)
+            }
         }
     }
 
@@ -575,20 +665,34 @@ extension Transcript {
 
     /// A mark's address: its kind's letter and the recognized words it is on, which stay the same while the text
     /// around them changes. Words added between others are `c41+` after word 41, or `c+42` at the start of the
-    /// paragraph that begins with word 42.
+    /// paragraph that begins with word 42. Corrections with the same recognized words, as words typed over some of
+    /// what a smoothing change reads as, are numbered in reading order: `c24-26.1`, `c24-26.2`.
     public func address(of mark: Mark, in paragraph: Paragraph, tokens: [Token]) -> String {
-        func span(_ words: Range<Int>) -> String {
-            words.count == 1 ? "\(words.lowerBound)" : "\(words.lowerBound)-\(words.upperBound - 1)"
-        }
+        let span = Self.span
         switch mark.kind {
+        case .smoothed(let change): return "r" + span(smoothing!.changes[change].words)
         case .uncertain(let words, _): return "u" + span(words)
         case .suggestion(let match): return "s" + span(matches[match].words)
         case .heard(let alternative): return "h" + span(alternatives![alternative].words)
         case .correction:
-            let replaced = tokens[mark.tokens.lowerBound].recognized
-            if !replaced.isEmpty { return "c" + span(replaced) }
-            return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
+            let name = { (replaced: Range<Int>) in
+                if !replaced.isEmpty { return "c" + span(replaced) }
+                return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
+            }
+            let named = name(tokens[mark.tokens.lowerBound].recognized)
+            // Each correction starts where changed words start, or change their recognized words.
+            let same = tokens.indices.filter { j in
+                tokens[j].changed && (j == 0 || !tokens[j - 1].changed || tokens[j - 1].recognized != tokens[j].recognized)
+                    && name(tokens[j].recognized) == named
+            }
+            guard same.count > 1, let n = same.firstIndex(of: mark.tokens.lowerBound) else { return named }
+            return named + ".\(n + 1)"
         }
+    }
+
+    /// Recognized words as an address names them: "41", or "40-42".
+    static func span(_ words: Range<Int>) -> String {
+        words.count == 1 ? "\(words.lowerBound)" : "\(words.lowerBound)-\(words.upperBound - 1)"
     }
 
     /// Each paragraph's text as it reads in the window, with its laughter tags.
@@ -625,7 +729,9 @@ extension Transcript {
     public func wordCorrections(in paragraph: Paragraph) -> [Int: String] {
         let tokens = tokens(of: paragraph)
         var out: [Int: String] = [:]
-        for (j, token) in tokens.enumerated() where token.changed && token.recognized.count == 1 {
+        // Not a word one recognized word reads as among others, after a smoothing change.
+        for (j, token) in tokens.enumerated()
+        where token.changed && token.recognized.count == 1 && tokens.count(where: { $0.recognized == token.recognized }) == 1 {
             // Changed words next to each other replace their recognized words together.
             if (j == 0 || !tokens[j - 1].changed) && (j + 1 == tokens.count || !tokens[j + 1].changed) {
                 out[token.recognized.lowerBound] = token.word.text
@@ -682,7 +788,7 @@ extension Transcript {
         guard !rules.isEmpty else { return [] }
         var out: [Change.Correction] = []
         for q in p..<paragraphs.count {
-            for token in self.tokens(of: paragraphs[q]) where !token.changed {
+            for token in self.tokens(of: paragraphs[q]) where !token.changed && token.smoothed == nil {
                 let i = token.recognized.lowerBound, parts = Self.parts(of: token.word.text)
                 guard let rule = rules[Self.key(parts.core)], i > rule.after, !confirmed.contains(i) else { continue }
                 out.append(Change.Correction(words: i..<i + 1, text: parts.prefix + rule.word + parts.suffix))
@@ -717,11 +823,33 @@ extension Transcript {
         }
     }
 
-    /// Adds a match found since the transcription. Words of it the cleanup left out come back, so it can be seen and
-    /// accepted.
+    /// Adds a match found since the transcription. Words of it the cleanup left out come back, and the smoothing's
+    /// changes of them are taken back, so it can be seen and accepted.
     public mutating func add(match: Match) {
         matches.append(match)
         for i in match.words where cleanup?[i] == "" { cleanup![i] = nil }
+        for c in smoothing?.changes.indices ?? 0..<0
+        where smoothing!.changes[c].state == .applied && smoothing!.changes[c].words.overlaps(match.words) {
+            try? set(smoothing: c, to: .reverted)
+        }
+    }
+
+    /// Takes a smoothing made since the transcript was read, as Smooth gives it, outside the history: its changes in
+    /// paragraphs corrected since, or in two paragraphs now, are left out, and those on words said to be right since
+    /// are held back, with the others in their sentences. A smoothed transcript keeps its smoothing.
+    public mutating func add(smoothing new: Smoothing) {
+        guard smoothing == nil else { return }
+        let paragraphs = paragraphs
+        var new = new
+        new.changes.removeAll { change in
+            guard let paragraph = paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }) else { return true }
+            return !paragraph.words.contains(change.words.upperBound - 1) || edits.contains { $0.words.overlaps(paragraph.words) }
+        }
+        for c in new.changes.indices where new.changes[c].state == .applied && new.changes[c].words.contains(where: confirmed.contains) {
+            (new.changes[c].state, new.changes[c].reason) = (.held, "confirmed")
+        }
+        new.changes = Smoother.holdingSentences(new.changes, in: paragraphs.map { kept($0.words) })
+        smoothing = new
     }
 
     /// Replaces the recognized words of a match with its text in their paragraph, if they are unchanged there.

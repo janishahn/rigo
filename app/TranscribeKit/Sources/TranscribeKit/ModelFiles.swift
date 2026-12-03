@@ -50,6 +50,13 @@ struct ModelFiles: Sendable {
         name: "Cleanup", repository: "jhu-clsp/mmBERT-small", commit: "49ff50dae52fc168e356bbad2c3e1e17f48d2471",
         files: [("tokenizer.json", 17_525_329), ("model.safetensors", 563_604_304)])
 
+    /// Gemma 4 E4B for the smoothing (`Gemma`): Google's instruction-tuned model (Apache 2.0), in mlx-community's
+    /// 4-bit MLX conversion.
+    static let gemma = ModelFiles(
+        name: "Smoothing", repository: "mlx-community/gemma-4-e4b-it-4bit",
+        commit: "475b9088d29754a3379866cf5aeb6b41acd313c2",
+        files: [("config.json", 6628), ("tokenizer.json", 32_169_626), ("model.safetensors", 5_146_800_534)])
+
     var areDownloaded: Bool {
         files.allSatisfy { isComplete(directory.appending(path: $0.0), size: $0.1) }
     }

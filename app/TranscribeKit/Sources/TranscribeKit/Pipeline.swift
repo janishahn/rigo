@@ -38,6 +38,11 @@ public enum Pipeline {
         /// Everything else is done: how much of the transcript the cleanup has gone through, or nil while its model
         /// loads.
         case cleaningUp(Double?)
+        /// The first smoothing only, after the cleanup: downloading its model (`Gemma`), about 5.2 GB.
+        case downloadingSmoothing(Double)
+        /// The cleanup is done: how much of the transcript the smoothing has gone through, or nil while its model
+        /// loads.
+        case smoothing(Double?)
     }
 
     /// Parakeet's decoder runs on the CPU while its encoder runs on the Neural Engine. Six chunk workers instead of
@@ -372,6 +377,25 @@ public enum Pipeline {
     public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }
     public static var cohereIsDownloaded: Bool { ModelFiles.cohere.areDownloaded }
     public static var cleanupIsDownloaded: Bool { ModelFiles.cleanup.areDownloaded }
+    public static var smoothingIsDownloaded: Bool { ModelFiles.gemma.areDownloaded }
+
+    /// The smoothing of a transcript's paragraphs that have no correction (`Smoother`), downloading its model the
+    /// first time. Cancelling the calling task stops it within a piece of a paragraph.
+    public static func smoothing(of transcript: Transcript, stage: @escaping @Sendable (Stage) -> Void) async throws
+        -> Transcript.Smoothing
+    {
+        if !ModelFiles.gemma.areDownloaded {
+            try await ModelFiles.gemma.download { stage(.downloadingSmoothing($0)) }
+        }
+        try Task.checkCancellation()
+        stage(.smoothing(nil))
+        defer { Memory.clearCache() }
+        // MLX's errors would otherwise end the app.
+        return try withError {
+            let model = try Gemma(directory: ModelFiles.gemma.directory)
+            return try Smoother.smoothing(of: transcript, model: model) { stage(.smoothing($0)) }
+        }
+    }
 
     /// Deletes the models that earlier versions of the app downloaded into its own folder and this one does not use:
     /// the folders of the commits they used. Parakeet v3, which they had FluidAudio download into its folder, stays:

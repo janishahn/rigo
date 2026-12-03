@@ -39,6 +39,9 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// punctuation, or empty where it left a word out; nil for a transcript it did not clean up. Corrections are of
     /// this text.
     public var cleanup: [Int: String]?
+    /// What the smoothing (`Smoother`) changed in the text as cleaned up, change by change; nil for a transcript it
+    /// did not smooth. Corrections are of the text with the applied changes.
+    public var smoothing: Smoothing?
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -173,6 +176,45 @@ public struct Transcript: Codable, Sendable, Equatable {
         }
     }
 
+    /// The changes a language model (`Smoother`) made to the text as cleaned up, so each can be taken back.
+    public struct Smoothing: Codable, Sendable, Equatable {
+        /// The model that wrote the changes.
+        public var model: String
+        /// In the order of the words; no two overlap.
+        public var changes: [Change]
+
+        public init(model: String, changes: [Change]) {
+            self.model = model
+            self.changes = changes
+        }
+
+        /// The recognized words `words` read as `text` in place of their cleaned-up text; empty where they are left
+        /// out.
+        public struct Change: Codable, Sendable, Equatable {
+            public var words: Range<Int>
+            public var text: String
+            public var state: State
+            /// Why the guard held it back.
+            public var reason: String?
+
+            public init(words: Range<Int>, text: String, state: State, reason: String? = nil) {
+                self.words = words
+                self.text = text
+                self.state = state
+                self.reason = reason
+            }
+        }
+
+        public enum State: String, Codable, Sendable {
+            /// The text reads with it.
+            case applied
+            /// The guard found it may change what was said, so it was not applied.
+            case held
+            /// Taken back.
+            case reverted
+        }
+    }
+
     /// Someone laughing, read as a tag such as "(laughs)" where it happens in the text.
     public struct Laugh: Codable, Sendable, Equatable {
         public var start: TimeInterval
@@ -199,11 +241,17 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// empty for words added between unchanged ones.
         public var recognized: Range<Int>
         public var changed: Bool
+        /// The applied smoothing change (`smoothing`) the word reads from, unless someone changed it.
+        public var smoothed: Int?
+        /// For a changed word, the words without corrections that it and the words typed with it replace: of a
+        /// smoothing change that reads as other words, only those, though all share its recognized words.
+        var replaced = ""
 
-        public init(word: Word, recognized: Range<Int>, changed: Bool) {
+        public init(word: Word, recognized: Range<Int>, changed: Bool, smoothed: Int? = nil) {
             self.word = word
             self.recognized = recognized
             self.changed = changed
+            self.smoothed = smoothed
         }
     }
 
@@ -248,6 +296,7 @@ public struct Transcript: Codable, Sendable, Equatable {
         laughs = try c.decodeIfPresent([Laugh].self, forKey: .laughs)
         speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
         cleanup = try c.decodeIfPresent([Int: String].self, forKey: .cleanup)
+        smoothing = try c.decodeIfPresent(Smoothing.self, forKey: .smoothing)
     }
 
     /// Each recognized word's speaker, with the user's changes.
@@ -333,9 +382,62 @@ public struct Transcript: Codable, Sendable, Equatable {
         return paragraphs
     }
 
-    /// The paragraph's text: the correction if there is one, else the recognized words as cleaned up.
+    /// The paragraph's text: the correction if there is one, else the recognized words as cleaned up and smoothed.
     public func text(of paragraph: Paragraph) -> String {
-        edits.first { $0.words == paragraph.words }?.text ?? cleaned(paragraph.words).map(\.text).joined(separator: " ")
+        edits.first { $0.words == paragraph.words }?.text ?? baseText(paragraph.words)
+    }
+
+    /// The text of a paragraph's recognized words without corrections (`base(_:)`).
+    func baseText(_ paragraph: Range<Int>) -> String {
+        base(paragraph).map(\.word.text).joined(separator: " ")
+    }
+
+    /// A paragraph's words as they read without corrections: the words the cleanup kept, with the applied smoothing
+    /// changes in their place. A change that has as many words as it replaces keeps each word's time; the words of
+    /// another share the time of the words it replaces.
+    func base(_ paragraph: Range<Int>) -> [Token] {
+        let cleaned = cleaned(paragraph)
+        let unchanged = { (i: Int, text: String) in
+            var word = self.words[i]
+            word.text = text
+            return Token(word: word, recognized: i..<i + 1, changed: false)
+        }
+        let changes = smoothing.map { smoothing in
+            smoothing.changes.indices.filter {
+                smoothing.changes[$0].state == .applied && paragraph.contains(smoothing.changes[$0].words.lowerBound)
+                    && paragraph.contains(smoothing.changes[$0].words.upperBound - 1)
+            }
+        } ?? []
+        guard !changes.isEmpty else { return cleaned.map(unchanged) }
+        var out: [Token] = [], k = 0
+        for c in changes {
+            let change = smoothing!.changes[c]
+            while k < cleaned.count, cleaned[k].index < change.words.lowerBound {
+                out.append(unchanged(cleaned[k].index, cleaned[k].text))
+                k += 1
+            }
+            let covered = cleaned[k...].prefix { $0.index < change.words.upperBound }
+            k += covered.count
+            let text = change.text.split(whereSeparator: \.isWhitespace).map(String.init)
+            if text.count == covered.count {
+                for (word, kept) in zip(text, covered) {
+                    var token = unchanged(kept.index, word)
+                    token.smoothed = c
+                    out.append(token)
+                }
+            } else {
+                let from = words[change.words.lowerBound].start, to = words[change.words.upperBound - 1].end
+                let step = max(0, to - from) / Double(text.count)
+                for (n, word) in text.enumerated() {
+                    let word = Word(
+                        text: word, start: from + Double(n) * step, end: from + Double(n + 1) * step, confidence: 1,
+                        speaker: words[change.words.lowerBound].speaker)
+                    out.append(Token(word: word, recognized: change.words, changed: false, smoothed: c))
+                }
+            }
+        }
+        out += cleaned[k...].map(unchanged)
+        return out.isEmpty ? cleaned.map(unchanged) : out
     }
 
     /// The recognized words the cleanup kept, as it wrote them; in a paragraph it left none of, after a change of
@@ -359,18 +461,13 @@ public struct Transcript: Codable, Sendable, Equatable {
 
     /// The paragraph's words as they read now, each with the recognized words it stands for.
     public func tokens(of paragraph: Paragraph) -> [Token] {
-        let recognized = words[paragraph.words], base = cleaned(paragraph.words)
-        let unchanged = { (i: Int, text: String) in
-            var word = self.words[i]
-            word.text = text
-            return Token(word: word, recognized: i..<i + 1, changed: false)
-        }
-        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return base.map(unchanged) }
+        let recognized = words[paragraph.words], base = base(paragraph.words)
+        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return base }
         let typed = edit.text.split(whereSeparator: \.isWhitespace).map(String.init)
         // The shown word each typed word keeps, found by a diff of the two texts.
         var kept = [Int?](repeating: nil, count: typed.count)
         var removed = Set<Int>(), inserted = Set<Int>()
-        for change in typed.difference(from: base.map(\.text)) {
+        for change in typed.difference(from: base.map(\.word.text)) {
             switch change {
             case .remove(let offset, _, _): removed.insert(offset)
             case .insert(let offset, _, _): inserted.insert(offset)
@@ -386,7 +483,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         var new = 0, last = -1
         while new < typed.count {
             if let k = kept[new] {
-                out.append(unchanged(base[k].index, typed[new]))
+                var token = base[k]
+                token.word.text = typed[new]
+                out.append(token)
                 last = k
                 new += 1
                 continue
@@ -397,24 +496,34 @@ public struct Transcript: Codable, Sendable, Equatable {
             let run = new..<(typed[new...].indices.first { kept[$0] != nil } ?? typed.count)
             let next = run.upperBound < typed.count ? kept[run.upperBound]! : base.count
             let replaced = last + 1..<next
-            let gap = (last >= 0 ? base[last].index + 1 : paragraph.words.lowerBound)
-                ..< (next < base.count ? base[next].index : paragraph.words.upperBound)
+            // Between two words of one smoothing change, which stand for the same recognized words, there are none.
+            let lower = last >= 0 ? base[last].recognized.upperBound : paragraph.words.lowerBound
+            let gap = lower..<max(lower, next < base.count ? base[next].recognized.lowerBound : paragraph.words.upperBound)
             if replaced.isEmpty, gap.count == run.count, zip(run, gap).allSatisfy({ Cleanup.key(typed[$0]) == Cleanup.key(words[$1].text) }) {
-                for (i, w) in zip(run, gap) { out.append(unchanged(w, typed[i])) }
+                for (i, w) in zip(run, gap) {
+                    var word = words[w]
+                    word.text = typed[i]
+                    out.append(Token(word: word, recognized: w..<w + 1, changed: false))
+                }
                 new = run.upperBound
                 continue
             }
-            let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].index
-            let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].index + 1
-            let from = before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
-            let to = before < after ? words[after - 1].end
-                : next < base.count ? words[base[next].index].start : recognized.last!.end
+            let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].recognized.lowerBound
+            let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].recognized.upperBound
+            // The time of the words replaced, which may be a part of a smoothing change's words.
+            let from = !replaced.isEmpty ? base[replaced.lowerBound].word.start
+                : before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
+            let to = !replaced.isEmpty ? base[replaced.upperBound - 1].word.end
+                : before < after ? words[after - 1].end
+                : next < base.count ? base[next].word.start : recognized.last!.end
             let step = max(0, to - from) / Double(run.count)
             for (n, i) in run.enumerated() {
                 let word = Word(
                     text: typed[i], start: from + Double(n) * step, end: from + Double(n + 1) * step, confidence: 1,
                     speaker: paragraph.speaker)
-                out.append(Token(word: word, recognized: before..<after, changed: true))
+                var token = Token(word: word, recognized: before..<after, changed: true)
+                token.replaced = base[replaced].map(\.word.text).joined(separator: " ")
+                out.append(token)
             }
             new = run.upperBound
         }

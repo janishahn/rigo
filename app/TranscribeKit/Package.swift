@@ -18,6 +18,8 @@ let package = Package(
         .package(path: "../../vendor/FluidAudio", traits: []),
         // Building its Metal shaders needs Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.31.6"),
+        // Gemma 4 for the smoothing (`Gemma`); this release keeps mlx-swift at 0.31, so Cohere runs on the same MLX.
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.31.4"),
     ],
     targets: [
         // Cohere Transcribe's model code from speech-swift; see its README.
@@ -32,10 +34,12 @@ let package = Package(
             name: "TranscribeKit",
             dependencies: [
                 .product(name: "FluidAudio", package: "FluidAudio"), "CohereTranscribe",
-                .product(name: "MLX", package: "mlx-swift"),
+                .product(name: "MLX", package: "mlx-swift"), .product(name: "MLXLLM", package: "mlx-swift-lm"),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
             ],
-            // Speakers' default names, in the app's language, and the cleanup's fine-tuning (`Cleanup`).
-            resources: [.process("Localizable.xcstrings"), .copy("Cleanup.safetensors")],
+            // Speakers' default names, in the app's language, the cleanup's fine-tuning (`Cleanup`) and the smoothing's
+            // German words (`Smoother`).
+            resources: [.process("Localizable.xcstrings"), .copy("Cleanup.safetensors"), .copy("German.words.xz")],
             // Accelerate's current BLAS interface; the judge's matrix products use it.
             cSettings: [.define("ACCELERATE_NEW_LAPACK")], swiftSettings: strict),
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"], swiftSettings: strict),

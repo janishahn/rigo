@@ -438,6 +438,19 @@ struct TranscriptView: NSViewRepresentable {
         /// Where the tokens of a paragraph are in the text.
         func range(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
             guard !range.isEmpty, range.upperBound <= tokenRanges[p].count else { return nil }
+            return self.range(covering: range, inParagraph: p)
+        }
+
+        /// The text of tokens; for none, as of words the smoothing left out, the word after their place, or before it
+        /// at the paragraph's end.
+        func shownRange(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
+            guard range.isEmpty, !tokenRanges[p].isEmpty else { return self.range(ofTokens: range, inParagraph: p) }
+            let at = min(range.lowerBound, tokenRanges[p].count - 1)
+            return self.range(covering: at..<at + 1, inParagraph: p)
+        }
+
+        private func range(covering range: Range<Int>, inParagraph p: Int) -> NSRange? {
+            guard range.upperBound <= tokenRanges[p].count else { return nil }
             let first = tokenRanges[p][range.lowerBound], last = tokenRanges[p][range.upperBound - 1]
             return NSRange(location: starts[p] + first.location, length: NSMaxRange(last) - first.location)
         }
@@ -734,11 +747,14 @@ struct TranscriptView: NSViewRepresentable {
             var words = pending.words, range: NSRange?
             if let address = pending.mark, let (paragraph, mark, marked) = transcript.mark(at: address) {
                 if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
-                    range = self.range(ofTokens: mark.tokens, inParagraph: p)
+                    range = shownRange(ofTokens: mark.tokens, inParagraph: p)
                 } else {
-                    // The original words are shown: the mark is where the recognized words it covers are.
+                    // The original words are shown: the mark is where the recognized words it covers are, or a
+                    // smoothing change's words, which it may have left out.
                     let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }
-                    if let first = covered.first, let last = covered.last {
+                    if case .smoothed(let c) = mark.kind, let changed = transcript.smoothing?.changes[c].words {
+                        words = changed
+                    } else if let first = covered.first, let last = covered.last {
                         words = first.lowerBound..<last.upperBound
                     } else {
                         words = paragraph.words
@@ -778,25 +794,28 @@ struct TranscriptView: NSViewRepresentable {
                 return
             }
             let read = transcript.tokens(of: paragraphs[p])[mark.tokens]
-            let covered = read.map(\.recognized).filter { !$0.isEmpty }, start = paragraphs[p].words.lowerBound
+            let start = paragraphs[p].words.lowerBound
+            var covered = read.map(\.recognized).filter { !$0.isEmpty }
+            // A smoothing change covers the words it replaced, also where it left them out and reads as none.
+            if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words { covered = [words] }
             // The original words as shown are split at white space, which a recognized word may hold.
             let shown = { (end: Int) in
                 self.transcript.words[start..<end].reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
             }
-            guard let textView, let first = read.first, let last = read.last else { return }
-            if let from = covered.first?.lowerBound, let to = covered.last?.upperBound,
-                let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p)
-            {
+            guard let textView, let from = covered.first?.lowerBound ?? read.first?.recognized.lowerBound,
+                let to = covered.last?.upperBound ?? read.last?.recognized.upperBound
+            else { return }
+            if !covered.isEmpty, let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p) {
                 textView.window?.makeFirstResponder(textView)
                 textView.setSelectedRange(range)
                 textView.scrollRangeToVisible(range)
             }
-            editor.playClip(from: first.word.start, to: last.word.end)
+            editor.playClip(from: read.first?.word.start ?? transcript.words[from].start, to: read.last?.word.end ?? transcript.words[to - 1].end)
         }
 
         /// Selects the words of a mark, shows them, and offers what can be done with them.
         func focus(paragraph p: Int, mark: Mark) {
-            guard let textView, let range = range(ofTokens: mark.tokens, inParagraph: p) else { return }
+            guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p) else { return }
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(range)
             // The popover stays where the words are when it opens, so they must already be where they stay.
@@ -812,7 +831,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func showCheck(paragraph p: Int, mark: Mark) {
-            guard let textView, let range = range(ofTokens: mark.tokens, inParagraph: p),
+            guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p),
                 let anchor = textView.rects(for: range).first
             else { return }
             closeCheck()
@@ -848,6 +867,11 @@ struct TranscriptView: NSViewRepresentable {
             let address = transcript.address(of: mark, in: paragraphs[p], tokens: tokens[p])
             switch action {
             case .play:
+                // What the smoothing changed plays as it was said, also where it left the words out.
+                if case .smoothed(let c) = mark.kind, let change = transcript.smoothing?.changes[c] {
+                    editor.playClip(from: transcript.words[change.words.lowerBound].start, to: transcript.words[change.words.upperBound - 1].end)
+                    return
+                }
                 let words = tokens[p][mark.tokens]
                 if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
                 return
@@ -863,6 +887,12 @@ struct TranscriptView: NSViewRepresentable {
         func revertAll() {
             closeCheck()
             make(.revertAll, showing: .keep)
+        }
+
+        /// Takes back every applied smoothing change, as one change that can be undone.
+        func revertSmoothing() {
+            closeCheck()
+            make(.revertSmoothing, showing: .keep)
         }
 
         /// What the keyboard does while a mark is being checked: Return accepts a suggestion, Delete dismisses it.
@@ -1074,6 +1104,10 @@ struct TranscriptView: NSViewRepresentable {
                     item("Keep “\(words)”") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
                 case .correction(let original, _):
                     item(original.isEmpty ? "Remove Added Words" : "Revert to “\(original)”") { [weak self] in
+                        self?.perform(.revert, paragraph: p, mark: mark)
+                    }
+                case .smoothed(let c):
+                    item("Revert Smoothing to “\(transcript.smoothing(c).before)”") { [weak self] in
                         self?.perform(.revert, paragraph: p, mark: mark)
                     }
                 }
@@ -1469,6 +1503,8 @@ final class ReadableTextView: NSTextView {
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
                 tip = term != nil ? String(localized: "\(what) · from the dictionary") : what
+            case .smoothed(let c):
+                tip = String(localized: "Smoothed · was: \(coordinator.transcript.smoothing(c).before)")
             }
         }
         if toolTip != tip { toolTip = tip }
@@ -1580,6 +1616,16 @@ final class ReadableTextView: NSTextView {
                         controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
                     path.lineWidth = 1
                     NSColor.tertiaryLabelColor.withAlphaComponent(0.8).setStroke()
+                case .smoothed(let c):
+                    // Reworded places only, in a lighter pencil than the user's corrections; changes of case and
+                    // punctuation have no line.
+                    guard coordinator.transcript.smoothing(c).kind == .wording else { continue }
+                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
+                    path.curve(
+                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
+                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
+                    path.lineWidth = 1
+                    NSColor.quaternaryLabelColor.setStroke()
                 case .suggestion, .heard:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.5))
                     path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
@@ -1710,6 +1756,15 @@ struct CheckPopover: View {
                 (term != nil ? Text("Corrected from the dictionary") : Text("Corrected"))
                     .font(.caption).foregroundStyle(.secondary)
                 original.isEmpty ? Text("Added words") : Text("Was: \(original)")
+                HStack {
+                    Button("Play") { perform(.play) }
+                    Button("Revert") { perform(.revert) }
+                }
+            case .smoothed(let c):
+                let change = transcript.smoothing(c)
+                (change.kind == .omission ? Text("Left out by smoothing") : Text("Smoothed"))
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("Was: \(change.before)")
                 HStack {
                     Button("Play") { perform(.play) }
                     Button("Revert") { perform(.revert) }

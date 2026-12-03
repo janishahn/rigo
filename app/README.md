@@ -5,9 +5,10 @@ tells the speakers apart, both through [FluidAudio](https://github.com/FluidInfe
 and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA
 Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages where Apple's recognizer heard
 the words differently are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the
-models download once, about 870 MB, 2.4 GB more for Cohere and 580 MB for the cleanup of German transcripts, from their
-authors under their own licences: Parakeet Ultra CC BY 4.0, Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache
-2.0 and mmBERT-small MIT (`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
+models download once, about 870 MB, 2.4 GB more for Cohere, 580 MB for the cleanup of German transcripts and 5.2 GB
+for their smoothing if it is turned on, from their authors under their own licences: Parakeet Ultra CC BY 4.0,
+Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache 2.0, mmBERT-small MIT and Gemma 4 Apache 2.0
+(`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts, and says once
 when there is a newer version. The channels of a stereo recording are mixed, so that an interview recorded with a
@@ -132,6 +133,34 @@ transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, 
 that takes about five seconds. The model downloads with the first German transcript; other languages are not cleaned up
 yet.
 
+## Smoothing of German transcripts
+
+A German transcript can also be smoothed for reading: after each transcription with "Smooth transcripts for reading"
+in Settings (off by default), or with Smooth above the transcript. Gemma 4 E4B, instruction-tuned, in mlx-community's
+4-bit MLX conversion (5.2 GB, downloaded with the first smoothing), runs on the GPU through MLX Swift LM. Each
+paragraph without a correction goes to it in pieces of about 120 words, cut after a sentence's end, with the last 80
+words of the paragraph before, and it writes the piece as a clean transcript close to what was said: recognition
+errors, punctuation and case fixed, fillers, repetitions and restarts left out, and sentences smoothed where they are
+hard to read. The app does not take that text as it is. A piece whose answer is empty, repeats the prompt, runs to its
+token limit or has less than half or more than 1.3 times its words keeps its words; quotation marks, dashes and
+semicolons the piece did not have are dropped, and the paragraph's first letter keeps its case. The rest is compared
+with the cleaned text word by word, and each change is kept on its own, with the recognized words it replaces. A guard
+holds back a change that may alter what was said: one that brings in a content word from the paragraph before or one
+that is no form of the piece's words, unless it fixes a misrecognized word ("Erskkontakt" as "Erstkontakt": a word
+not in wordfreq's German list replaced by a similar one that is), that changes the count of negations, numbers,
+degree words or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), or that cuts a word to
+its start ("nachfragen" as "nach"). Changes of words said to be right, or of words waiting for a check, are held back
+too, and with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of
+a rewrite can say something else.
+
+The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
+and "Show original transcript" shows what was said. Reworded words have a faint pencil line, and their context menu
+and popover take the change back. Review's Smoothing list shows every change with the text it replaced, and takes back
+one or all of them; the command line lists the changes held back too, and applies one. On a 28-minute interview with a
+transcript smoothed by hand, the WER against it goes from 51.9 % (cleaned) to 48.3 %. Blind readers found 2.6 to 5
+changes of meaning per 1,000 words that the guard let through, so the changes are worth a look where the words
+matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a time, and up to 4.9 GB of memory.
+
 ## Editing
 
 - Correct the text in place; the breaks between paragraphs stay as they are.
@@ -198,13 +227,13 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
 
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
-  `--second-opinion`, `--cohere` and `--cleanup` add those steps as the app runs them, and `--terms <terms.json>` a
+  `--second-opinion`, `--cohere`, `--cleanup` and `--smooth` add those steps as the app runs them, and `--terms <terms.json>` a
   dictionary.
 - `Transcribe/` is the SwiftUI app; the folders, the Xcode project and the package keep the app's old name. Its icon,
   `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 - The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
-  `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift, Swift
-  Numerics and the Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package
+  `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift, MLX Swift
+  LM, Swift Numerics and the Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package
   folder, so build with `xcodebuild build`, not `archive`.
 - At its start, the app deletes the models earlier versions downloaded into its folder that it no longer uses.
   Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder, which other

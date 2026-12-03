@@ -29,6 +29,9 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     /// The current project with the transcript cleaned up: words left out, one in a paragraph of its own, and one
     /// capitalized.
     case cleaned = "Cleaned.transcribe"
+    /// `cleaned` smoothed: a word left out, three words read as two, a change held back, one taken back and one word
+    /// for another.
+    case smoothed = "Smoothed.transcribe"
     /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
     /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"
@@ -211,6 +214,15 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
         #expect((try? t.words(at: Transcript.address(of: p)))?.words == p.words, "\(step): \(Transcript.address(of: p))")
         #expect((try? t.words(at: "p\(p.words.lowerBound)"))?.words == p.words, "\(step): p\(p.words.lowerBound)")
         let tokens = t.tokens(of: p)
+        // Each smoothing change in an uncorrected paragraph reads as its state says.
+        for c in t.smoothing?.changes.indices ?? 0..<0 where p.words.contains(t.smoothing!.changes[c].words.lowerBound) {
+            if let now = reading(of: c, in: t), !now.corrected {
+                #expect(now.text == expected(c, in: t), "\(step): r\(t.smoothing!.changes[c].words) is \(t.smoothing!.changes[c].state) but reads “\(now.text)”")
+            }
+        }
+        // Each applied smoothing change that reads in the paragraph has a mark, so it can be taken back.
+        let smoothed = Set(t.marks(in: p, tokens: tokens).compactMap { if case .smoothed(let c) = $0.kind { c } else { nil } })
+        #expect(Set(tokens.compactMap(\.smoothed)).isSubset(of: smoothed), "\(step): a smoothing change without a mark in \(p.words)")
         for mark in t.marks(in: p, tokens: tokens) {
             let address = t.address(of: mark, in: p, tokens: tokens)
             let found = t.mark(at: address)

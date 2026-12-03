@@ -16,7 +16,7 @@ Commands address things like this:
 - An interview: its id, the first characters of its id (at least four), or its title.
 - A paragraph: `p` and the numbers of its first and last words, such as `p40-59`. A change refuses this address when the paragraph no longer ends there; `p40` alone names whichever paragraph starts at word 40 now.
 - Words: `w` and their numbers, such as `w24` or `w24-26`. `rigo transcript show --words` gives each word's number.
-- A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` names words added after word 47, and `c+48` words added at the start of the paragraph that begins with word 48.
+- A mark: a letter for its kind and the numbers of the words it is on, such as `u24` or `h18-19`. `c47+` names words added after word 47, and `c+48` words added at the start of the paragraph that begins with word 48. Corrections on the same words, as words typed over some of a smoothing change's, are numbered in reading order, `c24-26.1`, `c24-26.2`, and `c24-26` then names none of them. A smoothing change is `r` and the words it replaced, such as `r40-42`.
 - Laughter: `l` and the second it starts at, to a tenth, such as `l9.0`. Laughs that start at the same moment are `l9.0-1`, `l9.0-2` and so on, and `l9.0` then names none of them. `transcript show` lists laughter under its paragraph.
 - A speaker: their number, from 1, or their name as the app shows it, unless two speakers have that name. A speaker without a name goes by their role or "Speaker 2" in the app's language ("Befragte Person", "Person 2" in German), as `transcript show` prints it.
 
@@ -46,8 +46,9 @@ Marks are where the transcript may be wrong, and where the user changed it.
 - **Heard differently** (`h`, "Anders gehört"), a dotted line in the accent colour: Apple's speech recognizer, which listens a second time, heard something else. The user replaces the words with what it heard, or keeps them.
 - **Suggestion** (`s`), a dotted line in the accent colour as well: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
 - **Correction** (`c`), a thin pencil line: words changed by the user or by an accepted dictionary term. The original stays, so a correction can be reverted (Zurücknehmen).
+- **Smoothed** (`r`, "Geglättet"), a fainter pencil line under reworded words: a change the smoothing made (below). Changes of case or punctuation and left-out words have no line; Review lists them all under "Smoothing" (Glättungen), and each can be reverted.
 
-Every mark but a correction counts as left to check. With none left, Review says "No marks left." (Keine Markierungen mehr.) and how much has played. Review shows all marks, and "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently among them, corrections (Korrekturen), or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
+Every mark but a correction or a smoothing change counts as left to check. With none left, Review says "No marks left." (Keine Markierungen mehr.) and how much has played. Review shows all marks, and "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently among them, corrections (Korrekturen), the smoothing's changes (Glättungen), which "All marks" leaves out, or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
 
 ### Menus and keys
 
@@ -61,6 +62,7 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
 - "Clean up transcripts for reading" (Transkripte zum Lesen bereinigen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
+- "Smooth transcripts for reading" (Transkripte zum Lesen glätten), a switch, off by default: after the cleanup, a language model on the Mac smooths German transcripts (below).
 - "Transcribe unclear passages again with Cohere Transcribe" (Unklare Stellen mit Cohere Transcribe noch einmal transkribieren), a switch.
 - "Command for AI agents" (Befehl für KI-Agenten) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
 
@@ -71,7 +73,7 @@ These moments need the user; tell them what to expect:
 - Starting the app for the first time, and after every update: macOS blocks it because it comes from the internet without an Apple-signed developer. The user opens System Settings > Privacy & Security and clicks Open Anyway. Until then, this command line is stopped too.
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Rigo may.
 - At the first transcription, macOS asks whether Rigo may send notifications, which it sends when a transcription ends.
-- The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript. `rigo models` tells which are on this Mac.
+- The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript, and the smoothing 5.2 GB the first time it runs. `rigo models` tells which are on this Mac.
 - When a newer version is out, the app says so once, when it starts; `rigo version --check` asks GitHub too. The user downloads the new version and replaces the app.
 - Removing an interview with a transcript asks first: it cannot be undone.
 - Installing the app for agents in Settings: macOS may ask for the user's password when the folder for commands (/usr/local/bin) is protected.
@@ -87,7 +89,7 @@ When a project is open in the app, commands read it from its window, including w
 
 ## How the command line changes projects
 
-`project create` writes a new, empty project. `project open`, `add`, `retry` and `interview remove` work through the app. When the app does not run, they start it in the background with the project; its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Rigo, the window may come to the front. Tell the user about the window when they should look at it.
+`project create` writes a new, empty project. `project open`, `add`, `retry`, `smooth` and `interview remove` work through the app. When the app does not run, they start it in the background with the project; its icon appears in the Dock, without the start window or news of an update. While the user works in another app, the project's window opens behind it and nothing takes their keyboard; while they work in Rigo, the window may come to the front. Tell the user about the window when they should look at it.
 
 `add` hands recordings to the app, which adds each as an interview and transcribes them one after another, the first added first. The user sees them in the sidebar as "Waiting" (Wartet), then the steps of the transcription with their progress, and macOS notifies them when one ends. A file macOS cannot play is left out, and the command says so. `retry` transcribes again an interview whose transcription failed, as its "Try Again" (Erneut versuchen) does.
 
@@ -99,7 +101,7 @@ The project's window does the transcribing, one recording at a time across proje
 
 `project open --interview` shows the user an interview, and with `--at` a place in its transcript: a paragraph, words, or a mark from `review list`. The window comes to the front with the caret there, briefly highlighted. Use it when the user asks where something is, or when they should look at something.
 
-`rigo settings` reads the app's settings, and `settings set` changes them. `cohere` and `cleanup` are the switches in Settings. `rewind` sets how many seconds the player goes back when it resumes: "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
+`rigo settings` reads the app's settings, and `settings set` changes them. `cohere`, `cleanup` and `smooth` are the switches in Settings. `rewind` sets how many seconds the player goes back when it resumes: "Rewind on Resume" (Beim Fortsetzen zurückspringen) in the player's speed menu.
 
 When a project or recording lies in Documents, Desktop or Downloads, macOS may first ask the user whether Rigo may read that folder, and `status` cannot see the question. Commands wait for the answer: 20 seconds for a project's window to open and five minutes for a recording. After that, once the user has answered, the app may still do what the command asked, so check with `rigo project show` before running the command again.
 
@@ -108,9 +110,9 @@ When a project or recording lies in Documents, Desktop or Downloads, macOS may f
 These commands change an interview through the app, as the user would in its window, and start the app as `add` does:
 
 - `edit` writes a paragraph (`p40-59`) or words (`w24-26`) anew. Give the text without laughter tags: "(lacht)", "(Lachen)" or "(laughs)" in `transcript show` are laughter, which stays where it is; the `laugh` commands change it. Words that a correction replaced together are changed together; the error names them.
-- `review confirm`, `accept`, `dismiss` and `revert` do what a mark offers, by its address from `review list`. `confirm` says uncertain words (`u`) are right, as "Looks Right" (Stimmt) does. `accept` puts in what a suggestion (`s`) or the second opinion (`h`) proposes, and `dismiss` keeps the words. `revert` puts back what a correction (`c`) replaced. `review revert-all` puts back the recognized text everywhere.
+- `review confirm`, `accept`, `dismiss` and `revert` do what a mark offers, by its address from `review list`. `confirm` says uncertain words (`u`) are right, as "Looks Right" (Stimmt) does. `accept` puts in what a suggestion (`s`) or the second opinion (`h`) proposes, and `dismiss` keeps the words. `revert` puts back what a correction (`c`) or a smoothing change (`r`) replaced, and `accept` applies a smoothing change that was held back or reverted. `review revert-all` puts back the recognized text everywhere, and with `--smoothing` takes back every smoothing change instead.
 - `speaker set` names a speaker or gives them another colour. With `--interviewer yes` it makes them the interviewer and the others who talk participants; `no`, for the interviewer, takes the roles away. `transcript show` lists the roles.
-- `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`); words a correction replaced together go together. Paragraphs then split or join, so their addresses change: read the transcript again.
+- `speaker assign` gives a paragraph or words to another speaker, or to a new one (`new`); words a correction or a smoothing change replaced together go together. Paragraphs then split or join, so their addresses change: read the transcript again.
 - `laugh add` puts laughter after a word, by its paragraph's speaker unless `--who` says otherwise; `laugh set --who` says who laughed; `laugh remove` removes it.
 - `dictionary add` and `remove` change an interview's dictionary. The app then looks for the new terms in the recording, which takes a few seconds per ten minutes. Clear matches replace the words at once, as corrections that `revert` puts back; `review list --kind suggestions` lists the likely ones.
 - `interview rename` renames an interview.
@@ -138,11 +140,17 @@ Researchers differ in how far a transcript should be smoothed beyond that, by re
 
 Each paragraph you rewrite is a correction, which the user sees, plays along with the recording, and can revert.
 
+### Smoothing
+
+The app can smooth German transcripts itself, with Gemma 4 on the Mac, so nothing leaves it: with the `smooth` setting on, after the cleanup of each new transcription; or for one interview with `rigo smooth` (`--wait` to wait for it), as "Smooth" (Glätten) above its transcript does. When it fails, such as when the download fails, the transcript stays as cleaned up, `rigo smooth --wait` ends with the reason, as it does when the user stops the smoothing, and `status` gives it as the interview's `smoothingFailed` until it is smoothed again. It takes about 20 minutes per hour of recording, and the model downloads once, 5.2 GB. It fixes misrecognized words, punctuation and capitals and smooths spoken sentences, close to what was said. Paragraphs with a correction stay as they are.
+
+Every change is recorded on its own: `review list --kind smoothing` lists each with its address (`r40-42`), the text before and after, its kind (form, omission or wording) and state. A guard holds back changes that may change what was said, with the reason: a content word taken from the paragraph before (`ctx`), another negation (`neg`), number (`num`) or degree word or hedge (`deg`), a new content word (`new`), a changed word with a capital inside, as "KollegInnen" (`case`), a word cut to its start (`cut`), or words marked to check (`marked`) or said to be right (`confirmed`); with each change held back, the others in its sentence are held back too (`sentence`). Still, about 3 to 5 of 1,000 words read differently from what was said, so tell the user the text is a reading version. `transcript show` reads the smoothed text, and with `--words` each word a change wrote has the numbers of the words it replaced, `w24-26` for each of them, which change together; corrections you or the user make go on top of it, and "Show original transcript" shows every spoken word.
+
 ### Undo and history
 
 Each interview has one history of changes, the user's and yours, which the project's window keeps while it is open. Edit > Undo (⌘Z) takes back the newest change, whoever made it, and names yours with "(Agent)", such as "Undo Edit Text (Agent)". `rigo history` lists the changes, the newest first, with who made each. `rigo undo` takes back the newest change if you made it; if the user made it, the command refuses, and the user decides. The fix-later corrections are a step of their own.
 
-The transcript itself does not record who changed what. When the window closes, its history goes, but the changes stay.
+The transcript itself does not record who changed what, apart from the smoothing's changes. When the window closes, its history goes, but the changes stay.
 
 ## Commands
 

@@ -128,6 +128,7 @@ func latestRelease() async throws -> (version: String, page: URL)? {
 struct SettingsView: View {
     @AppStorage(Transcriber.cohereKey) private var cohere = Transcriber.cohereByDefault
     @AppStorage(Transcriber.cleanupKey) private var cleanup = true
+    @AppStorage(Transcriber.smoothKey) private var smooth = false
 
     var body: some View {
         Form {
@@ -135,6 +136,12 @@ struct SettingsView: View {
                 Text("Clean up transcripts for reading")
                 Text(
                     "Removes fillers, repeated words and restarted sentences, adjusting capitalization and punctuation where words are removed. Nothing is reworded, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (580 MB). Applies to new transcriptions."
+                )
+            }
+            Toggle(isOn: $smooth) {
+                Text("Smooth transcripts for reading")
+                Text(
+                    "After the cleanup, a language model on this Mac (Gemma 4) fixes misrecognized words, punctuation and capitalization and smooths spoken sentences. It changes what was said about 3 to 5 times per 1,000 words, so each change is listed in Review under Smoothing and can be taken back, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (5.2 GB), uses about 5 GB of memory and takes about 20 minutes per hour of recording. Applies to new transcriptions; Smooth above a transcript smooths one already transcribed."
                 )
             }
             Toggle(isOn: $cohere) {

@@ -7,7 +7,7 @@ import TranscribeKit
 @Suite struct ExportProperties {
     static let filler = ["und", "dann", "haben", "wir", "im", "Schacht", "gearbeitet", "Kombinat", "ja", "so"]
 
-    @Test(arguments: [Fixture.interview, .old], 0..<40)
+    @Test(arguments: [Fixture.interview, .old, .smoothed], 0..<40)
     func subtitles(_ fixture: Fixture, seed: Int) throws {
         var state = try fixture.state()
         var r = Seeded(state: UInt64(seed) &* 0x9E37_79B9 &+ 7)

@@ -171,6 +171,15 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
+    /// Stores the smoothing of a transcript, outside its history, like what a dictionary check finds; the window's
+    /// Revert All Smoothing takes it back. Changes in paragraphs corrected while it ran are left out.
+    @MainActor
+    func setSmoothing(_ smoothing: Transcript.Smoothing, of id: UUID, undoManager: UndoManager?) {
+        edits.closeTyping(id)
+        changeTranscript(id) { $0.add(smoothing: smoothing) }
+        markEdited(undoManager)
+    }
+
     /// Replaces a stale bookmark; it is saved with the next change.
     @MainActor
     func refreshBookmark(_ bookmark: Data, of id: UUID) {

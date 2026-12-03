@@ -73,7 +73,7 @@ struct ReviewPanel: View {
                 }
             }
             .padding(.horizontal, 16)
-            if checks == 0, filter != .corrections {
+            if checks == 0, filter != .corrections, filter != .smoothing {
                 VStack(spacing: 8) {
                     SketchedCheck(color: Color(nsColor: Palette.speakers[1]))
                         .frame(width: 28, height: 28)
@@ -133,6 +133,15 @@ struct ReviewPanel: View {
                     .foregroundStyle(.secondary)
                     .font(.caption)
                 }
+                let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
+                if smoothed > 0, !showsOriginal, filter == .smoothing {
+                    Button("Revert all \(smoothed) smoothing changes") {
+                        editor.transcriptView?.revertSmoothing()
+                    }
+                    .buttonStyle(.link)
+                    .foregroundStyle(.secondary)
+                    .font(.caption)
+                }
             }
             .padding(16)
         }
@@ -144,13 +153,14 @@ struct ReviewPanel: View {
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
-        Text("All marks (\(items.count))").tag(ReviewFilter.everything)
-        ForEach([ReviewFilter.uncertain, .proposals, .corrections], id: \.self) { filter in
+        Text("All marks (\(count(.everything)))").tag(ReviewFilter.everything)
+        ForEach([ReviewFilter.uncertain, .proposals, .corrections, .smoothing], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
                 switch filter {
                 case .uncertain: Text("Uncertain words (\(n))").tag(filter)
                 case .proposals: Text("Suggestions (\(n))").tag(filter)
+                case .smoothing: Text("Smoothing (\(n))").tag(filter)
                 default: Text("Corrections (\(n))").tag(filter)
                 }
             }
@@ -185,6 +195,10 @@ struct ReviewPanel: View {
         case .correction(let original, _):
             let was = original.isEmpty ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.tertiary)
             marked = Text("\(was)\(Text(item.text).underline(color: Color(nsColor: .tertiaryLabelColor)))")
+        case .smoothed(let c):
+            let before = transcript.smoothing(c).before
+            let was = before.isEmpty || before == item.text ? Text("") : Text(before + " ").strikethrough().foregroundStyle(.tertiary)
+            marked = Text("\(was)\(Text(item.text).underline(color: Color(nsColor: .quaternaryLabelColor)))")
         }
         return Text("\(before)\(marked)\(after)")
     }

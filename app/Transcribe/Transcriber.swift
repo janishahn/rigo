@@ -13,12 +13,14 @@ import UserNotifications
 final class Transcriber {
     /// A transcription, a check for new dictionary terms, or listening for laughter, under way.
     struct Job {
-        enum Kind { case transcription, dictionaryCheck, laughter }
+        enum Kind { case transcription, dictionaryCheck, laughter, smoothing }
         var kind = Kind.transcription
         /// Whether Cohere Transcribe transcribes the unclear passages again.
         var cohere = false
         /// Whether the transcript is cleaned up for reading.
         var cleanup = false
+        /// Whether the transcript is smoothed after the cleanup.
+        var smooth = false
         var stage = Pipeline.Stage.preparing
         /// When the step under way started to report its progress, and how far it had got then, for the time left.
         var stepSince: (date: Date, fraction: Double)?
@@ -42,6 +44,10 @@ final class Transcriber {
     /// The setting for the cleanup (`Cleanup` in TranscribeKit), on by default.
     nonisolated static let cleanupKey = "cleanup"
     nonisolated static var cleanup: Bool { UserDefaults.standard.object(forKey: cleanupKey) as? Bool ?? true }
+    /// The setting for the smoothing (`Smoother` in TranscribeKit), off by default: it changes what was said a few
+    /// times per 1,000 words.
+    nonisolated static let smoothKey = "smooth"
+    nonisolated static var smooth: Bool { UserDefaults.standard.object(forKey: smoothKey) as? Bool ?? false }
 
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
@@ -51,6 +57,10 @@ final class Transcriber {
     private var uncheckable: Set<UUID> = []
     /// Interviews whose recording could not be listened to for laughter, left alone while the window is open.
     private var unheard: Set<UUID> = []
+    /// Transcribed interviews to smooth, the first asked first, as their Smooth asked.
+    private(set) var toSmooth: [UUID] = []
+    /// Why smoothing an interview failed, by interview, until it is asked again.
+    private(set) var smoothingFailures: [UUID: String] = [:]
     private var task: Task<Void, Never>?
     /// The queue's job under way and its interview, which removing the interview cancels, and not the queue.
     private var current: (id: UUID, task: Task<Void, Never>)?
@@ -83,6 +93,9 @@ final class Transcriber {
                     break
                 } else if let next = next() {
                     (id, job) = (next.id, Task { await transcribe(next) })
+                } else if let smoothed = toSmooth.first {
+                    toSmooth.removeFirst()
+                    (id, job) = (smoothed, Task { await smooth(smoothed) })
                 } else if let (checked, terms) = nextCheck() {
                     (id, job) = (checked, Task { await check(checked, for: terms) })
                 } else if let heard = nextLaughter() {
@@ -115,6 +128,19 @@ final class Transcriber {
         if current?.id == id { current?.task.cancel() }
         failures[id] = nil
         document?.remove(id, undoManager: undoManager)
+    }
+
+    /// Smooths a transcribed interview, after the recordings waiting to be transcribed.
+    func smooth(_ id: UUID) {
+        smoothingFailures[id] = nil
+        if !toSmooth.contains(id), running?.id != id || running?.job.kind != .smoothing { toSmooth.append(id) }
+        start()
+    }
+
+    /// Stops smoothing an interview, or takes it out of the queue.
+    func stopSmoothing(_ id: UUID) {
+        toSmooth.removeAll { $0 == id }
+        if running?.id == id, running?.job.kind == .smoothing { current?.task.cancel() }
     }
 
     func retry(_ id: UUID) {
@@ -163,8 +189,8 @@ final class Transcriber {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         // macOS asks the first time whether the app may say when a transcription is done.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
-        let cohere = Self.cohere, cleanup = Self.cleanup
-        running = (interview.id, Job(cohere: cohere, cleanup: cleanup))
+        let cohere = Self.cohere, cleanup = Self.cleanup, smooth = Self.smooth
+        running = (interview.id, Job(cohere: cohere, cleanup: cleanup, smooth: smooth))
         defer { running = nil }
         // The pipeline reports stages from its own threads; the stream keeps them in order.
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
@@ -181,6 +207,14 @@ final class Transcriber {
                 url, terms: terms, cohere: cohere, secondOpinion: true, cleanup: cleanup
             ) {
                 reported.yield($0)
+            }
+            // A smoothing that fails leaves the transcript as cleaned up, and says why, as Smooth does.
+            if smooth, transcript.language == .german {
+                do {
+                    transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield($0) }
+                } catch {
+                    if !Task.isCancelled { smoothingFailures[interview.id] = error.localizedDescription }
+                }
             }
             // Stopped or removed: the pipeline does not always notice, and the recording starts over next time.
             guard !Task.isCancelled else { return }
@@ -211,7 +245,9 @@ final class Transcriber {
         let content = UNMutableNotificationContent()
         content.title = interview.title
         content.body =
-            failures[interview.id] == nil ? String(localized: "Transcribed.") : String(localized: "Couldn’t be transcribed.")
+            failures[interview.id] != nil ? String(localized: "Couldn’t be transcribed.")
+            : smoothingFailures[interview.id] != nil ? String(localized: "Transcribed, but couldn’t be smoothed.")
+            : String(localized: "Transcribed.")
         content.sound = .default
         let request = UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil)
         Task { try? await UNUserNotificationCenter.current().add(request) }
@@ -246,6 +282,31 @@ final class Transcriber {
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
             if !Task.isCancelled { uncheckable.insert(id) }
+        }
+    }
+
+    /// Smooths a transcribed interview (`Smoother`), downloading the model the first time. Its corrected paragraphs
+    /// stay as they are.
+    private func smooth(_ id: UUID) async {
+        guard let document, let transcript = document.project.transcripts[id], transcript.smoothing == nil else { return }
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Smoothing a transcript")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
+        running = (id, Job(kind: .smoothing))
+        defer { running = nil }
+        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let reader = Task {
+            for await stage in stages { report(stage, for: id) }
+        }
+        defer {
+            reported.finish()
+            reader.cancel()
+        }
+        do {
+            let smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield($0) }
+            guard !Task.isCancelled else { return }
+            document.setSmoothing(smoothing, of: id, undoManager: undoManager)
+        } catch {
+            if !Task.isCancelled { smoothingFailures[id] = error.localizedDescription }
         }
     }
 
@@ -323,10 +384,10 @@ extension Pipeline.Stage {
     var fraction: Double? {
         switch self {
         case .downloading(let fraction), .downloadingJudge(let fraction), .downloadingCohere(let fraction),
-            .downloadingCleanup(let fraction), .transcribing(let fraction):
+            .downloadingCleanup(let fraction), .downloadingSmoothing(let fraction), .transcribing(let fraction):
             fraction
         case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction),
-            .cleaningUp(let fraction):
+            .cleaningUp(let fraction), .smoothing(let fraction):
             fraction
         case .preparing:
             nil
@@ -339,7 +400,8 @@ extension Pipeline.Stage {
         case (.preparing, .preparing), (.downloading, .downloading), (.downloadingJudge, .downloadingJudge),
             (.downloadingCohere, .downloadingCohere), (.transcribing, .transcribing),
             (.downloadingCleanup, .downloadingCleanup), (.retranscribing, .retranscribing),
-            (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords), (.cleaningUp, .cleaningUp):
+            (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords), (.cleaningUp, .cleaningUp),
+            (.downloadingSmoothing, .downloadingSmoothing), (.smoothing, .smoothing):
             true
         default:
             false
