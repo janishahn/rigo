@@ -211,24 +211,36 @@ struct TranscriptView: NSViewRepresentable {
             let last = document.edits.last.flatMap { $0.id == id && $0.count > seen ? $0 : nil }
             if let last { seen = last.count }
             let showing = showing ?? (last?.origin == .undo || last?.origin == .redo ? .change : .keep)
+            // The text is laid out again below; the reader stays where they are in it.
+            let place = topPlace()
             if wasOriginal != showsOriginal || new.speakerChanges != old.speakerChanges {
                 let selection = textView?.selectedRange()
+                // Between the original words and the reading the text differs: the caret stays on its recognized word.
+                let word = wasOriginal == showsOriginal ? nil
+                    : selection.flatMap { token(at: $0.location) }.flatMap { tokens[$0.paragraph][$0.token].recognized.first }
                 paragraphs = new.paragraphs
                 paragraphStarts = paragraphs.map { new.words[$0.words.lowerBound].start }
                 textView?.playingParagraph = nil
                 closeCheck()
                 render()
-                if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
+                if let word, let p = paragraphs.firstIndex(where: { $0.words.contains(word) }) {
+                    let location = tokens[p].firstIndex { $0.recognized.upperBound > word }
+                        .flatMap { range(ofTokens: $0..<$0 + 1, inParagraph: p)?.location } ?? starts[p]
+                    textView?.setSelectedRange(NSRange(location: location, length: 0))
+                } else if let selection, let length = textView?.string.utf16.count, NSMaxRange(selection) <= length {
                     textView?.setSelectedRange(selection)
                 }
+                restore(place)
             } else {
                 if old.speakerNames != new.speakerNames || old.roles != new.roles { textView?.gutter = gutterWidth() }
-                if !showsOriginal { patch(showing) }
+                let shown = !showsOriginal && patch(showing)
                 for p in paragraphs.indices { refresh(paragraph: p) }
                 // The check stays open while its mark is still there.
                 if let checking, checking.paragraph >= marks.count || !marks[checking.paragraph].contains(checking.mark) {
                     closeCheck()
                 }
+                // Undo and redo scroll to what they changed.
+                if !shown { restore(place) }
                 remapPlayhead()
                 textView?.needsDisplay = true
             }
@@ -243,9 +255,10 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         /// Writes again the paragraphs whose text or laughter tags differ from the transcript's, as the text view's own
-        /// change, which typing does not undo.
-        private func patch(_ showing: Showing) {
-            guard let textView, let storage = textView.textStorage, !textView.hasMarkedText() else { return }
+        /// change, which typing does not undo. True when it scrolled to what changed.
+        @discardableResult
+        private func patch(_ showing: Showing) -> Bool {
+            guard let textView, let storage = textView.textStorage, !textView.hasMarkedText() else { return false }
             let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
             let selection = textView.selectedRange(), before = starts
             // Each rewritten paragraph's difference: where it starts in the paragraph, its length before and after.
@@ -275,7 +288,7 @@ struct TranscriptView: NSViewRepresentable {
             storage.endEditing()
             updateStarts()
             ready = true
-            guard let first = changes.first, let last = changes.last else { return }
+            guard let first = changes.first, let last = changes.last else { return false }
             switch showing {
             case .change:
                 let range = NSRange((starts[first.p] + first.at)..<(starts[last.p] + last.at + last.new))
@@ -301,6 +314,7 @@ struct TranscriptView: NSViewRepresentable {
                 textView.setSelectedRange(NSRange(moved(selection.location)..<moved(NSMaxRange(selection))))
             }
             assert(matchesText(of: transcript), "The text no longer reads as the transcript has it.")
+            return showing == .change
         }
 
         /// Whether the text reads as the transcript has it: the same words, and tags for the same laughs, wherever
@@ -673,6 +687,8 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
+            // The margin finds the paragraphs by where they start, before the typing is stored.
+            updateStarts()
             textView?.needsDisplay = true
         }
 
@@ -837,7 +853,7 @@ struct TranscriptView: NSViewRepresentable {
             closeCheck()
             let popover = NSPopover()
             popover.behavior = .transient
-            popover.animates = true
+            popover.animates = false
             let content = NSHostingController(
                 rootView: CheckPopover(mark: mark, transcript: transcript, text: tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")) {
                     [weak self] action in self?.perform(action, paragraph: p, mark: mark)
@@ -1166,6 +1182,8 @@ struct TranscriptView: NSViewRepresentable {
         /// estimates where text it has not laid out is, and the range moves once it is.
         private func center(_ range: NSRange) {
             guard let textView else { return }
+            // The reader is here now, not where they were before the width last changed.
+            textView.widthPlace = nil
             textView.layOut(through: range)
             textView.scrollRangeToVisible(range)
             guard let rect = textView.rects(for: range).first else { return }
@@ -1183,6 +1201,7 @@ struct TranscriptView: NSViewRepresentable {
         /// The user scrolling while it plays stops following the playhead until they ask for it again. Only the
         /// user's scrolling counts: the view also moves when TextKit lays out text above what is shown.
         @objc func userScrolled() {
+            textView?.widthPlace = nil
             guard editor.player?.isPlaying == true, editor.following else { return }
             editor.following = false
         }
@@ -1226,6 +1245,34 @@ struct TranscriptView: NSViewRepresentable {
                     for: CGPoint(x: textView.gutter + 4, y: max(0, y - textView.textContainerOrigin.y)))
             else { return nil }
             return paragraphIndex(at: content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location))
+        }
+
+        /// The first recognized word of the paragraph at the top of the view, and how far below the view's top its lines
+        /// start.
+        func topPlace() -> (word: Int, offset: CGFloat)? {
+            guard let textView, !starts.isEmpty, !textView.visibleRect.isEmpty,
+                let p = paragraph(atY: textView.visibleRect.minY), p < paragraphs.count, let top = lines(ofParagraph: p)?.top
+            else { return nil }
+            return (paragraphs[p].words.lowerBound, top - textView.visibleRect.minY)
+        }
+
+        /// Scrolls the paragraph of a place's word to where it was. The text up to it is laid out first, as TextKit
+        /// estimates where text it has not laid out is.
+        func restore(_ place: (word: Int, offset: CGFloat)?) {
+            guard let place, let textView, !textView.visibleRect.isEmpty,
+                let p = paragraphs.firstIndex(where: { $0.words.contains(place.word) }), p < starts.count
+            else { return }
+            let start = NSRange(location: starts[p], length: 0)
+            textView.layOut(through: start)
+            // Brings the view's height up to the layout, as `center` does, which the scroll below is limited to.
+            textView.scrollRangeToVisible(start)
+            guard let top = lines(ofParagraph: p)?.top else { return }
+            let visible = textView.visibleRect
+            textView.scroll(NSPoint(
+                x: visible.minX, y: max(0, min(top - place.offset, textView.bounds.height - visible.height))))
+            // The lines shown move to where the layout now has them, with the margin and marks drawn from it.
+            textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            textView.needsDisplay = true
         }
 
         /// The turn a paragraph belongs to: its first and last paragraph.
@@ -1359,6 +1406,9 @@ final class ReadableTextView: NSTextView {
     private var hovered: Int? {
         didSet { if hovered != oldValue { setNeedsDisplay(visibleRect) } }
     }
+    /// The reader's place while the width changes; scrolling drops it.
+    var widthPlace: (word: Int, offset: CGFloat)?
+    private var widthChanges = 0
     /// The names and times drawn last, for clicks on them.
     private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
 
@@ -1395,8 +1445,21 @@ final class ReadableTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        // Another width wraps the lines again; the reader goes back to where they were in the text once the width
+        // settles. Not before: opening the inspector passes the view through sizes without height, and scrolling
+        // meanwhile disturbs SwiftUI's layout of the window.
+        let resized = newSize.width != frame.width
+        if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
         super.setFrameSize(newSize)
         layoutColumn()
+        guard resized else { return }
+        widthChanges += 1
+        let change = widthChanges
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, change == self.widthChanges, let place = self.widthPlace else { return }
+            self.widthPlace = nil
+            self.coordinator?.restore(place)
+        }
     }
 
     /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.

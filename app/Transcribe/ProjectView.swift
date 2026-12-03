@@ -144,6 +144,8 @@ struct ProjectView: View {
         .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
         .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
         .onChange(of: selection) { _, new in
+            // "Done" is for someone who watched the interview finish: chosen afterwards, it opens its transcript.
+            if case .interview(let id) = new, transcriber.finished.contains(id) { transcriber.dismissFinished(id) }
             // Where the user left off, unless the command line asked for a place.
             if case .interview(let id) = new, editor.reveal?.id != id, let word = Place[id].word {
                 editor.reveal = (id, word..<word + 1, nil, false, true)
@@ -165,6 +167,7 @@ struct ProjectView: View {
             if let interview = document.project.interviews.first(where: { $0.id == id }) {
                 if interview.queued != nil || transcriber.finished.contains(id) {
                     ProgressDetail(document: document, interview: interview, transcriber: transcriber)
+                        .id(id)
                 } else {
                     EditorView(document: document, id: id, editor: editor, transcriber: transcriber, showsOriginal: showsOriginal)
                         .id(id)
@@ -378,10 +381,13 @@ struct InterviewRow: View {
                 .lineLimit(1)
                 // Cuts a long step's name in the middle, so its percent stays in view.
                 .truncationMode(.middle)
-            if let fraction = state.fraction {
-                ProgressView(value: fraction)
+            // Kept while a job runs, also through its steps that report no progress, so the row keeps its height.
+            if state.fraction != nil || transcriber.job(interview.id).map({ $0.kind != .laughter }) == true {
+                ProgressView(value: state.fraction ?? 0)
                     .progressViewStyle(.linear)
                     .controlSize(.mini)
+                    .opacity(state.fraction == nil ? 0 : 1)
+                    .accessibilityHidden(state.fraction == nil)
             }
         }
         .padding(.vertical, 3)
@@ -536,7 +542,6 @@ struct ProgressDetail: View {
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
     @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
-    @State private var height: CGFloat = 0
 
     /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
     /// of the cleanup model.
@@ -552,38 +557,41 @@ struct ProgressDetail: View {
     var body: some View {
         let transcript = document.project.transcripts[interview.id]
         let duration = interview.queued?.duration ?? transcript?.duration ?? 0
-        VStack(alignment: .leading, spacing: 0) {
-            Text(interview.title)
-                .font(.title2.weight(.semibold))
-            Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
-                .padding(.bottom, 24)
-            // Updated every second, so the time left counts down between reports.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
-                        status(transcript)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(steps, id: \.self) { step in
-                            row(step)
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(interview.title)
+                    .font(.title2.weight(.semibold))
+                Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                    .padding(.bottom, 24)
+                // Updated every second, so the time left counts down between reports.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
+                            status(transcript)
                         }
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(steps, id: \.self) { step in
+                                row(step)
+                            }
+                        }
+                        .padding(.top, 24)
                     }
-                    .padding(.top, 24)
                 }
+                actions
+                    .padding(.top, 28)
             }
-            actions
-                .padding(.top, 28)
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(.horizontal, 40)
+            // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
+            // is read in the same pass, so the first frame is in place, and asks for no minimum height that would make the
+            // window taller.
+            .padding(.top, max(48, proxy.size.height * 0.22))
+            .padding(.bottom, 48)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: 640, alignment: .leading)
-        .padding(.horizontal, 40)
-        // At a fixed height from the top, so steps and messages appearing below do not move the waveform.
-        .padding(.top, max(48, height * 0.22))
-        .padding(.bottom, 48)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage, initial: true) { _, stage in
             if let job { settings = (job.cohere, job.cleanup, job.smooth) }
@@ -758,8 +766,9 @@ struct ProgressDetail: View {
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
-                if state == .now, let caption = caption() {
-                    Text(caption)
+                // A blank line until there is a caption, so the steps below stay where they are.
+                if state == .now {
+                    Text(caption() ?? " ")
                         .font(.caption).foregroundStyle(.secondary)
                         .monospacedDigit()
                 }

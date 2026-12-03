@@ -137,7 +137,8 @@ struct RecordingProgress: View {
     static let height: CGFloat = 48
 
     var body: some View {
-        let levels = levels ?? Array(repeating: 0.04, count: 400)
+        // Nothing while the recording is read: a flat placeholder would be drawn at full height.
+        let levels = levels ?? []
         let ink = Color.primary.opacity(0.8)
         VStack(spacing: 6) {
             ZStack(alignment: .topLeading) {

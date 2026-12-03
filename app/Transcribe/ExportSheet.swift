@@ -37,8 +37,10 @@ struct ExportSheet: View {
                 .scrollDisabled(true)
                 .frame(width: 180, height: 250)
                 VStack(alignment: .leading, spacing: 14) {
-                    // Subtitles carry their own times and follow no rules.
-                    if format != .subtitles {
+                    // Subtitles carry their own times and follow no rules. The options stay laid out, so the sheet keeps
+                    // its height.
+                    let subtitles = format == .subtitles
+                    Group {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
                             GridRow {
                                 // As wide as the labels below, so the choices stay put when the row below changes.
@@ -87,6 +89,9 @@ struct ExportSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .opacity(subtitles ? 0 : 1)
+                    .disabled(subtitles)
+                    .accessibilityHidden(subtitles)
                     if transcribed.count > 1 {
                         Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
                     }

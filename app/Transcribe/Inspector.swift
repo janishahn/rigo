@@ -73,49 +73,53 @@ struct ReviewPanel: View {
                 }
             }
             .padding(.horizontal, 16)
-            if checks == 0, filter != .corrections, filter != .smoothing {
-                VStack(spacing: 8) {
-                    SketchedCheck(color: Color(nsColor: Palette.speakers[1]))
-                        .frame(width: 28, height: 28)
-                    Group {
-                        if case .term(let term) = filter {
-                            Text("No suggestions left for “\(term)” in this interview.")
-                        } else {
-                            // Marks find a part of the wrong words only; what played says how much was heard.
-                            let (played, toEnd) = interview.listening(to: transcript)
-                            Text("No marks left.")
-                            if toEnd {
-                                Text("Full recording played.")
-                            } else if played >= 1 {
-                                Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+            List {
+                ForEach(shown) { item in
+                    Button {
+                        editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            row(item)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(Style.clock(item.time, duration: transcript.duration))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 3)
+                    .help("Shows the words and plays a short clip")
+                }
+                // After the marks left, so they stay where they are when it appears.
+                if checks == 0, filter != .corrections, filter != .smoothing {
+                    VStack(spacing: 8) {
+                        SketchedCheck(color: Color(nsColor: Palette.speakers[1]))
+                            .frame(width: 28, height: 28)
+                        Group {
+                            if case .term(let term) = filter {
+                                Text("No suggestions left for “\(term)” in this interview.")
+                            } else {
+                                // Marks find a part of the wrong words only; what played says how much was heard.
+                                let (played, toEnd) = interview.listening(to: transcript)
+                                Text("No marks left.")
+                                if toEnd {
+                                    Text("Full recording played.")
+                                } else if played >= 1 {
+                                    Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+                                }
                             }
                         }
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
                     }
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .padding(.horizontal, 16)
+                    .listRowSeparator(.hidden)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .padding(.horizontal, 16)
-            }
-            List(shown) { item in
-                Button {
-                    editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
-                } label: {
-                    HStack(alignment: .firstTextBaseline) {
-                        row(item)
-                            .lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Style.clock(item.time, duration: transcript.duration))
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.tertiary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, 3)
-                .help("Shows the words and plays a short clip")
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -123,24 +127,28 @@ struct ReviewPanel: View {
                 Toggle("Show original transcript", isOn: $showsOriginal)
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                // Reverting puts back whole paragraphs, typing included, so it is offered only with all corrections in view.
-                let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
-                if corrections > 0, !showsOriginal, filter == .everything || filter == .corrections {
-                    Button("Revert all \(corrections) corrections") {
-                        editor.transcriptView?.revertAll()
+                // A line kept for the links below, so the list above keeps its height when one comes or goes.
+                ZStack(alignment: .leading) {
+                    Text(verbatim: " ").font(.caption).hidden()
+                    // Reverting puts back whole paragraphs, typing included, so it is offered only with all corrections in view.
+                    let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
+                    if corrections > 0, !showsOriginal, filter == .everything || filter == .corrections {
+                        Button("Revert all \(corrections) corrections") {
+                            editor.transcriptView?.revertAll()
+                        }
+                        .buttonStyle(.link)
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
                     }
-                    .buttonStyle(.link)
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-                }
-                let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
-                if smoothed > 0, !showsOriginal, filter == .smoothing {
-                    Button("Revert all \(smoothed) smoothing changes") {
-                        editor.transcriptView?.revertSmoothing()
+                    let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
+                    if smoothed > 0, !showsOriginal, filter == .smoothing {
+                        Button("Revert all \(smoothed) smoothing changes") {
+                            editor.transcriptView?.revertSmoothing()
+                        }
+                        .buttonStyle(.link)
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
                     }
-                    .buttonStyle(.link)
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
                 }
             }
             .padding(16)

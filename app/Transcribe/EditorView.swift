@@ -261,13 +261,14 @@ struct EditorView: View {
         if transcript.smoothing == nil, german {
             HStack(spacing: 8) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
+                    // The text grows to the left as it changes; the spinner after it stays put.
+                    Text(smoothingStep(job))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     if let fraction = job.stage.fraction {
                         ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
                     } else {
                         ProgressView().controlSize(.mini)
                     }
-                    Text(smoothingStep(job))
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     Button("Stop") { transcriber.stopSmoothing(id) }
                         .buttonStyle(.accessoryBar)
                 } else if transcriber.toSmooth.contains(id) {
@@ -395,14 +396,34 @@ struct PlayerBar: View {
             .foregroundStyle(.secondary)
             .help("Forward 3 Seconds (⌘L)")
             .accessibilityLabel("Forward 3 Seconds")
-        Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(Style.clock(transcript.duration, duration: transcript.duration))")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("playback time")
+        let length = Style.clock(transcript.duration, duration: transcript.duration)
+        // As wide as the time gets, so the waveform keeps its width while it counts.
+        ZStack(alignment: .trailing) {
+            Text(verbatim: "\(length) / \(length)")
+                .hidden()
+                .accessibilityHidden(true)
+            Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(length)")
+                .accessibilityIdentifier("playback time")
+        }
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
         WaveformScrubber(
             levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
             progress: transcript.duration > 0 ? player.time / transcript.duration : 0
         ) { editor.seek(to: $0 * transcript.duration) }
+        // As wide as with the widest speed, so the waveform keeps its width when the speed changes.
+        let widest = EditorModel.rates.map(Self.label).max { $0.count < $1.count } ?? ""
+        ZStack(alignment: .leading) {
+            Menu {} label: { Text(verbatim: widest).monospacedDigit() }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .hidden()
+                .accessibilityHidden(true)
+            speed(player)
+        }
+    }
+
+    private func speed(_ player: Player) -> some View {
         Menu {
             Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
                 ForEach(EditorModel.rates, id: \.self) { Text(Self.label($0)).tag($0) }
@@ -440,8 +461,8 @@ struct WaveformScrubber: View {
         GeometryReader { geometry in
             let shown = dragged ?? progress
             ZStack(alignment: .leading) {
-                PencilWaveform(
-                    levels: levels ?? Array(repeating: 0.05, count: 400), spans: spans, duration: duration, progress: shown)
+                // Nothing while the recording is read: a flat placeholder would be drawn at full height.
+                PencilWaveform(levels: levels ?? [], spans: spans, duration: duration, progress: shown)
                 Canvas { context, size in
                     let x = size.width * CGFloat(shown)
                     let head = Sketch.stroke(through: [CGPoint(x: x + 0.3, y: 1), CGPoint(x: x - 0.3, y: size.height - 1)], seed: 4, bend: 0.3)
