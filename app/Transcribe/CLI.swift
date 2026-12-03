@@ -639,14 +639,15 @@ enum CLI {
             }
             try printJSON(Output(settings: Dictionary(uniqueKeysWithValues: Agent.settings.map { ($0.name, Agent.setting($0.name)) })))
         } else {
-            print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with Cohere Transcribe (Settings), for fewer wrong "
+            print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with a larger model (Settings), Cohere Transcribe, for fewer wrong "
                 + "words where the audio is hard: 2.4 GB to download once, about 4 GB of memory while it runs; for recordings transcribed from then on.")
-            print("cleanup: \(Agent.setting("cleanup"))  Clean up German transcripts for reading (Settings): fillers, repeated words and "
+            print("cleanup: \(Agent.setting("cleanup"))  Remove fillers and repetitions (Settings), German only: fillers, repeated words and "
                 + "restarted sentences left out, capitals and sentence ends fixed where words went, nothing reworded; the original words stay. 580 MB to "
                 + "download once; for recordings transcribed from then on.")
-            print("smooth: \(Agent.setting("smooth"))  Smooth German transcripts for reading after the cleanup (Settings), with Gemma 4 on "
-                + "this Mac: misrecognized words, punctuation and capitals fixed and spoken sentences smoothed; it changes what was said about 3 to 5 "
-                + "times per 1,000 words, so each change is recorded and can be taken back. 5.2 GB to download once, about 20 minutes per hour of "
+            print("smooth: \(Agent.setting("smooth"))  Smooth the wording with a language model (Settings), German only, with Gemma 4 "
+                + "on this Mac: misrecognized words, punctuation and capitals fixed, fillers left out even with the cleanup off, and spoken "
+                + "sentences smoothed; it changes what was said about 3 to 5 times per 1,000 words, so each change is recorded and can be "
+                + "taken back. 5.2 GB to download once, about 20 minutes per hour of "
                 + "recording; for recordings transcribed from then on (`rigo smooth` for one already transcribed).")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
         }

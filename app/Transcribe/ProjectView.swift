@@ -404,12 +404,12 @@ struct InterviewRow: View {
             case .downloadingCleanup: step = String(localized: "Downloading the cleanup model")
             case .downloadingSmoothing: step = String(localized: "Downloading the smoothing model")
             case _ where job.kind == .dictionaryCheck: step = String(localized: "Checking the dictionary")
-            case _ where job.kind == .laughter: return (String(localized: "Listening for laughter"), false, nil)
+            case _ where job.kind == .laughter: return (String(localized: "Finding laughter"), false, nil)
             case .preparing: step = String(localized: "Loading models")
             case .transcribing: step = String(localized: "Transcribing")
             case .retranscribing(nil): step = String(localized: "Loading Cohere Transcribe")
             case .retranscribing: step = String(localized: "Transcribing unclear passages again")
-            case .findingSpeakers: step = String(localized: "Telling speakers apart")
+            case .findingSpeakers: step = String(localized: "Finding speakers")
             case .checkingWords: step = String(localized: "Checking words")
             case .cleaningUp: step = String(localized: "Cleaning up")
             case .smoothing: step = String(localized: "Smoothing")
@@ -450,12 +450,6 @@ struct Overview: View {
                 .padding(.bottom, 12)
             }
             dropZone(empty: empty)
-            if empty {
-                Text("Transcription runs on this Mac. Recordings and transcripts stay in your folders.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 8)
-            }
         }
         .frame(maxWidth: empty ? 520 : 680)
         .padding(40)
@@ -466,7 +460,7 @@ struct Overview: View {
     private func dropZone(empty: Bool) -> some View {
         DropZone(
             title: "Drop a recording here",
-            detail: "M4A, MP3, WAV, MP4, MOV and most others. Or [choose a file…](transcribe:choose)",
+            detail: "Or [choose a file…](transcribe:choose)",
             doodle: empty, choose: add, drop: drop)
             .frame(height: empty ? 260 : 160)
     }
@@ -781,7 +775,7 @@ struct ProgressDetail: View {
         case .load: String(localized: "Loading models")
         case .transcribe: String(localized: "Transcribing")
         case .retranscribe: String(localized: "Transcribing unclear passages again")
-        case .speakers: String(localized: "Telling speakers apart")
+        case .speakers: String(localized: "Finding speakers")
         case .words: String(localized: "Checking words")
         case .cleanup: String(localized: "Cleaning up")
         case .smooth: String(localized: "Smoothing")

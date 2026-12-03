@@ -132,25 +132,27 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Toggle(isOn: $cleanup) {
-                Text("Clean up transcripts for reading")
-                Text(
-                    "Removes fillers, repeated words and restarted sentences, adjusting capitalization and punctuation where words are removed. Nothing is reworded, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (580 MB). Applies to new transcriptions."
-                )
+            Section {
+                Toggle(isOn: $cleanup) {
+                    Text("Remove fillers and repetitions")
+                    Text("German only; 580 MB download. “Show original transcript” still shows every word.")
+                }
+                Toggle(isOn: $smooth) {
+                    Text("Smooth the wording with a language model")
+                    Text(
+                        "German only; 5.2 GB download, about 20 min per hour of recording. Can change the meaning; undo each change in Review."
+                    )
+                }
+                Toggle(isOn: $cohere) {
+                    Text("Transcribe unclear passages again with a larger model")
+                    Text("2.4 GB download, about 4 GB of memory.")
+                }
+            } footer: {
+                Text("Changes apply to new transcriptions.")
             }
-            Toggle(isOn: $smooth) {
-                Text("Smooth transcripts for reading")
-                Text(
-                    "After the cleanup, a language model on this Mac (Gemma 4) fixes misrecognized words, punctuation and capitalization and smooths spoken sentences. It changes what was said about 3 to 5 times per 1,000 words, so each change is listed in Review under Smoothing and can be taken back, and “Show original transcript” shows every spoken word. For German interviews; the model downloads once (5.2 GB), uses about 5 GB of memory and takes about 20 minutes per hour of recording. Applies to new transcriptions; Smooth above a transcript smooths one already transcribed."
-                )
+            Section {
+                AgentCommandRow()
             }
-            Toggle(isOn: $cohere) {
-                Text("Transcribe unclear passages again with Cohere Transcribe")
-                Text(
-                    "A larger speech model for fewer errors in difficult audio. Downloads once (2.4 GB) and uses about 4 GB of memory while running, so it is off by default on Macs with 8 GB. Applies to new transcriptions."
-                )
-            }
-            AgentCommandRow()
         }
         .formStyle(.grouped)
         .frame(width: 480)
@@ -168,40 +170,40 @@ struct AgentCommandRow: View {
             if state == .installed {
                 HStack {
                     Text("Installed").foregroundStyle(.secondary)
-                    Button("Remove") { act(AgentCommand.remove) }
+                    Button("Remove") { act(AgentCommand.remove) { String(localized: "Couldn’t remove: \($0)") } }
                 }
             } else {
-                Button("Install") { act(AgentCommand.install) }
+                Button("Install") { act(AgentCommand.install) { String(localized: "Couldn’t install: \($0)") } }
                     .disabled(state == .taken || state == .translocated)
             }
         } label: {
-            Text("Command for AI agents")
+            Text("“rigo” command for AI agents")
             if let problem {
-                Text("That didn’t work: \(problem)")
+                Text(problem)
             } else {
                 switch state {
                 case .notInstalled:
-                    Text("Installs the “rigo” command in a protected system folder so AI agents can use the app. macOS may ask for your password once.")
+                    Text("Links “rigo” in /usr/local/bin. macOS may ask for your password.")
                 case .installed:
                     EmptyView()
                 case .otherCopy(let app):
-                    Text("Currently linked to the copy at \((app as NSString).abbreviatingWithTildeInPath). Install to switch to this copy.")
+                    Text("Linked to the copy at \((app as NSString).abbreviatingWithTildeInPath). Install switches to the running app.")
                 case .taken:
-                    Text("Another program is already installed as “rigo”, so Rigo won’t overwrite it.")
+                    Text("Another program is already installed as “rigo”.")
                 case .translocated:
-                    Text("Move Rigo to the Applications folder first; until then, macOS runs it from a temporary location.")
+                    Text("Move Rigo to Applications first.")
                 }
             }
         }
         .onAppear { state = AgentCommand.state }
     }
 
-    private func act(_ action: () throws -> Void) {
+    private func act(_ action: () throws -> Void, failed: (String) -> String) {
         do {
             try action()
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            problem = failed(error.localizedDescription)
         }
         state = AgentCommand.state
     }

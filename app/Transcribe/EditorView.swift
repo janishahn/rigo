@@ -281,9 +281,7 @@ struct EditorView: View {
                     }
                     Button("Smooth") { transcriber.smooth(id) }
                         .buttonStyle(.accessoryBar)
-                        .help(
-                            "Smooths the wording for reading with a language model on this Mac, as the setting does for new transcripts. Each change can be taken back in Review › Smoothing; corrected paragraphs stay as they are."
-                        )
+                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review › Smoothing; paragraphs you corrected stay as they are.")
                 }
             }
             .fixedSize()

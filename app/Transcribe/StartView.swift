@@ -69,11 +69,6 @@ struct StartView: View {
                 Button("Open Project…") { NSDocumentController.shared.openDocument(nil) }
                     .buttonStyle(.link)
                 Spacer()
-                if recents.isEmpty {
-                    Text("Transcription runs on this Mac.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
             }
             .padding(.top, 14)
         }
