@@ -16,13 +16,13 @@ struct Inspector: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $tab) {
+            Picker("Inspector", selection: $tab) {
                 Text("Review").tag(InspectorTab.review)
                 Text("Dictionary").tag(InspectorTab.dictionary)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(12)
+            .padding(Space.m)
             switch tab {
             case .review:
                 if let interview = document.project.interviews.first(where: { $0.id == id }),
@@ -72,7 +72,7 @@ struct ReviewPanel: View {
                         .controlSize(.small)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Space.l)
             List {
                 ForEach(shown) { item in
                     Button {
@@ -90,11 +90,11 @@ struct ReviewPanel: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .padding(.vertical, 3)
+                    .padding(.vertical, Space.xxs)
                 }
                 // After the marks left, so they stay where they are when it appears.
                 if checks == 0, filter != .corrections, filter != .smoothing {
-                    VStack(spacing: 8) {
+                    VStack(spacing: Space.s) {
                         SketchedCheck(color: Color(nsColor: Palette.speakers[1]))
                             .frame(width: 28, height: 28)
                         Group {
@@ -116,14 +116,14 @@ struct ReviewPanel: View {
                         .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
-                    .padding(.horizontal, 16)
+                    .padding(.vertical, Space.xxl)
+                    .padding(.horizontal, Space.l)
                     .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.row) {
                 Toggle("Show original transcript", isOn: $showsOriginal)
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -151,7 +151,7 @@ struct ReviewPanel: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(Space.l)
         }
         .onAppear { editor.reviewShown = true }
         .onDisappear { editor.reviewShown = false }
@@ -192,23 +192,24 @@ struct ReviewPanel: View {
             .foregroundStyle(.secondary)
         let after = Text((item.after.isEmpty ? "" : " ") + item.after + (item.endsParagraph ? "" : " …"))
             .foregroundStyle(.secondary)
+        let ink = Color(nsColor: Palette.ink(item.mark.kind))
         let marked: Text
         switch item.mark.kind {
         case .uncertain:
-            marked = Text(item.text).underline(pattern: .dot, color: Color(nsColor: Palette.attention))
+            marked = Text(item.text).underline(pattern: .dot, color: ink)
         case .suggestion(let m):
-            let word = Text(item.text).underline(pattern: .dash, color: .accentColor)
+            let word = Text(item.text).underline(pattern: .dash, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.matches[m].text)").foregroundStyle(.secondary))")
         case .heard(let a):
-            let word = Text(item.text).underline(pattern: .dash, color: .accentColor)
+            let word = Text(item.text).underline(pattern: .dash, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.alternatives![a].text)").foregroundStyle(.secondary))")
         case .correction(let original, _):
             let was = original.isEmpty ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.tertiary)
-            marked = Text("\(was)\(Text(item.text).underline(color: Color(nsColor: .tertiaryLabelColor)))")
+            marked = Text("\(was)\(Text(item.text).underline(color: ink))")
         case .smoothed(let c):
             let before = transcript.smoothing(c).before
             let was = before.isEmpty || before == item.text ? Text("") : Text(before + " ").strikethrough().foregroundStyle(.tertiary)
-            marked = Text("\(was)\(Text(item.text).underline(color: Color(nsColor: .quaternaryLabelColor)))")
+            marked = Text("\(was)\(Text(item.text).underline(color: ink))")
         }
         return Text("\(before)\(marked)\(after)")
     }
@@ -244,7 +245,7 @@ struct DictionaryPanel: View {
         let terms = interview.dictionary
         let transcript = document.project.transcripts[interview.id]
         let items = transcript?.review ?? []
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: Space.m) {
             HStack {
                 TextField("Term", text: $term, prompt: Text(verbatim: "Wieczorek"))
                     .textFieldStyle(.roundedBorder)
@@ -254,26 +255,26 @@ struct DictionaryPanel: View {
                 Button("Add", action: add)
                     .disabled(Style.term(term).isEmpty)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Space.l)
             Text("In \(interview.title)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Space.l)
             if terms.isEmpty {
                 Text("Add names and terms the recognizer gets wrong.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Space.l)
                 Spacer()
             } else {
                 List {
                     ForEach(terms, id: \.self) { term in
                         HStack {
                             let found = found(term, in: transcript, items: items)
-                            let label = VStack(alignment: .leading, spacing: 1) {
-                                Text(term).fontWeight(.medium)
+                            let label = VStack(alignment: .leading, spacing: Space.xxs) {
+                                Text(term)
                                 if let found {
                                     Text(found).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -303,9 +304,10 @@ struct DictionaryPanel: View {
                                 Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                             }
                             .buttonStyle(.plain)
+                            .help("Remove “\(term)”")
                             .accessibilityLabel("Remove \(term)")
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, Space.xxs)
                     }
                 }
                 .listStyle(.plain)

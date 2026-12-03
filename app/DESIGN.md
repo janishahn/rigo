@@ -140,7 +140,7 @@ Every shortcut has a menu item, so it can be found in the menu bar and in Help's
 | ⌘D          | Add to Dictionary                             | Edit             |
 | ⇧⌘I         | Add Recording…                                | File             |
 | ⇧⌘E         | Export…                                       | File             |
-| ⌘K, Esc     | Play, Pause                                   | Playback         |
+| ⌘K          | Play, Pause (Esc too, in the transcript)      | Playback         |
 | ⌘↩          | Play from Caret                               | Playback         |
 | ⌘J, ⌘L      | Back 3 Seconds, Forward 3 Seconds             | Playback         |
 | ⇧⌘J, ⇧⌘L    | Slower, Faster                                | Playback         |
@@ -184,7 +184,8 @@ repeat the label, and reassurance. A placeholder is a name or a real example ("W
 
 ## Glossary
 
-Each thing has one name in each language, in the windows, `Guide.md` and the command line's text.
+Each thing has one name in each language in the windows. `Guide.md` and the command line's text use the same names
+where they quote the windows.
 
 | English                            | German                                | Never use                       | Meaning |
 | ---------------------------------- | ------------------------------------- | ------------------------------- | ------- |
@@ -201,7 +202,7 @@ Each thing has one name in each language, in the windows, `Guide.md` and the com
 | Uncertain                          | Unsicher                              | a confidence number             | words the recognizer may have wrong |
 | Looks Right                        | Stimmt                                | Confirm                         | says a word to check is right |
 | Suggestion: Accept, Dismiss        | Vorschlag: übernehmen, verwerfen      | Replace with “x”                | a dictionary term or a name from the interview offered for the words |
-| Heard differently: Replace, Keep   | Anders gehört: Ersetzen, Behalten     | second opinion                  | Apple's recognizer heard other words; Replace takes them |
+| Heard differently: Replace, Keep   | Anders gehört: Ersetzen, Behalten     | second opinion (in the windows) | Apple's recognizer heard other words; Replace takes them |
 | clear match, likely match          | eindeutiger, wahrscheinlicher Treffer | likely (alone)                  | how sure a dictionary match is |
 | Correction: Revert                 | Korrektur: zurücknehmen               | wiederherstellen, Zurück zu, Revert to Original | the user's change of words; its undo name is Revert Correction |
 | Cleanup                            | Bereinigen                            |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“) |
@@ -253,8 +254,6 @@ that line keeps the separator and updates `app/Transcribe/Guide.md`.
   check (the amber wave and dots, the graphite dots) reach 3:1; the lines of corrections and smoothing changes are
   lighter, as they record a change and ask for nothing.
 - Icon-only buttons have `.help` and an accessibility label naming the action.
-- What Rigo draws and the user can act on, such as a speaker's name in the margin or a paragraph's play button, has an
-  accessibility element with a label.
 - Colour is never the only signal: the marks differ by line shape, and a step's state by its tick, cross, ring or
   circle.
 

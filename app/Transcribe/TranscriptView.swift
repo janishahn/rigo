@@ -1335,7 +1335,7 @@ struct KeyLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: Space.xs) {
             Text(title)
             Text(key).opacity(0.6)
         }
@@ -1384,7 +1384,7 @@ enum Style {
 /// A text view that keeps its text in a centered column of a readable width with a margin for the speakers, and
 /// draws the margin, the marks under words and the playhead behind the current word.
 final class ReadableTextView: NSTextView {
-    static let column: CGFloat = 680
+    static let column: CGFloat = 600
     weak var coordinator: TranscriptView.Coordinator?
     /// The margin's width, for the speakers' names and the paragraphs' times.
     var gutter: CGFloat = 96 {
@@ -1672,14 +1672,12 @@ final class ReadableTextView: NSTextView {
                         up.toggle()
                     }
                     path.lineWidth = 1.25
-                    Palette.attention.withAlphaComponent(0.85).setStroke()
                 case .correction:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.6))
                     path.curve(
                         to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
                         controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
                     path.lineWidth = 1
-                    NSColor.tertiaryLabelColor.withAlphaComponent(0.8).setStroke()
                 case .smoothed(let c):
                     // Reworded places only, in a lighter pencil than the user's corrections; changes of case and
                     // punctuation have no line.
@@ -1689,14 +1687,13 @@ final class ReadableTextView: NSTextView {
                         to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
                         controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
                     path.lineWidth = 1
-                    NSColor.quaternaryLabelColor.setStroke()
                 case .suggestion, .heard:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.5))
                     path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
                     path.lineWidth = 1.5
                     path.setLineDash([2, 2.5], count: 2, phase: 0)
-                    NSColor.controlAccentColor.setStroke()
                 }
+                Palette.ink(mark.kind).setStroke()
                 path.lineCapStyle = .round
                 path.stroke()
             }
@@ -1726,7 +1723,7 @@ final class ReadableTextView: NSTextView {
             }
             let time = NSAttributedString(
                 string: coordinator.clock(coordinator.paragraphStarts[p]),
-                attributes: [.font: Style.timeFont, .foregroundColor: NSColor.tertiaryLabelColor])
+                attributes: [.font: Style.timeFont, .foregroundColor: NSColor.secondaryLabelColor])
             let size = time.size()
             let box = NSRect(x: right - size.width, y: y - Style.timeFont.ascender, width: size.width, height: size.height)
             time.draw(at: box.origin)
@@ -1761,7 +1758,7 @@ final class ReadableTextView: NSTextView {
             stroke.lineWidth = 2
             stroke.lineCapStyle = .round
             stroke.lineJoinStyle = .round
-            coordinator.speakerColor(of: p).withAlphaComponent(playingTurn == turn ? 1 : 0.4).setStroke()
+            coordinator.speakerColor(of: p).withAlphaComponent(playingTurn == turn ? 1 : 0.6).setStroke()
             stroke.stroke()
         }
         gutterTargets = targets.map { (rect: $0.0, paragraph: $0.1, isName: $0.2) }
@@ -1776,7 +1773,7 @@ struct CheckPopover: View {
     let perform: (TranscriptView.Coordinator.CheckAction) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.row) {
             switch mark.kind {
             case .uncertain:
                 Text("Uncertain")
@@ -1836,7 +1833,7 @@ struct CheckPopover: View {
             }
         }
         .controlSize(.small)
-        .padding(12)
+        .padding(Space.m)
         .frame(minWidth: 180, alignment: .leading)
     }
 }
@@ -1858,13 +1855,13 @@ struct RenameSpeaker: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.row) {
             TextField(placeholder, text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
                 .focusedValue(\.textField, true)
                 .onSubmit { commit(name, color, interviewer) }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 ForEach(Palette.speakers.indices, id: \.self) { index in
                     Button {
                         color = index
@@ -1872,10 +1869,11 @@ struct RenameSpeaker: View {
                         Circle()
                             .fill(Color(nsColor: Palette.speakers[index]))
                             .frame(width: 18, height: 18)
-                            .padding(2)
+                            .padding(Space.xxs)
                             .overlay(Circle().strokeBorder(Color(nsColor: Palette.speakers[index]), lineWidth: color == index ? 1.5 : 0))
                     }
                     .buttonStyle(.plain)
+                    .help(Palette.speakerColorNames[index])
                     .accessibilityLabel(Palette.speakerColorNames[index])
                     .accessibilityAddTraits(color == index ? .isSelected : [])
                 }
@@ -1888,6 +1886,6 @@ struct RenameSpeaker: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(12)
+        .padding(Space.m)
     }
 }

@@ -19,29 +19,29 @@ struct ExportSheet: View {
     var body: some View {
         let project = document.project
         let transcribed = project.interviews.filter { project.transcripts[$0.id] != nil }
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Space.l) {
             Text("Export \(project.interviews.first { $0.id == id }?.title ?? "")")
                 .font(.headline)
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: Space.xl) {
                 List(selection: Binding(get: { format }, set: { if let new = $0 { format = new } })) {
                     ForEach(Export.Format.allCases, id: \.self) { format in
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
                             Text(Self.name(format))
                             Text(Self.detail(format)).font(.caption).foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, Space.xxs)
                         .tag(format)
                     }
                 }
                 .listStyle(.sidebar)
                 .scrollDisabled(true)
                 .frame(width: 180, height: 250)
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     // Subtitles carry their own times and follow no rules. The options stay laid out, so the sheet keeps
                     // its height.
                     let subtitles = format == .subtitles
                     Group {
-                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 10) {
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
                             GridRow {
                                 // As wide as the labels below, so the choices stay put when the row below changes.
                                 ZStack(alignment: .leading) {
@@ -100,7 +100,7 @@ struct ExportSheet: View {
                             .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(8)
+                            .padding(Space.s)
                     }
                     .frame(height: 180)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
@@ -116,7 +116,7 @@ struct ExportSheet: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
+        .padding(Space.xl)
         .frame(width: 680)
     }
 
@@ -182,6 +182,7 @@ struct ExportSheet: View {
         }
         // A Word file in a font every copy of Word has, each speaker's line in bold above the text; under rules, each
         // turn opens with its number and its speaker's label in bold. Word ignores the hanging indent AppKit writes.
+        // ast-grep-ignore: fixed-font-size
         let body = NSFont(name: "Arial", size: 11) ?? .systemFont(ofSize: 11)
         let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
         let headingStyle = NSMutableParagraphStyle(), textStyle = NSMutableParagraphStyle()

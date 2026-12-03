@@ -292,11 +292,11 @@ struct Sidebar: View {
 
     private var interviews: some View {
         List(selection: $selection) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(name).font(.headline)
                 Text(summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, Space.xxs)
             .tag(SidebarItem.project)
             if !document.project.interviews.isEmpty {
                 Section("Interviews") {
@@ -339,8 +339,8 @@ struct Sidebar: View {
                 .accessibilityLabel("Add Recording…")
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.row)
         }
     }
 
@@ -371,7 +371,7 @@ struct InterviewRow: View {
     let transcriber: Transcriber
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.xxs) {
             Text(interview.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -391,7 +391,7 @@ struct InterviewRow: View {
                     .accessibilityHidden(state.fraction == nil)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Space.xxs)
     }
 
     /// Also what `rigo status` reports for the interview.
@@ -447,19 +447,19 @@ struct Overview: View {
 
     var body: some View {
         let empty = document.project.interviews.isEmpty
-        VStack(spacing: 16) {
+        VStack(spacing: Space.l) {
             if !empty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(name).font(.largeTitle.weight(.semibold))
                     Text(summary).font(.title3).foregroundStyle(.secondary).monospacedDigit()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 12)
+                .padding(.bottom, Space.m)
             }
             dropZone(empty: empty)
         }
         .frame(maxWidth: empty ? 520 : 680)
-        .padding(40)
+        .padding(Space.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: empty ? .center : .top)
         .background(Color(nsColor: Palette.paper))
     }
@@ -500,7 +500,7 @@ struct DropZone: View {
     @State private var targeted = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.s) {
             if doodle {
                 PencilWaveform(levels: Overview.doodleLevels, spans: Overview.doodle, duration: 200, progress: 1, height: 28)
                     .frame(width: 160)
@@ -515,7 +515,7 @@ struct DropZone: View {
                     return .handled
                 })
         }
-        .padding(24)
+        .padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             SketchedOutline()
@@ -564,33 +564,33 @@ struct ProgressDetail: View {
                     .font(.title2.weight(.semibold))
                 Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
                     .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-                    .padding(.bottom, 24)
+                    .padding(.top, Space.xxs)
+                    .padding(.bottom, Space.xxl)
                 // Updated every second, so the time left counts down between reports.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     VStack(alignment: .leading, spacing: 0) {
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: Space.s) {
                             RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
                             status(transcript)
                         }
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Space.m) {
                             ForEach(steps, id: \.self) { step in
                                 row(step)
                             }
                         }
-                        .padding(.top, 24)
+                        .padding(.top, Space.xxl)
                     }
                 }
                 actions
-                    .padding(.top, 28)
+                    .padding(.top, Space.xxl)
             }
             .frame(maxWidth: 640, alignment: .leading)
-            .padding(.horizontal, 40)
+            .padding(.horizontal, Space.page)
             // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
             // is read in the same pass, so the first frame is in place, and asks for no minimum height that would make the
             // window taller.
             .padding(.top, max(48, proxy.size.height * 0.22))
-            .padding(.bottom, 48)
+            .padding(.bottom, Space.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .background(Color(nsColor: Palette.paper))
@@ -736,7 +736,7 @@ struct ProgressDetail: View {
             && (step == .words && transcript.map { $0.alternatives == nil } == true
                 || step == .cleanup && transcript.map { $0.cleanup == nil } == true
                 || step == .smooth && transcript.map { $0.smoothing == nil } == true)
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.row) {
             Group {
                 switch state {
                 case _ where skipped: Color.clear
@@ -753,7 +753,7 @@ struct ProgressDetail: View {
             }
             .frame(width: 16, height: 16)
             .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(title(step))
                     .strikethrough(skipped)
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
@@ -804,7 +804,7 @@ struct ProgressDetail: View {
 
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             if transcriber.finished.contains(interview.id) {
                 Button { transcriber.dismissFinished(interview.id) } label: { KeyLabel("Open Transcript", key: "↩") }
                     .buttonStyle(.borderedProminent)

@@ -384,6 +384,16 @@
         }
       }
     },
+    "Inspector": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspektor"
+          }
+        }
+      }
+    },
     "Left out by smoothing": {
       "localizations": {
         "de": {
@@ -400,6 +410,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Modell zum Glätten wird geladen …"
+          }
+        }
+      }
+    },
+    "Remove “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ entfernen"
           }
         }
       }
