@@ -147,8 +147,11 @@ semicolons the piece did not have are dropped, and the paragraph's first letter 
 with the cleaned text word by word, and each change is kept on its own, with the recognized words it replaces. A guard
 holds back a change that may alter what was said: one that brings in a content word from the paragraph before or one
 that is no form of the piece's words, unless it fixes a misrecognized word ("Erskkontakt" as "Erstkontakt": a word
-not in wordfreq's German list replaced by a similar one that is), or that changes the count of negations, numbers,
-degree words or hedges. Changes of words said to be right, or of words waiting for a check, are held back too.
+not in wordfreq's German list replaced by a similar one that is), that changes the count of negations, numbers,
+degree words or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), or that cuts a word to
+its start ("nachfragen" as "nach"). Changes of words said to be right, or of words waiting for a check, are held back
+too, and with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of
+a rewrite can say something else.
 
 The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
 and "Show original transcript" shows what was said. Reworded words have a faint pencil line, and their context menu

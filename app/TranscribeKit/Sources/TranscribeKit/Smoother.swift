@@ -6,8 +6,9 @@ import Foundation
 /// empty, repeats the prompt, runs to the token limit or is much shorter or longer than the piece keeps its words, and
 /// of the rest each change is recorded on its own (`Transcript.Smoothing`) and held back when a guard finds it may
 /// change what was said: it brings in a content word from the context, or one that is no form of the piece's words
-/// (unless it fixes a misrecognized word: a word not in German use replaced by a similar one that is), or changes the
-/// count of negations, numbers, degree words or hedges. On a 28-minute interview with a transcript smoothed by hand,
+/// (unless it fixes a misrecognized word: a word not in German use replaced by a similar one that is), changes the
+/// count of negations, numbers, degree words or hedges, changes a word with a capital inside or cuts a word to its
+/// start; the rest of a held change's sentence is held with it. On a 28-minute interview with a transcript smoothed by hand,
 /// that brings the WER against it from 51.9 to 48.3 %; blind readers found 2.6 to 5 changes of meaning per 1,000
 /// words.
 public enum Smoother {
@@ -53,7 +54,34 @@ public enum Smoother {
             done += piece.words.count
             progress(Double(done) / Double(total))
         }
-        return Transcript.Smoothing(model: Self.model, changes: changes)
+        let sentences = pieces.map { zip($0.indices, $0.words).map { (index: $0, text: $1) } }
+        return Transcript.Smoothing(model: Self.model, changes: holdingSentences(changes, in: sentences))
+    }
+
+    /// The changes, with those applied in a sentence with a held one held too ("sentence"), so that each sentence
+    /// reads as the model wrote it or as it was: the model rewrites a sentence as a whole, its rewrite comes as
+    /// several changes, and half of it can say something else. `parts` are the words that read, each part ending a
+    /// sentence; a word ending in ".", "?" or "!" ends one too.
+    static func holdingSentences(_ changes: [Transcript.Smoothing.Change], in parts: [[(index: Int, text: String)]])
+        -> [Transcript.Smoothing.Change]
+    {
+        var sentence: [Int: Int] = [:], n = 0
+        for part in parts {
+            for word in part {
+                sentence[word.index] = n
+                if word.text.last.map(".?!".contains) == true { n += 1 }
+            }
+            n += 1
+        }
+        let sentences = changes.map { Set($0.words.compactMap { sentence[$0] }) }
+        var out = changes, grew = true
+        while grew {
+            let held = out.indices.filter { out[$0].state == .held }.reduce(into: Set<Int>()) { $0.formUnion(sentences[$1]) }
+            let more = out.indices.filter { out[$0].state == .applied && !sentences[$0].isDisjoint(with: held) }
+            for c in more { (out[c].state, out[c].reason) = (.held, "sentence") }
+            grew = !more.isEmpty
+        }
+        return out
     }
 
     /// The words in German use, in lower case with "ß" as "ss": wordfreq's German list (`German.words.xz`, CC BY-SA
@@ -281,29 +309,37 @@ public enum Smoother {
         guard gate(piece.words, answer, hitLimit: limited) == nil else { return [] }
         let edits = edits(piece.words, output(piece.words, answer, first: piece.first))
         let why = reasons(piece.words, edits, context: piece.context?.text, known: known)
-        return zip(edits, why).map { edit, reason in
+        let changes = zip(edits, why).map { edit, reason in
             Transcript.Smoothing.Change(
                 words: piece.indices[edit.range.lowerBound]..<piece.indices[edit.range.upperBound - 1] + 1,
                 text: edit.text.joined(separator: " "), state: reason == nil ? .applied : .held, reason: reason)
         }
+        return holdingSentences(changes, in: [zip(piece.indices, piece.words).map { (index: $0, text: $1) }])
     }
 
     // MARK: Guard
 
-    /// For each change, why it may change what was said, or nil: a content word from the context that is no form of
-    /// the piece's words ("ctx"), another count of negations ("neg"), numbers ("num") or degree words and hedges
-    /// ("deg"), except where a restart goes, or a content word that is no form of the piece's words ("new"). A word
-    /// counts as a form of another when they share their first four letters, or as a fix of a misrecognized word
-    /// that went: one `known` does not know replaced by a similar one it knows.
+    /// For each change, why it may change what was said, or nil: a word with a capital inside, as gender forms
+    /// ("KollegInnen") and names ("TikTok") have, that goes or changes ("case"), a content word cut to its start
+    /// ("cut": "nachfragen" as "nach"), a content word from the context that is no form of the piece's words ("ctx"),
+    /// another count of negations ("neg"), numbers ("num") or degree words and hedges ("deg"), except where a restart
+    /// goes, or a content word that is no form of the piece's words ("new"). A word counts as a form of another when
+    /// they share their first four letters, or as a fix of a misrecognized word that went: one `known` does not know
+    /// replaced by a similar one it knows.
     static func reasons(_ words: [String], _ edits: [Edit], context: String?, known: (String) -> Bool) -> [String?] {
         let contextWords = Set(guardWords(context.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) } ?? []))
         let all = Set(guardWords(words)), stems = Set(all.map(stem))
         return edits.map { edit in
+            guard keepsInnerCapitals(words[edit.range], edit.text) else { return "case" }
             let kind = kind(words[edit.range], edit.text)
             guard kind != .form else { return written(words[edit.range]) == written(edit.text) ? nil : "num" }
             let a = guardWords(Array(words[edit.range])), b = guardWords(edit.text)
             let added = b.filter { !all.contains($0) }
             let gone = a.filter { isContent($0) && !b.contains($0) }
+            let cut = gone.filter { g in
+                b.contains { $0.count >= 3 && g.hasPrefix($0) && g.count - $0.count >= 3 && !b.contains(String(g.dropFirst($0.count))) }
+            }
+            if !cut.isEmpty { return "cut " + cut.joined(separator: ",") }
             func own(_ w: String) -> Bool {
                 stems.contains(stem(w)) || a.contains { prefix4(w) == prefix4($0) }
                     || gone.contains { recognitionFix($0, w, known: known) }
@@ -319,7 +355,18 @@ public enum Smoother {
         }
     }
 
-    /// `b` fixes the misrecognized `a`: `a` is not in German use, `b` is, and they are at least 65 % alike.
+    /// Each of `words` with a lower-case letter followed by a capital is in `text` as it was, letter for letter.
+    static func keepsInnerCapitals(_ words: some Sequence<String>, _ text: [String]) -> Bool {
+        let letters = { (w: String) in String(w.filter(\.isLetter)) }
+        var left = counts(text.map(letters))
+        for word in words.map(letters) where zip(word, word.dropFirst()).contains(where: { $0.isLowercase && $1.isUppercase }) {
+            guard let n = left[word], n > 0 else { return false }
+            left[word] = n - 1
+        }
+        return true
+    }
+
+    /// `b` fixes the misrecognized `a`:`a` is not in German use, `b` is, and they are at least 65 % alike.
     static func recognitionFix(_ a: String, _ b: String, known: (String) -> Bool) -> Bool {
         a != b && !known(a) && known(b) && similarity(a, b) >= 65
     }

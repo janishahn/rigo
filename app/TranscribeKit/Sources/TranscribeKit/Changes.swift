@@ -835,7 +835,7 @@ extension Transcript {
 
     /// Takes a smoothing made since the transcript was read, as Smooth gives it, outside the history: its changes in
     /// paragraphs corrected since, or in two paragraphs now, are left out, and those on words said to be right since
-    /// are held back. A smoothed transcript keeps its smoothing.
+    /// are held back, with the others in their sentences. A smoothed transcript keeps its smoothing.
     public mutating func add(smoothing new: Smoothing) {
         guard smoothing == nil else { return }
         let paragraphs = paragraphs
@@ -847,6 +847,7 @@ extension Transcript {
         for c in new.changes.indices where new.changes[c].state == .applied && new.changes[c].words.contains(where: confirmed.contains) {
             (new.changes[c].state, new.changes[c].reason) = (.held, "confirmed")
         }
+        new.changes = Smoother.holdingSentences(new.changes, in: paragraphs.map { kept($0.words) })
         smoothing = new
     }
 

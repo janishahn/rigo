@@ -45,6 +45,15 @@ import Testing
             context: "Waren Sie bei der Wismut?").map(\.reason) == ["ctx wismut"])
         #expect(try changes("Da war ich froh.", "Da war ich glücklich.").map(\.reason) == ["new glücklich"])
         #expect(try changes("Das war nicht so schlimm.", "Das war so schlimm.").map(\.state) == [.held])
+        // A word with a capital inside that changes, and a word cut to its start.
+        #expect(try changes("Wir sind KollegInnen.", "Wir sind Kolleginnen.").map(\.reason) == ["case"])
+        #expect(try changes("Das macht TikTok.", "Das macht Tiktok.").map(\.reason) == ["case"])
+        #expect(try changes("Ich wollte nochmal nachfragen.", "Ich wollte nochmal nach.").map(\.reason) == ["cut nachfragen"])
+        // The other changes of a sentence with one held back are held too; those of the next sentence are not.
+        #expect(try changes("Das war nicht so, wir wir waren da.", "Das war so, wir waren da.").map(\.reason)
+            == ["neg", "sentence"])
+        #expect(try changes("Das war nicht so. Wir wir waren da.", "Das war so. Wir waren da.").map(\.reason)
+            == ["neg", nil])
     }
 
     @Test func gatedAnswerKeepsTheWords() throws {

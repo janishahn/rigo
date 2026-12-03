@@ -57,12 +57,10 @@ public enum Pipeline {
     /// and its words replace Parakeet's there (`Cohere`). With dictionary terms, it then finds the words that may be
     /// one of them and judges them against the audio, in `matches`; it does the same for names the transcript has
     /// more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
-    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded, and with
-    /// `smooth` smoothed (`Smoother`), likewise.
+    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded.
     /// Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph.
     public static func transcribe(
         _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false, cleanup: Bool = false,
-        smooth: Bool = false,
         stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> Transcript {
         stage(.preparing)
@@ -195,7 +193,6 @@ public enum Pipeline {
         transcript.alternatives = alternatives
         transcript.laughs = await laughs
         transcript.cleanup = cleanup ? try await cleanedUp(transcript, stage: stage) : nil
-        transcript.smoothing = smooth ? try await smoothed(transcript, stage: stage) : nil
         return transcript
     }
 
@@ -235,21 +232,6 @@ public enum Pipeline {
                 let model = try Tagger(directory: ModelFiles.cleanup.directory, adapter: Cleanup.adapter)
                 return try Cleanup.cleanup(of: transcript, model: model) { stage(.cleaningUp($0)) }
             }
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            return nil
-        }
-    }
-
-    /// The smoothing of a German transcript, or nil without its model or when it fails: the transcript stays as
-    /// cleaned up.
-    static func smoothed(_ transcript: Transcript, stage: @escaping @Sendable (Stage) -> Void) async throws
-        -> Transcript.Smoothing?
-    {
-        guard transcript.language == .german else { return nil }
-        do {
-            return try await smoothing(of: transcript, stage: stage)
         } catch is CancellationError {
             throw CancellationError()
         } catch {

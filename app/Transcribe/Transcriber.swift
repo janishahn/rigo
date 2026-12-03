@@ -204,9 +204,17 @@ final class Transcriber {
         do {
             let terms = interview.dictionary
             var transcript = try await Pipeline.transcribe(
-                url, terms: terms, cohere: cohere, secondOpinion: true, cleanup: cleanup, smooth: smooth
+                url, terms: terms, cohere: cohere, secondOpinion: true, cleanup: cleanup
             ) {
                 reported.yield($0)
+            }
+            // A smoothing that fails leaves the transcript as cleaned up, and says why, as Smooth does.
+            if smooth, transcript.language == .german {
+                do {
+                    transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield($0) }
+                } catch {
+                    if !Task.isCancelled { smoothingFailures[interview.id] = error.localizedDescription }
+                }
             }
             // Stopped or removed: the pipeline does not always notice, and the recording starts over next time.
             guard !Task.isCancelled else { return }

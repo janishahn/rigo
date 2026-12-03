@@ -28,9 +28,18 @@ OldName.moveFolder()
 let audio = URL(fileURLWithPath: args[0])
 let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
 defer { ProcessInfo.processInfo.endActivity(activity) }
-let transcript = try await Pipeline.transcribe(
-    audio, terms: terms, cohere: cohere, secondOpinion: secondOpinion, cleanup: cleanup, smooth: smooth
+var transcript = try await Pipeline.transcribe(
+    audio, terms: terms, cohere: cohere, secondOpinion: secondOpinion, cleanup: cleanup
 ) { _ in }
+// A smoothing that fails leaves the transcript as cleaned up, written, and ends with why.
+var smoothingFailure: (any Error)?
+if smooth, transcript.language == .german {
+    do { transcript.smoothing = try await Pipeline.smoothing(of: transcript) { _ in } } catch { smoothingFailure = error }
+}
 let encoder = JSONEncoder()
 encoder.outputFormatting = .sortedKeys
 try encoder.encode(transcript).write(to: URL(fileURLWithPath: args[1]))
+if let smoothingFailure {
+    FileHandle.standardError.write(Data("could not smooth: \(smoothingFailure.localizedDescription)\n".utf8))
+    exit(1)
+}
