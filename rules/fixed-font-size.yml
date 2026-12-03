@@ -1,0 +1,42 @@
+id: fixed-font-size
+language: swift
+severity: error
+message: Interface text uses a text style such as `.body` or `.caption`; fixed sizes are for the transcript's page, in `Style`.
+note: >-
+  Use a text style, with `.weight()` or `.monospacedDigit()` as needed; on macOS `.body` is 13 pt and `.title3` 15
+  pt. The reading page's fonts are defined once in `Style` (TranscriptView.swift). A font for a file Rigo writes,
+  such as the exported Word file's Arial, says so in a comment and takes `// ast-grep-ignore: fixed-font-size` on the
+  line above it.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+rule:
+  kind: call_suffix
+  not:
+    inside:
+      kind: class_declaration
+      has:
+        field: name
+        regex: ^Style$
+      stopBy: end
+  any:
+    - follows:
+        regex: (^|\.)(system|custom)$|^NSFont$
+      has:
+        kind: value_arguments
+        has:
+          kind: value_argument
+          has:
+            field: name
+            regex: ^size$
+    - follows:
+        regex: (^|\.)(systemFont|boldSystemFont|monospacedSystemFont|monospacedDigitSystemFont|userFont|userFixedPitchFont)$
+      has:
+        kind: value_arguments
+        has:
+          kind: value_argument
+          has:
+            field: name
+            regex: ^ofSize$

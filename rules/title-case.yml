@@ -1,0 +1,110 @@
+id: title-case
+language: swift
+severity: error
+message: Buttons, menus, menu items, pop-up items and toolbar labels use Title Case, as in "Revert All Corrections".
+note: >-
+  Capitalize every word except short function words (a, an, and, as, at, by, for, from, in, into, of, on, or, the,
+  to, vs, with); a word that starts with a digit, symbol or quote is fine, and so is the first word. In an
+  interpolated string each part between `\( )` is checked, the interpolation counting as a capitalized word:
+  "All Marks (\(n))". Checked are the first label of `Button`, `Menu`, `CommandMenu`, `Label` and the context menus'
+  `item` (TranscriptView.swift), a `Text` given a `.tag` (a picker's item), and `String(localized:)` as a menu item's
+  or alert button's `title:`/`withTitle:`. Toggles, section headers, help and body text stay in sentence case. A
+  Label that is a status, not an action, says why in a comment and takes `// ast-grep-ignore: title-case` on the line
+  above it.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+rule:
+  kind: line_string_literal
+  # Every word after a space starts with a capital, a digit or a symbol, or is a short function word. The first word
+  # of each part is left alone: it starts the label, or goes on from the interpolation or escape before it.
+  has:
+    kind: line_str_text
+    not:
+      regex: '^\S*( +([^a-z\s]\S*|[a-z]+[A-Z]\S*|a|an|and|as|at|by|for|from|in|into|of|on|or|the|to|vs|with))* *$'
+  any:
+    - inside:
+        kind: value_argument
+        nthChild: 1
+        not:
+          has:
+            field: name
+            kind: value_argument_label
+        inside:
+          kind: value_arguments
+          inside:
+            kind: call_suffix
+            follows:
+              kind: simple_identifier
+              regex: ^(Button|Menu|CommandMenu|Label|item)$
+    # The same label as `String(localized: "…")`.
+    - inside:
+        kind: value_argument
+        has:
+          field: name
+          regex: ^localized$
+        inside:
+          kind: value_arguments
+          inside:
+            kind: call_suffix
+            follows:
+              regex: ^String$
+            inside:
+              kind: call_expression
+              inside:
+                kind: value_argument
+                nthChild: 1
+                not:
+                  has:
+                    field: name
+                    kind: value_argument_label
+                inside:
+                  kind: value_arguments
+                  inside:
+                    kind: call_suffix
+                    follows:
+                      kind: simple_identifier
+                      regex: ^(Button|Menu|CommandMenu|Label|item)$
+    # A picker's item: `Text("…").tag(…)`.
+    - inside:
+        kind: value_argument
+        nthChild: 1
+        not:
+          has:
+            field: name
+            kind: value_argument_label
+        inside:
+          kind: value_arguments
+          inside:
+            kind: call_suffix
+            follows:
+              kind: simple_identifier
+              regex: ^Text$
+            inside:
+              kind: call_expression
+              inside:
+                kind: navigation_expression
+                has:
+                  field: suffix
+                  regex: ^\.tag$
+    # A menu item's or alert button's title in AppKit.
+    - inside:
+        kind: value_argument
+        has:
+          field: name
+          regex: ^localized$
+        inside:
+          kind: value_arguments
+          inside:
+            kind: call_suffix
+            follows:
+              regex: ^String$
+            inside:
+              kind: call_expression
+              inside:
+                kind: value_argument
+                has:
+                  field: name
+                  regex: ^(title|withTitle)$

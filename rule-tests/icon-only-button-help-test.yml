@@ -1,0 +1,47 @@
+id: icon-only-button-help
+valid:
+  - |
+    Button { skip() } label: { Image(systemName: "gobackward").font(.title3) }
+        .buttonStyle(.accessoryBar)
+        .help("Back 3 Seconds (⌘J)")
+  - |
+    Button { playPause() } label: {
+        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+            .frame(width: 32, height: 32)
+    }
+    .help(isPlaying ? Text("Pause") : Text("Play"))
+    .buttonStyle(.plain)
+  - |
+    Button(action: remove) { Image(systemName: "xmark") }.help("Remove")
+  - |
+    Button { review() } label: {
+        HStack {
+            Text(term)
+            Image(systemName: "chevron.right")
+        }
+    }
+  - |
+    Button { next() } label: { KeyLabel("Next", key: "⌘U") }
+  - |
+    Button("Stop") { stop() }
+  - |
+    Button { pick() } label: { Circle().fill(.red) }
+invalid:
+  - |
+    Button {
+        remove(term)
+    } label: {
+        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Remove \(term)")
+  - |
+    Button(action: remove) { Image(systemName: "xmark") }
+  - |
+    HStack {
+        Button { skip() } label: { Image(systemName: "goforward") }
+    }
+    .help("Playback")
+  - |
+    Button { skip() } label: { Image(systemName: "goforward") }
+        .overlay(Text("x").help("Not the button's"))

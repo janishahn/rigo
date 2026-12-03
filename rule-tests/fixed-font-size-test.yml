@@ -1,0 +1,32 @@
+id: fixed-font-size
+valid:
+  - |
+    Text("a").font(.title3)
+  - |
+    Text("a").font(.system(.caption, design: .monospaced))
+  - |
+    Text("a").font(.body.weight(.semibold).monospacedDigit())
+  - |
+    enum Style { static let bodyFont = NSFont.systemFont(ofSize: 16) }
+  - |
+    enum Style {
+        static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    }
+  - |
+    let f = NSFont.preferredFont(forTextStyle: .body)
+invalid:
+  - |
+    Image(systemName: "goforward").font(.system(size: 15))
+  - |
+    Image(systemName: "play.fill")
+        .font(.system(size: 13, weight: .semibold))
+  - |
+    Text("a").font(Font.custom("Arial", size: 11))
+  - |
+    let f = NSFont.systemFont(ofSize: 13, weight: .semibold)
+  - |
+    let f: NSFont = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+  - |
+    let f = NSFont(name: "Arial", size: 11)
+  - |
+    struct Other { static let f = NSFont.systemFont(ofSize: 16) }

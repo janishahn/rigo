@@ -1,0 +1,28 @@
+id: palette-colors
+language: swift
+severity: error
+message: Literal colours and shadows belong in `Palette` (Sketch.swift).
+note: >-
+  Use a system colour (`.secondary`, `.separatorColor`, `.accentColor`) or a `Palette` entry, and add one to `Palette`
+  when none fits, so each colour has one definition with its light and dark forms.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - app/Transcribe/Sketch.swift
+  - "**/.build/**"
+  - vendor/**
+rule:
+  any:
+    - kind: call_suffix
+      follows:
+        regex: ((^|\.)shadow|^NSShadow)$
+    - kind: call_suffix
+      follows:
+        regex: ^(Color|NSColor)$
+      has:
+        kind: value_arguments
+        has:
+          kind: value_argument
+          has:
+            field: name
+            regex: ^(red|white|hue|srgbRed|displayP3Red|calibratedRed|deviceRed|calibratedWhite|deviceWhite|calibratedHue|deviceHue|genericGamma22White|light|dark|rgb|hex)$
