@@ -230,7 +230,9 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
   dictionary.
 - FluidAudio comes from the `rigo` branch of [our fork](https://github.com/janishahn/FluidAudio): release 0.17.2 with
   our changes, pinned by commit in `TranscribeKit/Package.swift` and `../bench/swift/Package.swift`. To change it,
-  commit on that branch, or rebase the branch onto a newer release, and pin the new commit in both.
+  commit on that branch, or rebase the branch onto a newer release, and pin the new commit in both. Tag each pinned
+  commit (`v0.17.2-rigo.1`, …): SwiftPM fetches only what a branch or tag reaches, so a rebase would otherwise leave
+  older versions of Rigo without theirs.
 - `Transcribe/` is the SwiftUI app; the folders, the Xcode project and the package keep the app's old name. Its icon,
   `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 - The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
