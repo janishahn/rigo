@@ -57,15 +57,26 @@ public struct GuideQuestion: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// An interview guide's questions as pasted: one a line, with its number where the line starts with one ("3",
-    /// "3.1", "3.1." or "3.1)"). Empty lines are left out.
+    /// "3.1", "3.1." or "3.1)"). Empty lines are left out, and spaces and tabs within a line, as a table pasted from
+    /// Word has, read as one space.
     public static func questions(in text: String) -> [GuideQuestion] {
         text.split(whereSeparator: \.isNewline).compactMap { line in
-            let line = line.trimmingCharacters(in: .whitespaces)
+            let line = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             guard !line.isEmpty else { return nil }
             if let numbered = line.wholeMatch(of: /(\d+(?:\.\d+)*)[.)]?\s+(.+)/) {
                 return GuideQuestion(number: String(numbered.1), text: String(numbered.2))
             }
             return GuideQuestion(number: "", text: line)
+        }
+    }
+
+    /// The questions in a text, keeping the ids of those a guide has already, so a guide set again changes only what
+    /// changed.
+    public static func questions(in text: String, keeping existing: [GuideQuestion]) -> [GuideQuestion] {
+        var old = existing
+        return questions(in: text).map { question in
+            guard let i = old.firstIndex(where: { $0.number == question.number && $0.text == question.text }) else { return question }
+            return old.remove(at: i)
         }
     }
 }
@@ -259,7 +270,7 @@ public enum ProjectChange: Codable, Sendable {
     case newCode(Code)
     case renameCode(UUID, String)
     case defineCode(UUID, String)
-    /// A code's example, a passage coded with it, or none.
+    /// A code's example, a passage coded with it or one of its subcodes, or none.
     case example(UUID, PassageRef?)
     /// A code made a subcode of another, or a main code (nil), before one of its new siblings, or last (nil).
     case moveCode(UUID, parent: UUID?, before: UUID?)
@@ -292,8 +303,10 @@ extension Project {
             codes[i].definition = definition.trimmingCharacters(in: .whitespacesAndNewlines)
         case .example(let id, let example):
             let i = try index(ofCode: id)
-            if let example, transcripts[example.interview]?.passages.first(where: { $0.id == example.passage })?.codes.contains(id) != true {
-                throw Refusal(message: "An example of “\(codes[i].name)” is a passage coded with it.")
+            let coded = subtree(of: id)
+            if let example,
+                transcripts[example.interview]?.passages.first(where: { $0.id == example.passage }).map({ !coded.isDisjoint(with: $0.codes) }) != true {
+                throw Refusal(message: "An example of “\(codes[i].name)” is a passage coded with it or one of its subcodes.")
             }
             codes[i].example = example
         case .moveCode(let id, let parent, let before):
@@ -497,10 +510,11 @@ extension Project {
         }
     }
 
-    /// The passage a code's example names, while it is there and coded with the code.
+    /// The passage a code's example names, while it is there and coded with the code or one of its subcodes.
     public func example(of id: UUID) -> (interview: UUID, passage: Transcript.Passage)? {
+        let coded = subtree(of: id)
         guard let example = code(id)?.example,
-            let passage = transcripts[example.interview]?.passages.first(where: { $0.id == example.passage && $0.codes.contains(id) })
+            let passage = transcripts[example.interview]?.passages.first(where: { $0.id == example.passage && !coded.isDisjoint(with: $0.codes) })
         else { return nil }
         return (example.interview, passage)
     }

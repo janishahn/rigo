@@ -26,6 +26,8 @@ struct CodeOutline: NSViewRepresentable {
     @Binding var selection: UUID?
     /// A code being named, shown as an empty row being edited until it has a name.
     @Binding var adding: NewCode?
+    /// Whether a name is being typed, so the Edit menu's Undo undoes the typing.
+    @Binding var editingName: Bool
     /// Asks before deleting a code.
     let delete: (UUID) -> Void
     @Environment(\.undoManager) private var undoManager
@@ -259,6 +261,7 @@ struct CodeOutline: NSViewRepresentable {
             }
             let row = outline.row(for: field)
             field.abortEditing()
+            view.editingName = false
             if (outline.item(atRow: row) as? Node) === pending {
                 view.adding = nil
             } else if let id = code(at: row) {
@@ -269,7 +272,12 @@ struct CodeOutline: NSViewRepresentable {
             return true
         }
 
+        func controlTextDidBeginEditing(_ notification: Notification) {
+            view.editingName = true
+        }
+
         func controlTextDidEndEditing(_ notification: Notification) {
+            view.editingName = false
             guard let field = notification.object as? NSTextField else { return }
             let cancelled = (notification.userInfo?["NSTextMovement"] as? Int) == NSTextMovement.cancel.rawValue
             let change = cancelled ? nil : change(for: field)
@@ -362,9 +370,16 @@ struct CodeOutline: NSViewRepresentable {
     }
 }
 
-/// The outline, which hands Return and Delete to its coordinator.
+/// The outline, which hands Return and Delete to its coordinator, and tells it when a name starts being typed.
 final class CodeOutlineView: NSOutlineView {
     weak var coordinator: CodeOutline.Coordinator?
+
+    override func editColumn(_ column: Int, row: Int, with event: NSEvent?, select: Bool) {
+        super.editColumn(column, row: row, with: event, select: select)
+        if (view(atColumn: column, row: row, makeIfNecessary: false) as? NSTableCellView)?.textField?.currentEditor() != nil {
+            coordinator?.view.editingName = true
+        }
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, coordinator?.key(event) == true { return }
@@ -413,8 +428,22 @@ final class CodeCell: NSTableCellView {
     /// The number, Foundation-formatted, a zero fainter as the absence of passages; none for a code being named.
     func show(count number: Int?) {
         count.stringValue = number.map { $0.formatted() } ?? ""
-        count.textColor = number == 0 ? .tertiaryLabelColor : .secondaryLabelColor
+        isZero = number == 0
+        colorCount()
         count.setAccessibilityLabel(number.map { String(localized: "\($0) passages") })
+    }
+
+    private var isZero = false
+
+    /// On the focused selection's accent the label colours lose their contrast; the selected text's colour keeps it.
+    override var backgroundStyle: NSView.BackgroundStyle {
+        didSet { colorCount() }
+    }
+
+    private func colorCount() {
+        count.textColor = backgroundStyle == .emphasized
+            ? .alternateSelectedControlTextColor.withAlphaComponent(isZero ? 0.55 : 0.85)
+            : (isZero ? .tertiaryLabelColor : .secondaryLabelColor)
     }
 }
 

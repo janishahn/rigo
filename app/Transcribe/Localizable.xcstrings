@@ -3960,16 +3960,6 @@
         }
       }
     },
-    "Example: “%@” · %@, para. %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ankerbeispiel: „%1$@“ · %2$@, Abs. %3$lld"
-          }
-        }
-      }
-    },
     "Guide" : {
       "localizations" : {
         "de" : {
@@ -4176,16 +4166,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Subcode"
-          }
-        }
-      }
-    },
-    "para. %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abs. %lld"
           }
         }
       }
@@ -4487,6 +4467,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Person als Interviewer festlegen, um Fragen zuzuordnen"
+          }
+        }
+      }
+    },
+    "%lld passages lose this code, and its summaries in the table are deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg Textstelle verliert diesen Code, und seine Zusammenfassungen in der Tabelle werden gelöscht."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg Textstellen verlieren diesen Code, und seine Zusammenfassungen in der Tabelle werden gelöscht."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg passage loses this code, and its summaries in the table are deleted."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg passages lose this code, and its summaries in the table are deleted."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Example: “%@” · %@, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ankerbeispiel: „%1$@“ · %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "Its summaries in the table are deleted too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Zusammenfassungen in der Tabelle werden gelöscht."
+          }
+        }
+      }
+    },
+    "Its summaries in the table are deleted too. (after its subcodes)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Zusammenfassungen in der Tabelle werden ebenfalls gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its summaries in the table are deleted too."
           }
         }
       }
