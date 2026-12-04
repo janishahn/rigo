@@ -53,7 +53,9 @@ commands.
      Transcribe, its earlier name, kept.
    - `CommandLinePlaces` reads paragraph, word, speaker, laugh, code and fact addresses as `rigo` does, in process, and
      a passage's text and where the guide's questions are asked as it reports them.
-   - `ExportProperties` checks the subtitles of randomly edited transcripts.
+   - `ExportProperties` checks the subtitles of randomly edited transcripts, and the coding exports of randomly coded
+     projects: every passage under each of its codes, cited by the number its paragraph has in the transcript's export
+     also after a correction emptied a paragraph, and no separator or label left without its value.
 3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and
    the UI tests (`TranscribeUITests`, the real pipeline on a synthetic interview). They need the speech models, and
    the UI tests take over the keyboard, so neither CI nor a release runs them again.
