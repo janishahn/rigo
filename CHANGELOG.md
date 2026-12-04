@@ -5,6 +5,15 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.2] - 2026-12-04
+
+### Changed
+- One recording's times read on the clock everywhere, so the sidebar and the player agree ("3:31", "1:01:12", "0:20 played"), and the minute ticks under the waveform too; sums over interviews read "3 min 32 sec" or "1 hr 1 min". `rigo status` reports the sidebar's line in the same form.
+- Each thing in the windows has one name in English and German: steps read "Comparing with Apple’s recognizer" and "Looking for dictionary terms", the suggestion's menu item "Accept", buttons and menus use Title Case, German puts a no-break space before "…" and names undo actions and steps with nouns, and lines that only repeated the layout are gone. Words heard differently have their own filter in Review.
+- The transcript reads in a narrower column (600 pt), speaker names and times in the margin are darker in light mode, and each kind of mark has its own ink in the transcript and in Review: an amber wave for uncertain words, a dotted grey line for suggestions, a dotted amber line for words heard differently, and a light line for smoothing changes.
+- The transcript keeps your place when it rewraps or is rebuilt: on opening the inspector, resizing the window, showing the original transcript, smoothing or renaming a speaker.
+- While an interview transcribes, nothing jumps: the waveform and steps stay where they are, the running step's percent and time left sit in the line under the waveform, the sidebar's bar keeps pace with its percent, and no percent says 100 % before its step is done. The Done screen shows only when you watched the transcription finish.
+
 ## [0.1.1] - 2026-12-03
 
 ### Added
@@ -24,6 +33,7 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 The first public release.
 
-[Unreleased]: https://github.com/janishahn/rigo/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/janishahn/rigo/compare/v0.2...HEAD
+[0.2]: https://github.com/janishahn/rigo/compare/v0.1.1...v0.2
 [0.1.1]: https://github.com/janishahn/rigo/compare/v0.1...v0.1.1
 [0.1]: https://github.com/janishahn/rigo/releases/tag/v0.1
