@@ -828,6 +828,8 @@ enum CLI {
                 switch project.shows {
                 case "transcript": print("  shows the transcript of “\(project.interview?.title ?? "")”")
                 case "progress": print("  shows the progress of “\(project.interview?.title ?? "")”")
+                case "codes": print("  shows Codes")
+                case "table": print("  shows Table")
                 default: print("  shows the project overview")
                 }
                 if let panel = project.panel { print("  the \(panel == "review" ? "Review" : "Dictionary") panel is open on the right") }
@@ -1953,8 +1955,10 @@ extension CLI {
 
     /// A passage in a line: its place, codes and note.
     private static func line(_ passage: Transcript.Passage, in project: Project) -> String {
-        address(passage.words) + "  " + (passage.codes.isEmpty ? "(note in the margin)" : passage.codes.map { path(of: $0, in: project) }.joined(separator: ", "))
-            + (passage.note.map { "  Note: \($0)" } ?? "")
+        let note = passage.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return address(passage.words) + "  "
+            + (passage.codes.isEmpty ? "(note in the margin)" : passage.codes.map { path(of: $0, in: project) }.joined(separator: ", "))
+            + (note.isEmpty ? "" : "  Note: \(note)")
     }
 
     // MARK: Codes
@@ -2117,7 +2121,7 @@ extension CLI {
             return
         }
         let count = interviews.map(\.passages.count).reduce(0, +)
-        print((code.map { "“\(path(of: $0.id, in: project))” and its subcodes: " } ?? "")
+        print((code.map { "“\(path(of: $0.id, in: project))”" + (project.subcodes(of: $0.id).isEmpty ? ": " : " and its subcodes: ") } ?? "")
             + "\(count) passage\(count == 1 ? "" : "s") in \(interviews.count) interview\(interviews.count == 1 ? "" : "s")")
         for (interview, duration) in zip(interviews, durations) {
             print("\n\(interview.title) (\(interview.id))")
@@ -2150,10 +2154,10 @@ extension CLI {
     private static func notePassage(_ invocation: Invocation) throws {
         let (loaded, interview, transcript) = try target(invocation)
         let words = try words(at: invocation.arguments[2], in: transcript).words
-        let note = invocation.arguments[3]
+        let note = invocation.arguments[3].trimmingCharacters(in: .whitespacesAndNewlines)
         let old = transcript.passage(at: words)
         var new = old ?? Transcript.Passage(words: words, codes: [])
-        new.note = note
+        new.note = note.isEmpty ? nil : note
         try makePassage(.passage(old: old, new: new), of: interview, in: loaded, invocation)
     }
 

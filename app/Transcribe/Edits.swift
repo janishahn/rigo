@@ -60,7 +60,7 @@ extension ProjectChange {
         case .example: String(localized: "Use as Example (undo name)", defaultValue: "Use as Example")
         case .moveCode: String(localized: "Move Code")
         case .deleteCode: String(localized: "Delete Code (undo name)", defaultValue: "Delete Code")
-        case .newFact: String(localized: "New Fact")
+        case .newFact: String(localized: "New Fact (undo name)", defaultValue: "New Fact")
         case .renameFact: String(localized: "Rename Fact")
         case .deleteFact: String(localized: "Delete Fact (undo name)", defaultValue: "Delete Fact")
         case .guide: String(localized: "Change Guide")

@@ -162,7 +162,8 @@ The Table compares interviews by main code (`CodingTable.swift`).
 
 - **Layout.** One row per interview in the sidebar's order, under its column headings: Interview, the facts, Case
   Summary, then each main code in the codebook's order. Interview and facts stay in place while Case Summary and the
-  codes scroll sideways with their headings; a line marks where the pinned columns end. Columns have fixed widths
+  codes scroll sideways with their headings; a line marks where the pinned columns end. Facts that would take more
+  than half the table's width scroll with the codes, so Case Summary and the codes keep at least half. Columns have fixed widths
   (interview 170 pt, fact 110, case summary 200, code 160) and every row is 80 pt, room for a count and three lines of
   summary, so rows keep their height whatever they hold. A heading takes two lines; an interview's name one, cut in
   the middle, as names often differ at their end; both show the whole name as a tooltip.
@@ -177,13 +178,16 @@ The Table compares interviews by main code (`CodingTable.swift`).
   pane; Esc in the summary goes back to the table. A double click on an interview's name opens its transcript.
 - **Pane.** Selecting a code's cell or a case summary opens a 240 pt pane under the table, so the table keeps its
   width. For a code: on the left, 380 pt wide, the interview and the code, the number of passages, and each passage
-  with its play button and time on the clock (Pause while it plays), its subcodes after " · " and its first three
-  lines; its context menu has Show in Transcript, which shows it with its words selected. ⌘K pauses the passage
-  playing, and plays the one played last again. On the right the Summary, or the Case Summary, to write. What is typed
+  with "para. 4 · " (or "para. 4–5" over two turns), as Codes cites it, its play button and time on the clock (Pause
+  while it plays), its subcodes after " · ", its first three lines with Show All where it has more, and its note in
+  italics; a double click or Show in Transcript in its context menu shows it with its words selected. ⌘K pauses the
+  passage playing, and plays the one played last again. For a case summary: on the left the interview, its facts on
+  one line, and each main code's summary under the code's name, what a case summary is written from. On the right
+  the Summary, or the Case Summary, to write. What is typed
   is stored as it is typed; typing in one summary adds to one step of the interview's history until the keyboard
   leaves it or another cell is selected, as typing in a paragraph does.
 - **Facts.** New Fact… is in the bar above the table; a fact's heading has Rename Fact… and Delete Fact in its context
-  menu. Both name the fact in a popover with Return to confirm. Deleting is a step Undo takes back, so it asks nothing.
+  menu. Both name the fact in a popover with Return to confirm, which is off while the name is empty. Deleting is a step Undo takes back, so it asks nothing.
 - **Groups.** Group By, in the bar, groups the rows by a fact: a line with the value and the number of interviews,
   values in order and "No Group" last.
 - **Empty.** Without codes the Table shows "No Codes" and Show Codes.

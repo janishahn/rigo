@@ -302,7 +302,11 @@ struct UndoCommands: View {
 
     private func act(redo: Bool) {
         // The keyboard decides, as a popover's text field still counts as focused for a moment after the popover closed.
-        if let history = focusedHistory, (NSApp.keyWindow?.firstResponder as? NSTextView)?.isFieldEditor != true {
+        // A sheet's typing, and a text editor marked as a text field, take back their own.
+        let responder = NSApp.keyWindow?.firstResponder
+        let inSheet = NSApp.keyWindow?.sheetParent != nil
+        let isNativeText = (responder as? NSTextView)?.isFieldEditor == true || (textField == true && responder is NSTextView)
+        if let history = focusedHistory, !inSheet, !isNativeText {
             history.document.undo(showing: history.id, redo: redo, undoManager: history.undoManager)
         } else {
             NSApp.sendAction(Selector(redo ? "redo:" : "undo:"), to: nil, from: nil)

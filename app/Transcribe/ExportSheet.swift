@@ -46,65 +46,68 @@ struct ExportSheet: View {
                 choices
                 VStack(alignment: .leading, spacing: Space.m) {
                     // Subtitles carry their own times and follow no rules, nor does coding. The options stay laid out,
-                    // so the sheet keeps its height.
+                    // so the sheet keeps its height; without an interview (in Codes and Table) there is only the coding,
+                    // and the sheet is shorter.
                     let subtitles = format == .subtitles || coding != nil
-                    Group {
-                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
-                            GridRow {
-                                // As wide as the labels below, so the choices stay put when the row below changes.
-                                ZStack(alignment: .leading) {
-                                    Text("Timestamps").hidden()
-                                    Text("Turns").hidden()
-                                    Text("Rules")
-                                }
-                                .foregroundStyle(.secondary)
-                                Picker("Rules", selection: $ruleSet) {
-                                    Text("None").tag(RuleSet.none)
-                                    Text("Dresing & Pehl").tag(RuleSet.dresingPehl)
-                                    Text("Kuckartz & Rädiker").tag(RuleSet.kuckartz)
-                                }
-                                .labelsHidden()
-                            }
-                            switch ruleSet {
-                            case .none:
+                    if id != nil {
+                        Group {
+                            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
                                 GridRow {
-                                    Text("Timestamps").foregroundStyle(.secondary)
-                                    Picker("Timestamps", selection: $timestamps) {
-                                        Text("Paragraph").tag(Export.Timestamps.paragraph)
-                                        Text("Turn").tag(Export.Timestamps.turn)
-                                        Text("None").tag(Export.Timestamps.none)
+                                    // As wide as the labels below, so the choices stay put when the row below changes.
+                                    ZStack(alignment: .leading) {
+                                        Text("Timestamps").hidden()
+                                        Text("Turns").hidden()
+                                        Text("Rules")
+                                    }
+                                    .foregroundStyle(.secondary)
+                                    Picker("Rules", selection: $ruleSet) {
+                                        Text("None").tag(RuleSet.none)
+                                        Text("Dresing & Pehl").tag(RuleSet.dresingPehl)
+                                        Text("Kuckartz & Rädiker").tag(RuleSet.kuckartz)
                                     }
                                     .labelsHidden()
                                 }
-                            case .dresingPehl:
-                                GridRow {
-                                    Text("Turns").foregroundStyle(.secondary)
-                                    Toggle("Numbered for citation", isOn: $numbers)
-                                }
-                            case .kuckartz:
-                                GridRow {
-                                    Text("Timestamps").foregroundStyle(.secondary)
-                                    Toggle("At the end of each turn", isOn: $turnTimes)
+                                switch ruleSet {
+                                case .none:
+                                    GridRow {
+                                        Text("Timestamps").foregroundStyle(.secondary)
+                                        Picker("Timestamps", selection: $timestamps) {
+                                            Text("Paragraph").tag(Export.Timestamps.paragraph)
+                                            Text("Turn").tag(Export.Timestamps.turn)
+                                            Text("None").tag(Export.Timestamps.none)
+                                        }
+                                        .labelsHidden()
+                                    }
+                                case .dresingPehl:
+                                    GridRow {
+                                        Text("Turns").foregroundStyle(.secondary)
+                                        Toggle("Numbered for citation", isOn: $numbers)
+                                    }
+                                case .kuckartz:
+                                    GridRow {
+                                        Text("Timestamps").foregroundStyle(.secondary)
+                                        Toggle("At the end of each turn", isOn: $turnTimes)
+                                    }
                                 }
                             }
+                            .pickerStyle(.radioGroup)
+                            .horizontalRadioGroupLayout()
+                            if ruleSet != .none, let id, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
+                                Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-                        .pickerStyle(.radioGroup)
-                        .horizontalRadioGroupLayout()
-                        if ruleSet != .none, let id, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
-                            Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                        .opacity(subtitles ? 0 : 1)
+                        .disabled(subtitles)
+                        .accessibilityHidden(subtitles)
+                        if transcribed.count > 1 {
+                            Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
+                                .opacity(coding == nil ? 1 : 0)
+                                .disabled(coding != nil)
+                                .accessibilityHidden(coding != nil)
                         }
-                    }
-                    .opacity(subtitles ? 0 : 1)
-                    .disabled(subtitles)
-                    .accessibilityHidden(subtitles)
-                    if transcribed.count > 1 {
-                        Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
-                            .opacity(coding == nil ? 1 : 0)
-                            .disabled(coding != nil)
-                            .accessibilityHidden(coding != nil)
                     }
                     ScrollView {
                         Text(preview)
@@ -113,7 +116,7 @@ struct ExportSheet: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(Space.s)
                     }
-                    .frame(height: 180)
+                    .frame(height: id == nil ? 220 : 180)
                     .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
                     .accessibilityLabel("Preview")
@@ -164,7 +167,7 @@ struct ExportSheet: View {
         }
         .listStyle(.sidebar)
         .scrollDisabled(true)
-        .frame(width: 180, height: coded ? 330 : 250)
+        .frame(width: 180, height: id == nil ? 220 : coded ? 330 : 250)
     }
 
     private func row(_ name: LocalizedStringResource, _ detail: LocalizedStringResource) -> some View {

@@ -2,7 +2,8 @@ import SwiftUI
 import TranscribeKit
 
 /// The project's interviews by its main codes, with their facts and summaries (the sidebar's Table). The interviews and
-/// their facts stay in view while the case summary and the codes scroll sideways. A cell shows how many of the
+/// their facts stay in view while the case summary and the codes scroll sideways; facts that would take more than half
+/// the width scroll with them. A cell shows how many of the
 /// interview's passages have the code or one of its subcodes, and the start of its summary; the selected cell's
 /// passages and summary open in a pane under the table. The arrow keys move between cells, Return edits the cell.
 struct CodingTable: View {
@@ -26,6 +27,11 @@ struct CodingTable: View {
     /// The interview whose recording the table opened to play a passage, and the passage it played last.
     @State private var played: UUID?
     @State private var playedQuote: Transcript.Quote?
+    /// The passages in the pane shown whole, and the pane's passages as they were read last.
+    @State private var expanded: Set<UUID> = []
+    @State private var paneQuotes = PaneQuotes()
+    /// The table's width, which decides whether the facts stay in place; 0 until it is measured.
+    @State private var width: CGFloat = 0
     @FocusState private var focus: Focus?
 
     struct Cell: Hashable {
@@ -76,7 +82,7 @@ struct CodingTable: View {
             // On the paper, as the table is, and Codes' empty state.
             .background(Color(nsColor: Palette.paper))
         } else {
-            let layout = Layout(document.project, group: UUID(uuidString: group))
+            let layout = Layout(document.project, group: UUID(uuidString: group), width: width)
             VStack(spacing: 0) {
                 bar(layout)
                 Divider()
@@ -94,7 +100,11 @@ struct CodingTable: View {
             .onChange(of: focus) { old, _ in
                 if old == .summary, let cell = selected { document.edits.closeTyping(cell.interview) }
             }
-            .onDisappear { closePlayback() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onDisappear {
+                commitFact()
+                closePlayback()
+            }
             .focusedSceneValue(\.passagePlayback, playback)
         }
     }
@@ -105,6 +115,10 @@ struct CodingTable: View {
     struct Layout {
         let project: Project
         let facts: [Fact]
+        /// The facts that stay in place with the interviews, and those that scroll with the codes: all stay while they
+        /// take at most half the table's width, so Case Summary and the codes keep the other half.
+        let pinnedFacts: [Fact]
+        let scrolledFacts: [Fact]
         let codes: [Code]
         /// Each main code with its subcodes.
         let subtrees: [UUID: Set<UUID>]
@@ -123,9 +137,12 @@ struct CodingTable: View {
             }
         }
 
-        init(_ project: Project, group: UUID?) {
+        init(_ project: Project, group: UUID?, width: CGFloat) {
             self.project = project
             facts = project.facts
+            let pinned = width == 0 || CodingTable.interviewWidth + CGFloat(facts.count) * CodingTable.factWidth <= width / 2
+            pinnedFacts = pinned ? facts : []
+            scrolledFacts = pinned ? [] : facts
             codes = project.subcodes(of: nil)
             subtrees = Dictionary(uniqueKeysWithValues: codes.map { ($0.id, project.subtree(of: $0.id)) })
             guard let group, project.facts.contains(where: { $0.id == group }) else {
@@ -146,7 +163,11 @@ struct CodingTable: View {
             facts.map { .fact($0.id) } + [.caseSummary] + codes.map { .code($0.id) }
         }
 
-        var pinnedWidth: CGFloat { CodingTable.interviewWidth + CGFloat(facts.count) * CodingTable.factWidth }
+        var pinnedWidth: CGFloat { CodingTable.interviewWidth + CGFloat(pinnedFacts.count) * CodingTable.factWidth }
+
+        private var scrolledFactsWidth: CGFloat { CGFloat(scrolledFacts.count) * CodingTable.factWidth }
+
+        var scrollingWidth: CGFloat { scrolledFactsWidth + CodingTable.caseWidth + CGFloat(codes.count) * CodingTable.codeWidth }
 
         var height: CGFloat {
             lines.reduce(0) { total, line in
@@ -158,12 +179,13 @@ struct CodingTable: View {
             rows.contains { $0.id == cell.interview } && columns.contains(cell.column)
         }
 
-        /// Where a scrolling column starts, past the pinned ones; nil for a fact's.
+        /// Where a scrolling column starts, past the pinned ones; nil for a pinned fact's.
         func offset(of column: Column) -> CGFloat? {
             switch column {
-            case .fact: nil
-            case .caseSummary: 0
-            case .code(let id): codes.firstIndex { $0.id == id }.map { CodingTable.caseWidth + CGFloat($0) * CodingTable.codeWidth }
+            case .fact(let id): scrolledFacts.firstIndex { $0.id == id }.map { CGFloat($0) * CodingTable.factWidth }
+            case .caseSummary: scrolledFactsWidth
+            case .code(let id):
+                codes.firstIndex { $0.id == id }.map { scrolledFactsWidth + CodingTable.caseWidth + CGFloat($0) * CodingTable.codeWidth }
             }
         }
 
@@ -181,7 +203,7 @@ struct CodingTable: View {
             Picker("Group By", selection: Binding(
                 get: { layout.facts.contains { $0.id.uuidString == group } ? group : "" }, set: { group = $0 }
             )) {
-                Text("None").tag("")
+                Text(String(localized: "Group by none", defaultValue: "None")).tag("")
                 ForEach(layout.facts) { fact in Text(fact.name).tag(fact.id.uuidString) }
             }
             .fixedSize()
@@ -242,25 +264,29 @@ struct CodingTable: View {
     private func header(_ layout: Layout) -> some View {
         HStack(spacing: 0) {
             heading(String(localized: "Interview"), width: Self.interviewWidth)
-            ForEach(layout.facts) { fact in
-                heading(fact.name, width: Self.factWidth)
-                    .contextMenu {
-                        Button("Rename Fact…") { naming = .rename(fact.id) }
-                        Button("Delete Fact") { _ = apply(.deleteFact(fact.id)) }
-                    }
-                    .popover(isPresented: naming(.rename(fact.id))) {
-                        FactName(name: fact.name, placeholder: fact.name, action: "Rename") { name in
-                            if name == fact.name || apply(.renameFact(fact.id, name)) { naming = nil }
-                        }
-                    }
-            }
+            ForEach(layout.pinnedFacts) { factHeading($0) }
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
             // The case summary's and the codes' names move with their columns.
-            ScrolledHeadings(scroll: scroll, codes: layout.codes)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .clipped()
+            ScrolledHeadings(scroll: scroll, codes: layout.codes) {
+                ForEach(layout.scrolledFacts) { factHeading($0) }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .clipped()
         }
         .frame(height: Self.headerHeight)
+    }
+
+    private func factHeading(_ fact: Fact) -> some View {
+        heading(fact.name, width: Self.factWidth)
+            .contextMenu {
+                Button("Rename Fact…") { naming = .rename(fact.id) }
+                Button("Delete Fact") { _ = apply(.deleteFact(fact.id)) }
+            }
+            .popover(isPresented: naming(.rename(fact.id))) {
+                FactName(name: fact.name, placeholder: fact.name, action: "Rename") { name in
+                    if name == fact.name || apply(.renameFact(fact.id, name)) { naming = nil }
+                }
+            }
     }
 
     private func pinned(_ layout: Layout) -> some View {
@@ -288,7 +314,7 @@ struct CodingTable: View {
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { reveal(interview.id, nil, nil) }
                             .overlay(alignment: .bottom) { rule }
-                        ForEach(layout.facts) { fact in factCell(interview, fact) }
+                        ForEach(layout.pinnedFacts) { fact in factCell(interview, fact) }
                     }
                     .id(interview.id)
                 }
@@ -302,10 +328,11 @@ struct CodingTable: View {
                 switch line {
                 case .group:
                     Color.clear
-                        .frame(width: Self.caseWidth + CGFloat(layout.codes.count) * Self.codeWidth, height: Self.groupHeight)
+                        .frame(width: layout.scrollingWidth, height: Self.groupHeight)
                         .overlay(alignment: .bottom) { rule }
                 case .row(let interview):
                     HStack(spacing: 0) {
+                        ForEach(layout.scrolledFacts) { fact in factCell(interview, fact) }
                         caseCell(interview)
                         ForEach(layout.codes) { code in codeCell(interview, code, count: layout.count(interview, code.id)) }
                     }
@@ -406,7 +433,11 @@ struct CodingTable: View {
         selected = cell
         proxy.scrollTo(cell.interview)
         if let x = layout.offset(of: cell.column) {
-            let width = cell.column == .caseSummary ? Self.caseWidth : Self.codeWidth
+            let width = switch cell.column {
+            case .fact: Self.factWidth
+            case .caseSummary: Self.caseWidth
+            case .code: Self.codeWidth
+            }
             let visible = scroll.visible
             if x < visible.minX {
                 position.scrollTo(x: x)
@@ -463,17 +494,14 @@ struct CodingTable: View {
                     if let main = layout.project.code(code) {
                         passages(of: interview, under: main, layout)
                             .frame(width: 380, alignment: .leading)
-                        editor(String(localized: "Summary"), text: Binding(
+                        editor(String(localized: "Summary"), cell: cell, text: Binding(
                             get: { document.project.interviews.first { $0.id == interview.id }?.summaries[code] ?? "" },
                             set: { apply(.summary(code, $0), to: interview.id) }))
                     }
                 case .caseSummary:
-                    Text(interview.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    caseOverview(interview, layout)
                         .frame(width: 380, alignment: .topLeading)
-                    editor(String(localized: "Case Summary"), text: Binding(
+                    editor(String(localized: "Case Summary"), cell: cell, text: Binding(
                         get: { document.project.interviews.first { $0.id == interview.id }?.caseSummary ?? "" },
                         set: { apply(.caseSummary($0), to: interview.id) }))
                 case .fact:
@@ -486,25 +514,59 @@ struct CodingTable: View {
         .frame(height: Self.paneHeight)
     }
 
-    /// The interview's passages with the main code or a subcode, each with a play button, its subcodes and three lines.
+    /// What a case summary is written from: the interview's facts, and the summaries of its main codes.
+    private func caseOverview(_ interview: Interview, _ layout: Layout) -> some View {
+        let written = { (text: String?) in text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
+        let facts = layout.facts.compactMap { fact in written(interview.facts[fact.id]).map { "\(fact.name): \($0)" } }
+        let summaries = layout.codes.compactMap { code in written(interview.summaries[code.id]).map { (code: code, summary: $0) } }
+        return VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(interview.title)
+                .font(.headline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(interview.title)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    if !facts.isEmpty {
+                        Text(facts.joined(separator: " · "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(summaries, id: \.code.id) { item in
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text(item.code.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(item.summary)
+                                .font(.callout)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// The interview's passages with the main code or a subcode, each with its paragraph, a play button, its subcodes,
+    /// three lines with Show All, and its note.
     private func passages(of interview: Interview, under code: Code, _ layout: Layout) -> some View {
         let transcript = layout.project.transcripts[interview.id]
         let codes = layout.subtrees[code.id] ?? [code.id]
-        let quotes = transcript.map { t in t.quotes(of: t.passages.filter { !codes.isDisjoint(with: $0.codes) }) } ?? []
+        let items = transcript.map { paneQuotes.of($0, interview.id, codes: codes) } ?? []
         return VStack(alignment: .leading, spacing: Space.xxs) {
             Text("\(interview.title) · \(code.name)")
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help("\(interview.title) · \(code.name)")
-            Text("\(quotes.count) passages")
+            Text("\(items.count) passages")
                 .font(.subheadline)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(quotes, id: \.passage.id) { quote in
-                        passage(quote, of: interview.id, duration: transcript?.duration ?? 0, subcodes: quote.passage.codes
+                    ForEach(items, id: \.quote.passage.id) { item in
+                        passage(item, of: interview.id, duration: transcript?.duration ?? 0, subcodes: item.quote.passage.codes
                             .filter { $0 != code.id && codes.contains($0) }.compactMap { layout.project.code($0)?.name })
                     }
                 }
@@ -512,12 +574,16 @@ struct CodingTable: View {
         }
     }
 
-    private func passage(_ quote: Transcript.Quote, of id: UUID, duration: TimeInterval, subcodes: [String]) -> some View {
+    private func passage(_ item: PaneQuotes.Item, of id: UUID, duration: TimeInterval, subcodes: [String]) -> some View {
+        let quote = item.quote
         let clock = { Style.clock($0, duration: duration) }
         let playing = editor.interview == id && playedQuote?.passage.id == quote.passage.id
             && editor.player?.isPlaying == true
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.xs) {
+                if let paragraphs = item.paragraphs {
+                    Text(String(localized: "para. \(paragraphs)") + " ·").foregroundStyle(.secondary)
+                }
                 // The passage that plays pauses.
                 Button {
                     if playing { editor.player?.pause() } else { play(quote, of: id) }
@@ -533,21 +599,30 @@ struct CodingTable: View {
             }
             .font(.subheadline)
             .monospacedDigit()
-            Text(quote.text)
-                .font(.callout)
-                .lineLimit(3)
+            PassageText(text: quote.text, expanded: Binding(
+                get: { expanded.contains(quote.passage.id) },
+                set: { if $0 { expanded.insert(quote.passage.id) } else { expanded.remove(quote.passage.id) } }),
+                lineLimit: 3, font: .callout)
+            if let note = quote.passage.note {
+                Text(note)
+                    .font(.subheadline)
+                    .italic()
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.vertical, Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { rule }
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { reveal(id, quote.passage.words, nil) }
         .contextMenu {
             Button("Show in Transcript") { reveal(id, quote.passage.words, nil) }
         }
     }
 
-    /// A summary to write, which every change stores as the interview's; typing in it is one step of its history.
-    private func editor(_ label: String, text: Binding<String>) -> some View {
+    /// A summary to write, which every change stores as the interview's; typing in it is one step of its history. Each
+    /// cell's has its own text view, so it starts at the top with no selection.
+    private func editor(_ label: String, cell: Cell, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text(label)
                 .font(.subheadline.weight(.semibold))
@@ -564,6 +639,7 @@ struct CodingTable: View {
                     return .handled
                 }
                 .accessibilityLabel(label)
+                .id(cell)
         }
     }
 
@@ -571,6 +647,7 @@ struct CodingTable: View {
 
     private func play(_ quote: Transcript.Quote, of id: UUID) {
         if editor.interview != id { editor.open(id, of: document, undoManager: undoManager) }
+        guard editor.player != nil else { return NSSound.beep() }
         played = id
         playedQuote = quote
         editor.playSection(from: quote.start, to: quote.end)
@@ -593,19 +670,47 @@ struct CodingTable: View {
     }
 }
 
+/// The selected cell's passages as the pane lists them, read again only when the cell or its transcript changes:
+/// reading them reads the whole transcript, and typing a summary, which changes neither, redraws the table.
+final class PaneQuotes {
+    struct Item {
+        let quote: Transcript.Quote
+        /// The turns it is cited by, "4" or "4–5", as the export numbered for citation gives them; nil where it reads
+        /// as nothing.
+        let paragraphs: String?
+    }
+
+    private var read: (interview: UUID, codes: Set<UUID>, transcript: Transcript)?
+    private var items: [Item] = []
+
+    func of(_ transcript: Transcript, _ interview: UUID, codes: Set<UUID>) -> [Item] {
+        if let read, read.interview == interview, read.codes == codes, read.transcript == transcript { return items }
+        let cited = transcript.citationNumbers()
+        items = transcript.quotes(of: transcript.passages.filter { !codes.isDisjoint(with: $0.codes) }).map { quote in
+            let numbers = quote.parts.compactMap { cited[$0.paragraph] }
+            guard let first = numbers.first, let last = numbers.last else { return Item(quote: quote, paragraphs: nil) }
+            return Item(quote: quote, paragraphs: first == last ? "\(first)" : "\(first)–\(last)")
+        }
+        read = (interview, codes, transcript)
+        return items
+    }
+}
+
 /// How far the codes' columns have scrolled, which only their headings follow, so scrolling redraws nothing else.
 @Observable @MainActor
 final class SideScroll {
     var visible: CGRect = .zero
 }
 
-/// The headings of the case summary's and the codes' columns, moved with the columns.
-private struct ScrolledHeadings: View {
+/// The headings of the scrolling facts', the case summary's and the codes' columns, moved with the columns.
+private struct ScrolledHeadings<Facts: View>: View {
     let scroll: SideScroll
     let codes: [Code]
+    @ViewBuilder let facts: Facts
 
     var body: some View {
         HStack(spacing: 0) {
+            facts
             heading(String(localized: "Case Summary"), width: CodingTable.caseWidth)
             ForEach(codes) { code in heading(code.name, width: CodingTable.codeWidth) }
         }
@@ -671,26 +776,32 @@ private struct FactField: View {
     }
 }
 
-/// The popover that names a fact: Return adds or renames it.
+/// The popover that names a fact: it takes the keyboard, and Return adds or renames it once it has a name.
 private struct FactName: View {
     @State var name: String
     let placeholder: String
     let action: LocalizedStringKey
     let commit: (String) -> Void
+    @FocusState private var focused: Bool
+
+    private var unnamed: Bool { name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.row) {
             TextField(placeholder, text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
+                .focused($focused)
                 .focusedValue(\.textField, true)
-                .onSubmit { commit(name) }
+                .onSubmit { if !unnamed { commit(name) } }
             HStack {
                 Spacer()
                 Button { commit(name) } label: { KeyLabel(action, key: "↩") }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(unnamed)
             }
         }
         .padding(Space.m)
+        .onAppear { focused = true }
     }
 }

@@ -519,23 +519,25 @@ final class CitationNumbers {
     }
 }
 
-/// A passage's text in five lines, with Show All where it has more.
+/// A passage's text in `lineLimit` lines, with Show All where it has more.
 struct PassageText: View {
     let text: String
     @Binding var expanded: Bool
+    var lineLimit: Int = 5
+    var font: Font = .title3
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             Text(text)
-                .font(.title3)
-                .lineLimit(expanded ? nil : 5)
+                .font(font)
+                .lineLimit(expanded ? nil : lineLimit)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
-                // The whole text, unseen, measures whether five lines cut it.
+                // The whole text, unseen, measures whether the lines cut it.
                 .background(alignment: .topLeading) {
                     Text(text)
-                        .font(.title3)
+                        .font(font)
                         .fixedSize(horizontal: false, vertical: true)
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }

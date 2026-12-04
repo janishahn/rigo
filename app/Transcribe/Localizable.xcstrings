@@ -522,6 +522,22 @@
         }
       }
     },
+    "Group by none" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
     "Inspector" : {
       "localizations" : {
         "de" : {
@@ -567,7 +583,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neuer Code"
+            "value" : "Hinzufügen des Codes"
           }
         },
         "en" : {
@@ -588,12 +604,18 @@
         }
       }
     },
-    "New Fact" : {
+    "New Fact (undo name)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neues Merkmal"
+            "value" : "Hinzufügen des Merkmals"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Fact"
           }
         }
       }
@@ -624,6 +646,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notiz …"
+          }
+        }
+      }
+    },
+    "para. %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abs. %@"
           }
         }
       }
