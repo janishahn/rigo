@@ -47,7 +47,7 @@ commands.
    - `FixedBugs` holds examples of bugs fixed before December 2026, under the commit that fixed each. It takes no
      new ones, and an example goes when the code it guarded does.
    - `Formats` opens every fixture and saves and reopens it unchanged, and Rigo takes over the folder
-     Transcribe, its earlier name, kept.
+     Transcribe, its earlier name, kept, and deletes the models it does not use only in its own folder.
    - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `rigo` does, in process.
    - `ExportProperties` checks the subtitles of randomly edited transcripts.
 3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and

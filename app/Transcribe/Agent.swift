@@ -606,7 +606,10 @@ enum AgentServer {
             guard let name = request.setting, let value = request.value,
                 Agent.settings.contains(where: { $0.name == name && $0.values.contains(value) })
             else { return Agent.Reply(error: "There is no such setting or value.") }
-            onMain { Agent.store(name, value) }
+            onMain {
+                Agent.store(name, value)
+                Task { await Transcriber.removeSwitchedOffModels() }
+            }
             return Agent.Reply()
         }
         guard let path = request.path else { return Agent.Reply(error: "The request names no project.") }

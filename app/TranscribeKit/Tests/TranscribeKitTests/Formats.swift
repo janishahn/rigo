@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TranscribeKit
+@testable import TranscribeKit
 
 /// Files that earlier versions wrote keep opening, with what they hold, and saving gives back what was read.
 @Suite struct Formats {
@@ -130,5 +130,35 @@ import TranscribeKit
         try FileManager.default.createDirectory(at: support.appending(path: "Transcribe"), withIntermediateDirectories: true)
         OldName.moveFolder(in: support)
         #expect(exists("Rigo/\(model)") && exists("Transcribe"))
+    }
+
+    /// Rigo deletes the models' files of other commits, as Judge's of Parakeet v3, and the models of the steps switched
+    /// off, except the smoothing's; only in its models' folders, not FluidAudio's, which other apps share, nor its socket.
+    @Test func unusedModelsAreDeletedOnlyInTheModelsFolders() throws {
+        let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: support) }
+        let kept = [
+            "Rigo/Judge/\(JudgeFiles.commit)/judge.safetensors",
+            "Rigo/Parakeet/\(ModelFiles.parakeet.directory.lastPathComponent)/parakeet_vocab.json",
+            "Rigo/Cleanup/\(ModelFiles.cleanup.directory.lastPathComponent)/model.safetensors",
+            "Rigo/Smoothing/\(ModelFiles.gemma.directory.lastPathComponent)/model.safetensors",
+            "Rigo/agent.sock", "Rigo/Other/0123/file",
+            "FluidAudio/Models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
+        ]
+        let deleted = [
+            "Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
+            "Rigo/Parakeet/0123/parakeet_vocab.json",
+            "Rigo/Cohere/\(ModelFiles.cohere.directory.lastPathComponent)/model.safetensors",
+        ]
+        for path in kept + deleted {
+            let file = support.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data([1]).write(to: file)
+        }
+        Pipeline.removeOtherModelVersions(in: support)
+        Pipeline.removeSwitchedOffModels(in: support, cohere: false, cleanup: true)
+        func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: support.appending(path: path).path(percentEncoded: false)) }
+        #expect(kept.allSatisfy(exists) && !deleted.contains(where: exists))
+        #expect(!exists("Rigo/Cohere") && !exists("Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"))
     }
 }

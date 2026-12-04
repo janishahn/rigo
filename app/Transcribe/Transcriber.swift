@@ -49,6 +49,16 @@ final class Transcriber {
     nonisolated static let smoothKey = "smooth"
     nonisolated static var smooth: Bool { UserDefaults.standard.object(forKey: smoothKey) as? Bool ?? false }
 
+    /// Deletes the models of the settings that are off, once no job uses a model: it waits for its turn, as a job does.
+    static func removeSwitchedOffModels() async {
+        await Turns.shared.take()
+        defer { Turns.shared.give() }
+        let (cohere, cleanup) = (cohere, cleanup)
+        await Task.detached(priority: .utility) {
+            Pipeline.removeSwitchedOffModels(cohere: cohere, cleanup: cleanup)
+        }.value
+    }
+
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
     /// Interviews that finished a moment ago, for a moment of "done" before the transcript opens.
