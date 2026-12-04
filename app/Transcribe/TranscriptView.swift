@@ -444,7 +444,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         private func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
-            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96, tail: textView?.codingMarginWidth ?? 0)
+            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96)
         }
 
         /// The margin's width: room for the longest speaker name.
@@ -1393,20 +1393,17 @@ enum Style {
     static let codeFont = NSFont.systemFont(ofSize: 11)
     static let pointedCodeFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
     static let noteFont = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 11), toHaveTrait: .italicFontMask)
-    /// The coding margin's lines, 14 pt apart.
-    static let codeLine = (codeFont.ascender - codeFont.descender + codeFont.leading).rounded(.up)
+    /// The coding margin's lines, 14 pt apart, as AppKit sets 11 pt text: a note's two lines fit in two of them.
+    static let codeLine: CGFloat = 14
 
     /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 12 pt between
-    /// paragraphs of one turn and 28 pt before a new turn; indented past the speakers' margin, and kept out of the
-    /// coding margin at the end.
-    static func body(turnStart: Bool, indent: CGFloat, tail: CGFloat) -> [NSAttributedString.Key: Any] {
+    /// paragraphs of one turn and 28 pt before a new turn; indented past the speakers' margin.
+    static func body(turnStart: Bool, indent: CGFloat) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineGap
         style.paragraphSpacingBefore = turnStart ? 22 : 6
         style.headIndent = indent
         style.firstLineHeadIndent = indent
-        // A negative tail indent is measured from the end of the line.
-        style.tailIndent = -tail
         return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
@@ -1535,13 +1532,17 @@ final class ReadableTextView: NSTextView {
         }
     }
 
-    /// Centers the column of the margins and the text; the paragraphs' indents keep the text out of the margins.
+    /// Centers the column of the margins and the text; the paragraphs' indents keep the text out of the speakers'
+    /// margin. The coding margin is right of the text container, so a selection's highlight, which spans the
+    /// container, never covers it: the inset makes room for it on both sides and `textContainerOrigin` moves the
+    /// container left by half of it.
     private func layoutColumn() {
         let margin = codingMarginWidth
-        let inset = NSSize(width: max(Self.side, (frame.width - Self.column - gutter - margin) / 2), height: Space.page)
+        let side = max(Self.side, (frame.width - Self.column - gutter - margin) / 2)
+        let inset = NSSize(width: side + margin / 2, height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
         // The lines break elsewhere only when their width changes, not when the column moves.
-        let width = frame.width - 2 * inset.width - gutter - margin
+        let width = frame.width - 2 * inset.width - gutter
         if width != lineWidth {
             lineWidth = width
             coordinator?.forgetLines()
@@ -1549,11 +1550,10 @@ final class ReadableTextView: NSTextView {
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
         storage.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let style = value as? NSParagraphStyle, style.headIndent != gutter || style.tailIndent != -margin else { return }
+            guard let style = value as? NSParagraphStyle, style.headIndent != gutter else { return }
             let new = style.mutableCopy() as! NSMutableParagraphStyle
             new.headIndent = gutter
             new.firstLineHeadIndent = gutter
-            new.tailIndent = -margin
             storage.addAttribute(.paragraphStyle, value: new, range: range)
         }
         storage.endEditing()
@@ -1727,6 +1727,11 @@ final class ReadableTextView: NSTextView {
         } else {
             coordinator?.editor.playPause()
         }
+    }
+
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x - codingMarginWidth / 2, y: origin.y)
     }
 
     // MARK: Drawing

@@ -228,7 +228,8 @@ struct EditorView: View {
 
     private func header(_ transcript: Transcript) -> some View {
         HStack(spacing: Space.l) {
-            // As wide as the name, up to 240 pt; a longer name ends in an ellipsis, and the speakers stay in view.
+            // As wide as the name, up to 240 pt; a longer name is cut in the middle, as names often differ at their
+            // end, and the speakers stay in view.
             Text(title.isEmpty ? "Name" : title)
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
@@ -240,7 +241,7 @@ struct EditorView: View {
                         .textFieldStyle(.plain)
                         .font(.title2.weight(.semibold))
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .truncationMode(.middle)
                         .help(title)
                         .onSubmit { commitTitle() }
                         .focusedValue(\.textField, true)

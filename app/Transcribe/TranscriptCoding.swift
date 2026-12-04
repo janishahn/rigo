@@ -409,7 +409,8 @@ extension ReadableTextView {
             codingTargets = []
             return
         }
-        let right = textContainerOrigin.x + width
+        // The margin is right of the text container.
+        let right = textContainerOrigin.x + width + codingMarginWidth
         let x0 = right - codingMarginWidth + CodingGeometry.gap
         let layout = coordinator.marginLayout(near: visible)
         var targets: [(rect: NSRect, passage: UUID)] = []
