@@ -96,7 +96,7 @@ struct ProjectView: View {
             presenting: problem, actions: { _ in }, message: { Text($0.message) }
         )
         .sheet(isPresented: $exporting) {
-            if let id = selectedID { ExportSheet(document: document, id: id) }
+            ExportSheet(document: document, id: selectedID, coding: selection == .table ? .table : nil)
         }
         .background(
             HidesWhileTranscribing(hider: hider, transcribing: transcriber.transcribing, failed: !transcriber.failures.isEmpty))
@@ -213,8 +213,10 @@ struct ProjectView: View {
         return transcript.review.filter(\.mark.needsCheck).count
     }
 
+    /// A transcript, or in Codes and Table the coding.
     private var canExport: Bool {
-        selectedID.map { document.project.transcripts[$0] != nil } ?? false
+        if selection == .codes || selection == .table { return !document.project.codes.isEmpty }
+        return selectedID.map { document.project.transcripts[$0] != nil } ?? false
     }
 
     /// Tells the command line about the window, and again when its file changes.

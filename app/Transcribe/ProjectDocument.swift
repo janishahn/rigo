@@ -223,9 +223,15 @@ final class ProjectDocument: ReferenceFileDocument {
         try after.apply(change)
         guard after != before else { return nil }
         guard !dryRun else { return after }
-        // Typing in one paragraph adds to one step, until the caret moves or something else changes.
-        var typing: Int?
-        if case .text(let paragraphs) = change, actor == .user, paragraphs.count == 1 { typing = paragraphs[0].words.lowerBound }
+        // Typing in one paragraph or summary adds to one step, until the caret or the keyboard moves or something else
+        // changes.
+        var typing: Edits.Typing?
+        switch change {
+        case .text(let paragraphs) where actor == .user && paragraphs.count == 1: typing = .paragraph(paragraphs[0].words.lowerBound)
+        case .summary(let code, _) where actor == .user: typing = .summary(code)
+        case .caseSummary where actor == .user: typing = .caseSummary
+        default: break
+        }
         store(after)
         edits.record(
             Edits.Entry(name: change.name(by: actor), actor: actor, date: .now, before: before, after: after, typing: typing),

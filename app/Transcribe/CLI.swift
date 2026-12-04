@@ -121,6 +121,17 @@ enum CLI {
             summary: "Exports an interview's transcript as the app's Export does; a file of - writes text or subtitles to standard output.",
             run: export),
         Command(
+            name: "export coding", arguments: ["project", "file"],
+            options: [
+                Option(
+                    name: "--part", value: "passages|codebook|table",
+                    summary: "The passages under each code, with where each is (“B3, para. 42”, as the transcript's Word export numbers its paragraphs) and its note, the default; the codebook, with each code's definition and example; or the table, with each interview's facts, case summary, and passages and summary under each main code."),
+                Option(name: "--replace", value: nil, summary: "Replace the file if it exists."),
+                json,
+            ],
+            summary: "Exports the project's coding as a Word file, as the app's Export does in Codes and Table.",
+            run: exportCoding),
+        Command(
             name: "project create", arguments: ["project"], options: [json],
             summary: "Creates an empty project, a file ending in .rigo.", run: createProject),
         Command(
@@ -1850,6 +1861,34 @@ enum CLI {
             try printJSON(Output(source: loaded.source, file: url.path, format: format.rawValue))
         } else {
             print("Exported “\(interview.title)” to \(url.path).")
+        }
+    }
+
+    private static func exportCoding(_ invocation: Invocation) throws {
+        let given = invocation.values["--part"] ?? Export.Coding.passages.rawValue
+        guard let part = Export.Coding(rawValue: given) else {
+            throw Failure.usage("--part is \(Export.Coding.allCases.map(\.rawValue).joined(separator: ", ")), not “\(given)”.")
+        }
+        let loaded = try load(invocation.arguments[0])
+        guard !loaded.project.codes.isEmpty else { throw Failure(code: 1, message: "The project has no codes; `rigo code add` adds one.") }
+        let data = try ExportSheet.data(of: loaded.project, part)
+        let url = URL(fileURLWithPath: (invocation.arguments[1] as NSString).expandingTildeInPath).standardizedFileURL
+        if FileManager.default.fileExists(atPath: url.path), !invocation.flags.contains("--replace") {
+            throw Failure(code: 1, message: "\(url.path) exists; add --replace to replace it.")
+        }
+        do {
+            try data.write(to: url, options: invocation.flags.contains("--replace") ? .atomic : .withoutOverwriting)
+        } catch {
+            throw Failure(code: 1, message: "\(url.path) could not be written: \(error.localizedDescription)")
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source, file, part: String
+            }
+            try printJSON(Output(source: loaded.source, file: url.path, part: part.rawValue))
+        } else {
+            print("Exported the \(part == .passages ? "passages by code" : part.rawValue) to \(url.path).")
         }
     }
 }

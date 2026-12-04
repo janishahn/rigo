@@ -59,6 +59,66 @@
     "%@ · %@": {
       "shouldTranslate": false
     },
+    "%@ · %lld interviews": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Interview"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Interviews"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg interview"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg interviews"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@ · %lld speakers": {
       "localizations": {
         "de": {
@@ -133,6 +193,9 @@
       "shouldTranslate": false
     },
     "%@%@%@": {
+      "shouldTranslate": false
+    },
+    "%@, %@": {
       "shouldTranslate": false
     },
     "%lld Seconds": {
@@ -255,6 +318,46 @@
         }
       }
     },
+    "%lld passages": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Textstelle"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Textstellen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld passage"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld passages"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld to check": {
       "localizations": {
         "de": {
@@ -334,6 +437,26 @@
         }
       }
     },
+    "Case Summary": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fallzusammenfassung"
+          }
+        }
+      }
+    },
+    "Case Summary, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fallzusammenfassung, %@"
+          }
+        }
+      }
+    },
     "Change Codes": {
       "localizations": {
         "de": {
@@ -390,12 +513,32 @@
         }
       }
     },
+    "Codebook": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codebuch"
+          }
+        }
+      }
+    },
     "Codes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Codes"
+          }
+        }
+      }
+    },
+    "Coding": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codierung"
           }
         }
       }
@@ -422,6 +565,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Code"
+          }
+        }
+      }
+    },
+    "Delete Fact": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merkmal löschen"
           }
         }
       }
@@ -502,12 +655,42 @@
         }
       }
     },
+    "Group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe"
+          }
+        }
+      }
+    },
+    "Group By": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppieren nach"
+          }
+        }
+      }
+    },
     "Inspector": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Inspektor"
+          }
+        }
+      }
+    },
+    "Interview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview"
           }
         }
       }
@@ -568,12 +751,42 @@
         }
       }
     },
+    "New Fact…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Merkmal …"
+          }
+        }
+      }
+    },
     "No Codes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine Codes"
+          }
+        }
+      }
+    },
+    "No Group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Gruppe"
+          }
+        }
+      }
+    },
+    "Passages by Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textstellen nach Codes"
           }
         }
       }
@@ -624,6 +837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Umbenennung des Merkmals"
+          }
+        }
+      }
+    },
+    "Rename Fact…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merkmal umbenennen …"
           }
         }
       }
@@ -694,6 +917,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glättung zurücknehmen: „%@“"
+          }
+        }
+      }
+    },
+    "Show Codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codes zeigen"
+          }
+        }
+      }
+    },
+    "Show in Transcript": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Transkript zeigen"
           }
         }
       }
@@ -1631,6 +1874,16 @@
         }
       }
     },
+    "Summary": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammenfassung"
+          }
+        }
+      }
+    },
     "Table": {
       "localizations": {
         "de": {
@@ -1640,6 +1893,12 @@
           }
         }
       }
+    },
+    "· %@": {
+      "shouldTranslate": false
+    },
+    "–": {
+      "shouldTranslate": false
     },
     "“rigo” command for AI agents": {
       "localizations": {
