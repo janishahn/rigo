@@ -258,6 +258,8 @@ struct AgentCommandRow: View {
 extension FocusedValues {
     /// The front window's transcript editor, when it shows a transcript.
     @Entry var editor: EditorModel?
+    /// Plays or pauses the passage selected in Codes, or played last in the Table.
+    @Entry var passagePlayback: PassagePlaybackAction?
     /// Asks the front window for recordings to add.
     @Entry var addRecording: AddRecordingAction?
     /// Asks the front window to export the open transcript.
@@ -313,6 +315,11 @@ struct AddRecordingAction {
 }
 
 struct ExportAction {
+    let run: () -> Void
+}
+
+struct PassagePlaybackAction {
+    let isPlaying: Bool
     let run: () -> Void
 }
 
@@ -401,14 +408,20 @@ struct ReviewCommands: View {
     }
 }
 
-/// Play/Pause is Escape or Command-K, and skipping Command-J and Command-L: no shortcut types or deletes text.
+/// Play/Pause is Escape or Command-K, and skipping Command-J and Command-L: no shortcut types or deletes text. In
+/// Codes and the Table, Play and Pause are the passage's.
 struct PlaybackCommands: View {
     @FocusedValue(\.editor) private var editor
+    @FocusedValue(\.passagePlayback) private var passage
 
     var body: some View {
-        Button { editor?.playPause() } label: { editor?.player?.isPlaying == true ? Text("Pause") : Text("Play") }
-            .keyboardShortcut("k")
-            .disabled(editor?.player == nil)
+        Button {
+            if let passage { passage.run() } else { editor?.playPause() }
+        } label: {
+            (passage?.isPlaying ?? editor?.player?.isPlaying) == true ? Text("Pause") : Text("Play")
+        }
+        .keyboardShortcut("k")
+        .disabled(passage == nil && editor?.player == nil)
         Button("Play from Caret") { editor?.playFromCaret() }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(editor?.player == nil)

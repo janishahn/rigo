@@ -152,7 +152,7 @@ struct ProjectView: View {
             if case .interview(let id) = new, transcriber.finished.contains(id) { transcriber.dismissFinished(id) }
             // Where the user left off, unless the command line asked for a place.
             if case .interview(let id) = new, editor.reveal?.id != id, let word = Place[id].word {
-                editor.reveal = (id, word..<word + 1, nil, false, true)
+                editor.reveal = (id, word..<word + 1, nil, false, true, false)
                 if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
             }
             showsOriginal = false
@@ -180,9 +180,11 @@ struct ProjectView: View {
                 overview
             }
         case .codes:
-            CodesView(document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true))
+            CodesView(
+                document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true, selects: true))
         case .table:
-            CodingTable(document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true))
+            CodingTable(
+                document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true, selects: true))
         default:
             overview
         }
@@ -238,11 +240,11 @@ struct ProjectView: View {
     }
 
     /// Shows an interview, and in its transcript recognized words or a mark if given (`EditorModel.reveal`).
-    private func revealer(focuses: Bool) -> @MainActor (UUID, Range<Int>?, String?) -> Void {
+    private func revealer(focuses: Bool, selects: Bool = false) -> @MainActor (UUID, Range<Int>?, String?) -> Void {
         { [selection = $selection, editor] id, words, mark in
             selection.wrappedValue = .interview(id)
             guard words != nil || mark != nil else { return }
-            editor.reveal = (id, words, mark, true, focuses)
+            editor.reveal = (id, words, mark, true, focuses, selects)
             // A transcript already on screen shows it now; one that opens, once it is laid out.
             if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
         }

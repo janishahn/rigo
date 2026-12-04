@@ -175,10 +175,11 @@ The Table compares interviews by main code (`CodingTable.swift`).
   pane; Esc in the summary goes back to the table. A double click on an interview's name opens its transcript.
 - **Pane.** Selecting a code's cell or a case summary opens a 240 pt pane under the table, so the table keeps its
   width. For a code: on the left, 380 pt wide, the interview and the code, the number of passages, and each passage
-  with its play button and time on the clock (Pause while it plays), its subcodes after " · " and its first three lines; its context menu
-  has Show in Transcript. On the right the Summary, or the Case Summary, to write. What is typed is stored as it is
-  typed; typing in one summary adds to one step of the interview's history until the keyboard leaves it or another
-  cell is selected, as typing in a paragraph does.
+  with its play button and time on the clock (Pause while it plays), its subcodes after " · " and its first three
+  lines; its context menu has Show in Transcript, which shows it with its words selected. ⌘K pauses the passage
+  playing, and plays the one played last again. On the right the Summary, or the Case Summary, to write. What is typed
+  is stored as it is typed; typing in one summary adds to one step of the interview's history until the keyboard
+  leaves it or another cell is selected, as typing in a paragraph does.
 - **Facts.** New Fact… is in the bar above the table; a fact's heading has Rename Fact… and Delete Fact in its context
   menu. Both name the fact in a popover with Return to confirm. Deleting is a step Undo takes back, so it asks nothing.
 - **Groups.** Group By, in the bar, groups the rows by a fact: a line with the value and the number of interviews,
@@ -219,9 +220,10 @@ been read there is no waveform: its place stays empty at its full height, and no
   end and pauses it while it plays. The text is `.title3`, five lines with Show All where there are more; the note
   under it in italic `.callout` secondary. Only a code with subcodes gives each passage a subcode pop-up, 170 pt wide:
   No Subcode is the code itself, and a subcode chosen replaces the code and its other subcodes (Change Codes).
-- **Opening.** A double-click, Return or Show in Transcript (context menu) shows the passage in its transcript. Use as
-  Example makes it the code's example, offered for a passage with the code itself, not only a subcode; the example's
-  row offers Remove Example. Its undo names are the same.
+- **Opening.** A double-click, Return or Show in Transcript (context menu) shows the passage in its transcript with its
+  words selected, as the Table's Show in Transcript does. Use as Example makes it the code's example, offered for a
+  passage with the code itself, not only a subcode; the example's row offers Remove Example. Its undo names are the
+  same. ⌘K plays the selected passage and pauses it, as its play button does.
 - **Empty.** "No Codes", with Add Guide… (Edit Guide… once there is one) and New Code as the default button.
 - **The guide sheet** (Add Guide… or Edit Guide…) has the pasted text on the left and the questions as Rigo reads them
   on the right: the number in secondary with monospaced digits, a question indented one step (16 pt) for each point in

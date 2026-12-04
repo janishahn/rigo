@@ -25,7 +25,7 @@ struct CodingTable: View {
     @State private var position = ScrollPosition(edge: .leading)
     /// The interview whose recording the table opened to play a passage, and the passage it played last.
     @State private var played: UUID?
-    @State private var playedPassage: UUID?
+    @State private var playedQuote: Transcript.Quote?
     @FocusState private var focus: Focus?
 
     struct Cell: Hashable {
@@ -95,6 +95,7 @@ struct CodingTable: View {
                 if old == .summary, let cell = selected { document.edits.closeTyping(cell.interview) }
             }
             .onDisappear { closePlayback() }
+            .focusedSceneValue(\.passagePlayback, playback)
         }
     }
 
@@ -513,7 +514,8 @@ struct CodingTable: View {
 
     private func passage(_ quote: Transcript.Quote, of id: UUID, duration: TimeInterval, subcodes: [String]) -> some View {
         let clock = { Style.clock($0, duration: duration) }
-        let playing = editor.interview == id && playedPassage == quote.passage.id && editor.player?.isPlaying == true
+        let playing = editor.interview == id && playedQuote?.passage.id == quote.passage.id
+            && editor.player?.isPlaying == true
         return VStack(alignment: .leading, spacing: Space.xxs) {
             HStack(spacing: Space.xs) {
                 // The passage that plays pauses.
@@ -570,8 +572,17 @@ struct CodingTable: View {
     private func play(_ quote: Transcript.Quote, of id: UUID) {
         if editor.interview != id { editor.open(id, of: document, undoManager: undoManager) }
         played = id
-        playedPassage = quote.passage.id
+        playedQuote = quote
         editor.playSection(from: quote.start, to: quote.end)
+    }
+
+    /// ⌘K pauses the passage playing, or plays the one played last again.
+    private var playback: PassagePlaybackAction? {
+        guard let played, let quote = playedQuote else { return nil }
+        let isPlaying = editor.interview == played && editor.player?.isPlaying == true
+        return PassagePlaybackAction(isPlaying: isPlaying) {
+            if isPlaying { editor.player?.pause() } else { play(quote, of: played) }
+        }
     }
 
     /// Closes the recording the table opened, unless its transcript is what shows next and has it open.

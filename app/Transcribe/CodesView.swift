@@ -214,6 +214,7 @@ struct CodeDetail: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .focusedSceneValue(\.passagePlayback, playback)
         .contextMenu(forSelectionType: UUID.self) { ids in
             if ids.count == 1, let item = item(ids.first) { menu(item) }
         } primaryAction: { ids in
@@ -353,17 +354,10 @@ struct CodeDetail: View {
 
     /// Plays the passage and pauses at its end; pauses it while it plays.
     private func playButton(_ item: Item) -> some View {
-        let isPlaying = playing == item.id && editor.interview == item.interview && editor.player?.isPlaying == true
+        let isPlaying = isPlaying(item)
         let clock = { (seconds: TimeInterval) in Style.clock(seconds, duration: item.duration) }
         return Button {
-            if isPlaying {
-                editor.player?.pause()
-                return
-            }
-            if editor.interview != item.interview { editor.open(item.interview, of: document, undoManager: undoManager) }
-            guard editor.player != nil else { return NSSound.beep() }
-            playing = item.id
-            editor.playSection(from: item.start, to: item.end)
+            toggle(item, isPlaying: isPlaying)
         } label: {
             HStack(spacing: Space.xs) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
@@ -373,6 +367,28 @@ struct CodeDetail: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play \(clock(item.start))–\(clock(item.end))"))
+    }
+
+    private func isPlaying(_ item: Item) -> Bool {
+        playing == item.id && editor.interview == item.interview && editor.player?.isPlaying == true
+    }
+
+    private func toggle(_ item: Item, isPlaying: Bool) {
+        if isPlaying {
+            editor.player?.pause()
+            return
+        }
+        if editor.interview != item.interview { editor.open(item.interview, of: document, undoManager: undoManager) }
+        guard editor.player != nil else { return NSSound.beep() }
+        playing = item.id
+        editor.playSection(from: item.start, to: item.end)
+    }
+
+    /// ⌘K plays the selected passage, or pauses the one playing.
+    private var playback: PassagePlaybackAction? {
+        guard let item = chosen.count == 1 ? item(chosen.first) : item(playing) else { return nil }
+        let isPlaying = isPlaying(item)
+        return PassagePlaybackAction(isPlaying: isPlaying) { toggle(item, isPlaying: isPlaying) }
     }
 
     @ViewBuilder

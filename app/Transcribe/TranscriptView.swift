@@ -793,7 +793,8 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         /// Shows the place the command line asked for (`EditorModel.reveal`), if it is in this transcript: the caret
-        /// goes to its start, and the find indicator marks it, without selecting it, so typing does not replace it.
+        /// goes to its start, and the find indicator marks it, without selecting it, so typing does not replace it; a
+        /// passage from Codes or the Table is selected.
         func revealPending() {
             // Not before the view has its size, which can come after the first pass: centring needs its lines.
             guard let pending = editor.reveal, pending.id == id, let textView, !textView.visibleRect.isEmpty else { return }
@@ -826,9 +827,9 @@ struct TranscriptView: NSViewRepresentable {
             // Following the playhead would scroll the place away again, as when the user scrolls.
             if editor.player?.isPlaying == true { editor.following = false }
             if pending.focuses { textView.window?.makeFirstResponder(textView) }
-            textView.setSelectedRange(NSRange(location: range.location, length: 0))
+            textView.setSelectedRange(pending.selects ? range : NSRange(location: range.location, length: 0))
             center(range)
-            if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
+            if pending.highlights, !pending.selects, range.length > 0 { textView.showFindIndicator(for: range) }
         }
 
         // MARK: Actions on marks

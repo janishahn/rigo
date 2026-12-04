@@ -19,8 +19,9 @@ final class EditorModel {
     var locate: (() -> Void)?
     /// A place in an interview's transcript to show: recognized words, or a mark's address, which the command line
     /// asked for (`project open --at`) or the search found and the view highlights, or where the user left off. Its
-    /// transcript view shows it once, when it is on screen, and takes the keyboard unless the search keeps it.
-    var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool, focuses: Bool)?
+    /// transcript view shows it once, when it is on screen, and takes the keyboard unless the search keeps it. A
+    /// passage opened from Codes or the Table is selected, so it can be played, coded or copied at once.
+    var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool, focuses: Bool, selects: Bool)?
     var addToDictionary: ((String) -> Void)?
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
     var reviewFilter = ReviewFilter.everything
@@ -277,7 +278,7 @@ struct EditorView: View {
             smoothing(transcript)
             if !document.project.guide.isEmpty {
                 QuestionsMenu(guide: document.project.guide, transcript: transcript) { words in
-                    editor.reveal = (id: id, words: words, mark: nil, highlights: false, focuses: true)
+                    editor.reveal = (id: id, words: words, mark: nil, highlights: false, focuses: true, selects: false)
                     editor.transcriptView?.revealPending()
                 }
             }
