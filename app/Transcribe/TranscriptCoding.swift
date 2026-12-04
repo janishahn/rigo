@@ -507,7 +507,8 @@ struct CodePicker: View {
     let recent: [UUID]
     let choose: (CodeChoice) -> Void
     let close: () -> Void
-    /// How many passages have each code itself, counted once when the popover opens.
+    /// How many passages have each code or one of its subcodes, as Codes counts them, counted once when the popover
+    /// opens.
     private let counts: [UUID: Int]
     static let width: CGFloat = 300
     /// The list scrolls beyond this height.
@@ -521,13 +522,7 @@ struct CodePicker: View {
         self.recent = recent
         self.choose = choose
         self.close = close
-        var counts: [UUID: Int] = [:]
-        for transcript in project.transcripts.values {
-            for passage in transcript.passages {
-                for code in passage.codes { counts[code, default: 0] += 1 }
-            }
-        }
-        self.counts = counts
+        counts = project.counts()
     }
 
     var body: some View {

@@ -198,8 +198,8 @@ been read there is no waveform: its place stays empty at its full height, and no
   at its foot; beside it, on paper, the selected code, as its passages are the transcript's words.
 - **The outline** is AppKit's, in the source list style, as Finder lists folders: SwiftUI's cannot drop between rows of
   different levels. Each code has its name and, at the trailing edge, its number of passages with monospaced digits:
-  passages with the code or one of its subcodes, each once, the number the code's list shows with All Subcodes
-  (`rigo code list` counts a code's own). A zero is in the tertiary label colour, the one number fainter than
+  passages with the code or one of its subcodes, each once, the number the code's list shows with All Subcodes, Code
+  Selection… shows and `rigo code list` gives. A zero is in the tertiary label colour, the one number fainter than
   secondary: it is the absence of passages, so codes in use stand out, as an unavailable menu item is dimmed.
 - **Changing codes.** New Code adds a code beside the selected one as an empty row being named; it becomes a code once
   it has a name, in one undo step, and Esc or an empty name leaves none. Return, a double-click or Rename renames in

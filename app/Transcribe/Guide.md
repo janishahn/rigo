@@ -172,7 +172,7 @@ A passage is on recognized words, as an address is, so corrections, the smoothin
 
 ### Reading and changing the coding
 
-- `code list` lists the codes in the order Codes shows them, each with its number of passages, definition and example. `code add` adds one, a subcode with `--parent`; `code rename`, `code define` and `code move` rename, define and move one; `code example` makes a passage its example, and `code example remove` removes it.
+- `code list` lists the codes in the order Codes shows them, each with its number of passages (its subcodes' included, as Codes counts them), definition and example. `code add` adds one, a subcode with `--parent`; `code rename`, `code define` and `code move` rename, define and move one; `code example` makes a passage its example, and `code example remove` removes it.
 - `code delete` deletes a code with its subcodes: every passage loses them, a passage left without codes and note goes, and so do their summaries. The command says how many passages it takes the code off; the user takes all of it back with one Undo.
 - `passage code` codes a paragraph (`p40-59`) or words (`w24-80`) with one or more codes, as Code Selection… does: the passage on exactly those words gets them, or a new one does. `passage uncode` takes codes off, `passage note` writes the note, and `passage remove` removes the passage.
 - `passage list` lists the passages by interview, each with its place, paragraph, time, codes, note and text; `--code` keeps those with a code or one of its subcodes, and `--interview` one interview's. Quote passages from there: they read as the transcript does.

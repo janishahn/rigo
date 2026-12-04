@@ -497,11 +497,6 @@ extension Project {
         }
     }
 
-    /// How many passages have the code itself.
-    public func count(of id: UUID) -> Int {
-        transcripts.values.reduce(0) { total, transcript in total + transcript.passages.count { $0.codes.contains(id) } }
-    }
-
     /// The passage a code's example names, while it is there and coded with the code.
     public func example(of id: UUID) -> (interview: UUID, passage: Transcript.Passage)? {
         guard let example = code(id)?.example,

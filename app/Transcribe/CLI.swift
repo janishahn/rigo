@@ -1970,12 +1970,13 @@ extension CLI {
             var parent: String?
             /// 0 for a main code, 1 for its subcodes, and so on.
             var depth: Int
-            /// The passages with the code itself.
+            /// The passages with the code or one of its subcodes, as Codes counts them.
             var passages: Int
             var definition: String
             var example: Example?
         }
         var items: [Item] = []
+        let counts = project.counts()
         func add(under parent: UUID?, depth: Int) {
             for code in project.subcodes(of: parent) {
                 let example = project.example(of: code.id).map { found in
@@ -1985,7 +1986,7 @@ extension CLI {
                 }
                 items.append(Item(
                     id: code.id.uuidString, name: code.name, path: path(of: code.id, in: project), parent: code.parent?.uuidString,
-                    depth: depth, passages: project.count(of: code.id), definition: code.definition, example: example))
+                    depth: depth, passages: counts[code.id] ?? 0, definition: code.definition, example: example))
                 add(under: code.id, depth: depth + 1)
             }
         }
