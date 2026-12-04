@@ -206,7 +206,8 @@ been read there is no waveform: its place stays empty at its full height, and no
   different levels. Each code has its name and, at the trailing edge, its number of passages with monospaced digits:
   passages with the code or one of its subcodes, each once, the number the code's list shows with All Subcodes, Code
   Selection… shows and `rigo code list` gives. A zero is in the tertiary label colour, the one number fainter than
-  secondary: it is the absence of passages, so codes in use stand out, as an unavailable menu item is dimmed.
+  secondary: it is the absence of passages, so codes in use stand out, as an unavailable menu item is dimmed. On the
+  focused selection's accent both are the selected text's colour, the zero fainter, so they keep their contrast.
 - **Changing codes.** New Code adds a main code, and New Subcode a subcode of the selected code, as an empty row being
   named; it becomes a code once it has a name, in one undo step, and Esc or an empty name leaves none. While a name is
   typed, Undo undoes the typing. Return, a double-click or Rename renames in place; a name another code under the same
