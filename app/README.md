@@ -216,7 +216,7 @@ not overwritten.
 In a project with codes, Export (in Codes and Table too) also writes the coding as Word files: every code's passages,
 each cited by its interview and the number its paragraph has in the transcript's Word export, with its note; the
 codebook with definitions and examples; and the table, each interview with its facts, case summary and summaries.
-Their headings are in the language of most transcripts.
+Their headings are in German where at least half of the transcripts are German, in English otherwise.
 
 ## Requirements
 

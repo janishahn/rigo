@@ -101,8 +101,7 @@ import TranscribeKit
                 // What the export puts together; passages and summaries are the user's text.
                 guard block.kind != .text else { continue }
                 #expect(
-                    !text.contains("· ·") && !text.hasPrefix("·") && !text.hasSuffix("·") && !text.hasSuffix(":")
-                        && !text.hasSuffix(",") && !text.contains("“”") && !text.contains("„“"),
+                    !text.contains(/^\s*[·,:]|[·,:]\s*$|[·,:]\s*[·,]|“\s*”|„\s*“|\(\s*\)/),
                     "seed \(seed): a separator without its value in \(coding): \(text)")
             }
         }

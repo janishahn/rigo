@@ -43,8 +43,9 @@ struct CodingTable: View {
         }
     }
 
+    /// Where the keyboard is: the table's cells or the summary under it. A fact's value being written has its own.
     enum Focus: Hashable {
-        case grid, fact, summary
+        case grid, summary
     }
 
     /// A fact being named: a new one, or one renamed.
@@ -89,7 +90,6 @@ struct CodingTable: View {
                 if let old { document.edits.closeTyping(old.interview) }
             }
             .onChange(of: focus) { old, _ in
-                if old == .fact, editing != nil { commitFact() }
                 if old == .summary, let cell = selected { document.edits.closeTyping(cell.interview) }
             }
             .onDisappear { closePlayback() }
@@ -318,25 +318,19 @@ struct CodingTable: View {
         let value = interview.facts[fact.id] ?? ""
         return Group {
             if editing == cell {
-                TextField("", text: $draft)
-                    .textFieldStyle(.plain)
-                    .focused($focus, equals: .fact)
-                    .focusedValue(\.textField, true)
-                    .onSubmit {
-                        commitFact()
-                        focus = .grid
-                    }
-                    .onExitCommand {
-                        editing = nil
-                        focus = .grid
-                    }
-                    .accessibilityLabel(fact.name)
+                FactField(text: $draft, label: fact.name) {
+                    commitFact()
+                    focus = .grid
+                } cancel: {
+                    editing = nil
+                    focus = .grid
+                }
             } else {
                 Text(value).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .font(.callout)
-        .cell(width: Self.factWidth, selected: selected == cell, focused: focus == .grid || focus == .fact)
+        .cell(width: Self.factWidth, selected: selected == cell, focused: focus == .grid || editing == cell)
         .onTapGesture { tap(cell) }
         .accessibilityElement(children: editing == cell ? .contain : .ignore)
         .accessibilityLabel(Text("\(fact.name), \(interview.title)"))
@@ -428,7 +422,6 @@ struct CodingTable: View {
         draft = document.project.interviews.first { $0.id == cell.interview }?.facts[fact] ?? ""
         selected = cell
         editing = cell
-        focus = .fact
     }
 
     private func commitFact() {
@@ -636,6 +629,32 @@ extension View {
             .overlay(alignment: .bottom) { Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1) }
             .contentShape(Rectangle())
             .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A fact's value written in its cell: it takes the keyboard when it appears, Return or the keyboard leaving saves it,
+/// Esc leaves the value as it was. Its own focus, so the field and the table never ask for the keyboard at once.
+private struct FactField: View {
+    @Binding var text: String
+    let label: String
+    let commit: () -> Void
+    let cancel: () -> Void
+    @FocusState private var focused: Bool
+    /// Leaving saves only once the field had the keyboard.
+    @State private var hadFocus = false
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.plain)
+            .focused($focused)
+            .focusedValue(\.textField, true)
+            .onAppear { focused = true }
+            .onChange(of: focused) { _, now in
+                if now { hadFocus = true } else if hadFocus { commit() }
+            }
+            .onSubmit { commit() }
+            .onExitCommand { cancel() }
+            .accessibilityLabel(label)
     }
 }
 

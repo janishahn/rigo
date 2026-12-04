@@ -146,15 +146,15 @@ struct ExportSheet: View {
                 case nil: break
                 }
             })
+        let coded = !document.project.codes.isEmpty
+        let formats = ForEach(Export.Format.allCases, id: \.self) { format in
+            row(Self.name(format), Self.detail(format)).tag(Choice.transcript(format))
+        }
         return List(selection: selection) {
-            if id != nil {
-                Section("Transcript") {
-                    ForEach(Export.Format.allCases, id: \.self) { format in
-                        row(Self.name(format), Self.detail(format)).tag(Choice.transcript(format))
-                    }
-                }
-            }
-            if !document.project.codes.isEmpty {
+            if !coded {
+                formats
+            } else {
+                if id != nil { Section("Transcript") { formats } }
                 Section("Coding") {
                     ForEach(Export.Coding.allCases, id: \.self) { coding in
                         row(Self.name(coding), ".docx").tag(Choice.coding(coding))
@@ -164,7 +164,7 @@ struct ExportSheet: View {
         }
         .listStyle(.sidebar)
         .scrollDisabled(true)
-        .frame(width: 180, height: 330)
+        .frame(width: 180, height: coded ? 330 : 250)
     }
 
     private func row(_ name: LocalizedStringResource, _ detail: LocalizedStringResource) -> some View {
