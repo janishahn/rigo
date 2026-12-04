@@ -12,6 +12,11 @@ enum CodingGeometry {
     /// A bracket's pencil line, and how far its ends reach towards the names.
     static let stroke: CGFloat = 1.5
     static let tick: CGFloat = 4
+    /// How far the upright wobbles, and how often it turns.
+    static let wobble: CGFloat = 0.4
+    static let wobbleStep: CGFloat = 6
+    /// How far beside a bracket the pointer still points at it.
+    static let reach: CGFloat = 3
     /// From the last lane in use to the names, and between names stacked under each other.
     static let nameGap: CGFloat = 6
     static let stackGap: CGFloat = 3
@@ -411,7 +416,8 @@ extension ReadableTextView {
         for bracket in layout.brackets {
             let x = x0 + CGFloat(bracket.lane) * CodingGeometry.lane
             let top = bracket.top - Style.bodyFont.ascender - 1, bottom = bracket.bottom - Style.bodyFont.descender + 1
-            let box = NSRect(x: x - 3, y: top, width: CodingGeometry.tick + 6, height: bottom - top)
+            let box = NSRect(
+                x: x - CodingGeometry.reach, y: top, width: CodingGeometry.tick + 2 * CodingGeometry.reach, height: bottom - top)
             targets.append((box, bracket.passage.id))
             guard box.intersects(rect) else { continue }
             // The upright wobbles a little, as the speakers' strokes do.
@@ -419,10 +425,10 @@ extension ReadableTextView {
             let path = NSBezierPath()
             path.move(to: NSPoint(x: x + CodingGeometry.tick, y: top))
             var y = top
-            path.line(to: NSPoint(x: x + 0.4 * Sketch.drift(y * 1.7, seed: seed), y: y))
+            path.line(to: NSPoint(x: x + CodingGeometry.wobble * Sketch.drift(y * 1.7, seed: seed), y: y))
             while y < bottom {
-                y = min(y + 6, bottom)
-                path.line(to: NSPoint(x: x + 0.4 * Sketch.drift(y * 1.7, seed: seed), y: y))
+                y = min(y + CodingGeometry.wobbleStep, bottom)
+                path.line(to: NSPoint(x: x + CodingGeometry.wobble * Sketch.drift(y * 1.7, seed: seed), y: y))
             }
             path.line(to: NSPoint(x: x + CodingGeometry.tick, y: bottom))
             path.lineWidth = CodingGeometry.stroke
@@ -502,6 +508,10 @@ struct CodePicker: View {
     let close: () -> Void
     /// How many passages have each code itself, counted once when the popover opens.
     private let counts: [UUID: Int]
+    static let width: CGFloat = 300
+    /// The list scrolls beyond this height.
+    static let listHeight: CGFloat = 320
+    static let rowRadius: CGFloat = 5
     @State private var query = ""
     @State private var selected = 0
 
@@ -551,14 +561,14 @@ struct CodePicker: View {
                             }
                         }
                     }
-                    .frame(maxHeight: 320)
+                    .frame(maxHeight: Self.listHeight)
                     .fixedSize(horizontal: false, vertical: true)
                     .onChange(of: selected) { proxy.scrollTo(selected) }
                 }
             }
         }
         .padding(Space.s)
-        .frame(width: 300)
+        .frame(width: Self.width)
         .onChange(of: query) { selected = 0 }
     }
 
@@ -601,12 +611,11 @@ struct CodePicker: View {
                 .foregroundStyle(index == selected ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
                 .background(
                     index == selected ? Color(nsColor: .selectedContentBackgroundColor) : .clear,
-                    in: RoundedRectangle(cornerRadius: 5))
+                    in: RoundedRectangle(cornerRadius: Self.rowRadius))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .id(index)
-        .onHover { if $0 { selected = index } }
     }
 }
 
@@ -682,6 +691,7 @@ struct PassagePopover: View {
     let removeCode: (UUID) -> Void
     let remove: () -> Void
     let close: () -> Void
+    static let width: CGFloat = 280
     @State private var note: String?
     @State private var removed = false
     @FocusState private var noteFocused: Bool
@@ -729,7 +739,7 @@ struct PassagePopover: View {
             }
         }
         .padding(Space.m)
-        .frame(width: 280)
+        .frame(width: Self.width)
         .onAppear { if editsNote { noteFocused = true } }
         // Closing the popover keeps the note as typed.
         .onDisappear { if !removed { commit() } }

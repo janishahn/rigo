@@ -1615,7 +1615,9 @@ final class ReadableTextView: NSTextView {
     /// Finds the paragraph under a pointer that stays put while the text scrolls under it.
     func updateHover() {
         guard let window else { return }
-        hover(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        hover(at: point)
+        pointedPassage = visibleRect.contains(point) ? codingTargets.last { $0.rect.contains(point) }?.passage : nil
     }
 
     private func hover(at point: NSPoint) {
