@@ -27,7 +27,7 @@ enum CodingGeometry {
     static let withNames = bracketsOnly + nameGap + nameWidth.upperBound
 }
 
-extension TranscriptView.Coordinator {
+extension TranscriptView.Coordinator: NSPopoverDelegate {
     /// A passage as the margin shows it: its first and last token as the text reads.
     struct ShownPassage {
         let passage: Transcript.Passage
@@ -55,11 +55,11 @@ extension TranscriptView.Coordinator {
         let bottom: CGFloat
     }
 
-    /// A name to draw at a baseline, after the lanes its group uses: a passage's codes and note, or how many passages
-    /// have no lane.
+    /// A name to draw at a baseline, after the lanes its group uses: a passage's codes and note, or "+N more" for the
+    /// passages that have no lane.
     struct MarginLabel {
         let passage: Transcript.Passage?
-        let more: Int
+        let overflow: [Transcript.Passage]
         let lanes: Int
         let baseline: CGFloat
         /// Where it comes among the names, for names on one line.
@@ -191,11 +191,11 @@ extension TranscriptView.Coordinator {
         for g in margin.groups.indices where margin.groupParagraphs[g].overlaps(named) {
             let groupLanes = lanes(ofGroup: g)
             let used = (groupLanes.compactMap { $0 }.max() ?? 0) + 1
-            var more: (count: Int, first: ShownPassage?) = (0, nil)
+            var more: [ShownPassage] = []
             for (i, lane) in zip(margin.groups[g], groupLanes) {
                 let shown = margin.passages[i]
                 guard let lane else {
-                    more = (more.count + 1, more.first ?? shown)
+                    more.append(shown)
                     continue
                 }
                 // Only what is drawn is laid out.
@@ -207,37 +207,64 @@ extension TranscriptView.Coordinator {
                     brackets.append(MarginBracket(passage: shown.passage, lane: lane, top: top, bottom: bottom))
                 }
                 if named.contains(shown.first.paragraph) {
-                    labels.append(MarginLabel(passage: shown.passage, more: 0, lanes: used, baseline: top, order: i))
+                    labels.append(MarginLabel(passage: shown.passage, overflow: [], lanes: used, baseline: top, order: i))
                 }
             }
             if let first = more.first, named.contains(first.first.paragraph),
                 let top = baseline(ofToken: first.first.token, inParagraph: first.first.paragraph, end: false)
             {
-                labels.append(MarginLabel(passage: nil, more: more.count, lanes: used, baseline: top, order: margin.groups[g].upperBound))
+                labels.append(MarginLabel(
+                    passage: nil, overflow: more.map(\.passage), lanes: used, baseline: top, order: margin.groups[g].upperBound))
             }
         }
         // Names on one line stack in the passages' order, the same each time.
         return (brackets, labels.sorted { ($0.baseline, $0.order) < ($1.baseline, $1.order) })
     }
 
-    /// The tooltip of a passage in the margin: each code's path, or the note of a passage without codes.
-    func codingTip(_ id: UUID) -> String? {
-        guard let passage = margin.passages.first(where: { $0.passage.id == id })?.passage else { return nil }
+    /// The tooltip of a passage in the margin: each code's path, or the note of a passage without codes; of "+N more",
+    /// a line for each passage it stands for.
+    func codingTip(_ target: CodingTarget) -> String? {
         let project = document.project
-        let paths = passage.codes.filter { project.code($0) != nil }.map { project.pathName(of: $0) }
-        return paths.isEmpty ? passage.note : paths.joined(separator: "\n")
+        let paths = { (passage: Transcript.Passage) in
+            passage.codes.filter { project.code($0) != nil }.map { project.pathName(of: $0) }
+        }
+        switch target {
+        case .passage(let id):
+            guard let passage = shownPassage(id) else { return nil }
+            return paths(passage).isEmpty ? passage.note : paths(passage).joined(separator: "\n")
+        case .overflow(let ids):
+            let lines = ids.compactMap(shownPassage).compactMap { passage in
+                paths(passage).isEmpty ? passage.note?.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    : paths(passage).joined(separator: ", ")
+            }
+            return lines.isEmpty ? nil : lines.joined(separator: "\n")
+        }
+    }
+
+    private func shownPassage(_ id: UUID) -> Transcript.Passage? {
+        margin.passages.first { $0.passage.id == id }?.passage
     }
 
     // MARK: Code Selection… and Note…
 
     /// The recognized words Code Selection… and Note… act on: the selected words, or the turn of the caret. Nil where
-    /// the selection holds only words the user added.
+    /// the selection holds only words the user added. A selection that is a passage as the margin shows it, the one
+    /// whose popover is open or the only one, is that passage's words, also where its first or last word does not read.
     private func codingWords() -> Range<Int>? {
         guard let textView, !paragraphs.isEmpty else { return nil }
         let selection = textView.selectedRange()
-        guard selection.length == 0 else { return assignable(selection) }
+        guard selection.length == 0 else {
+            if let open = margin.passages.first(where: { $0.passage.id == codingPassage }), textRange(of: open) == selection {
+                return open.passage.words
+            }
+            let exact = margin.passages.filter { textRange(of: $0) == selection }
+            return exact.count == 1 ? exact[0].passage.words : assignable(selection)
+        }
+        // The words that read in the turn, as a passage selected in it has them.
         let turn = turn(of: paragraphIndex(at: selection.location))
-        return paragraphs[turn.lowerBound].words.lowerBound..<paragraphs[turn.upperBound].words.upperBound
+        let start = bodyRange(ofParagraph: turn.lowerBound).location
+        let text = NSRange(location: start, length: NSMaxRange(bodyRange(ofParagraph: turn.upperBound)) - start)
+        return assignable(text) ?? paragraphs[turn.lowerBound].words.lowerBound..<paragraphs[turn.upperBound].words.upperBound
     }
 
     /// Where a popover for the selection comes from: under its last line, or under the word at the caret.
@@ -251,8 +278,18 @@ extension TranscriptView.Coordinator {
     }
 
     /// Opens the popover that codes the selection, or the turn of the caret, at once: the keyboard goes to its search.
+    /// The original transcript is read-only.
     func codeSelection() {
-        guard let textView, let words = codingWords(), let anchor = codingAnchor() else {
+        guard !showsOriginal, let words = codingWords() else {
+            NSSound.beep()
+            return
+        }
+        pickCode(for: words)
+    }
+
+    /// Opens Code Selection…'s popover for recognized words, under the selection or the caret.
+    private func pickCode(for words: Range<Int>) {
+        guard let textView, let anchor = codingAnchor() else {
             NSSound.beep()
             return
         }
@@ -293,7 +330,7 @@ extension TranscriptView.Coordinator {
     /// Opens a passage's popover for its note: the passage on the selected words, the shortest one at the caret, or a
     /// new note on the selected words or the caret's turn.
     func editNote() {
-        guard let textView, let anchor = codingAnchor() else {
+        guard !showsOriginal, let textView, let anchor = codingAnchor() else {
             NSSound.beep()
             return
         }
@@ -315,7 +352,7 @@ extension TranscriptView.Coordinator {
 
     /// Selects a passage clicked in the margin and opens its popover there; the keyboard stays in the text.
     func showPassage(_ id: UUID, at anchor: NSRect) {
-        guard let textView, let shown = margin.passages.first(where: { $0.passage.id == id }), let range = textRange(of: shown)
+        guard !showsOriginal, let textView, let shown = margin.passages.first(where: { $0.passage.id == id }), let range = textRange(of: shown)
         else { return }
         closeCheck()
         closeCoding()
@@ -326,11 +363,31 @@ extension TranscriptView.Coordinator {
         textView.window?.makeFirstResponder(textView)
     }
 
+    /// Lists the passages "+N more" stands for where it was clicked; choosing one selects it and opens its popover there.
+    func showOverflow(_ ids: [UUID], at anchor: NSRect) {
+        guard !showsOriginal, let textView else { return }
+        let project = document.project
+        let rows = ids.compactMap(shownPassage).map { passage in
+            OverflowPopover.Row(
+                id: passage.id,
+                codes: passage.codes.filter { project.code($0) != nil }.map { project.label(of: $0) }.joined(separator: ", "),
+                note: passage.note)
+        }
+        guard !rows.isEmpty else { return }
+        closeCheck()
+        closeCoding()
+        textView.window?.makeFirstResponder(textView)
+        showCoding(OverflowPopover(rows: rows) { [weak self] id in self?.showPassage(id, at: anchor) },
+                   at: anchor, of: textView, edge: .maxX, animated: true, passage: nil)
+        textView.window?.makeFirstResponder(textView)
+    }
+
     private func popover(for passage: UUID?, on words: Range<Int>, editsNote: Bool) -> PassagePopover {
         PassagePopover(
             document: document, interview: id, passage: passage, editsNote: editsNote,
             setNote: { [weak self] note in self?.setNote(note, of: passage, on: words) },
             removeCode: { [weak self] code in self?.remove(code, from: passage) },
+            addCode: { [weak self] in self?.pickCode(for: words) },
             remove: { [weak self] in self?.remove(passage) },
             close: { [weak self] in self?.closeCoding() })
     }
@@ -346,6 +403,7 @@ extension TranscriptView.Coordinator {
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
         popover.contentSize = content.view.fittingSize
+        popover.delegate = self
         popover.show(relativeTo: anchor, of: textView, preferredEdge: edge)
         codingPopover = popover
         codingPassage = passage
@@ -353,6 +411,13 @@ extension TranscriptView.Coordinator {
 
     func closeCoding() {
         codingPopover?.close()
+        codingPopover = nil
+        codingPassage = nil
+    }
+
+    /// A click elsewhere closed the popover. One closed for another that opened since leaves that one.
+    func popoverDidClose(_ notification: Notification) {
+        guard let popover = notification.object as? NSPopover, popover === codingPopover else { return }
         codingPopover = nil
         codingPassage = nil
     }
@@ -414,13 +479,13 @@ extension ReadableTextView {
         let right = textContainerOrigin.x + width + codingMarginWidth
         let x0 = right - codingMarginWidth + CodingGeometry.gap
         let layout = coordinator.marginLayout(near: visible)
-        var targets: [(rect: NSRect, passage: UUID)] = []
+        var targets: [(rect: NSRect, target: CodingTarget)] = []
         for bracket in layout.brackets {
             let x = x0 + CGFloat(bracket.lane) * CodingGeometry.lane
             let top = bracket.top - Style.bodyFont.ascender - 1, bottom = bracket.bottom - Style.bodyFont.descender + 1
             let box = NSRect(
                 x: x - CodingGeometry.reach, y: top, width: CodingGeometry.tick + 2 * CodingGeometry.reach, height: bottom - top)
-            targets.append((box, bracket.passage.id))
+            targets.append((box, .passage(bracket.passage.id)))
             guard box.intersects(rect) else { continue }
             // The upright wobbles a little, as the speakers' strokes do.
             let seed = bracket.passage.words.lowerBound
@@ -447,7 +512,7 @@ extension ReadableTextView {
 
     private func drawCodeNames(
         _ labels: [TranscriptView.Coordinator.MarginLabel], project: Project, x0: CGFloat, right: CGFloat, in rect: NSRect,
-        targets: inout [(rect: NSRect, passage: UUID)]
+        targets: inout [(rect: NSRect, target: CodingTarget)]
     ) {
         let truncating = NSMutableParagraphStyle()
         truncating.lineBreakMode = .byTruncatingTail
@@ -456,7 +521,7 @@ extension ReadableTextView {
         let texts = labels.map { label -> (name: NSAttributedString?, note: NSAttributedString?, x: CGFloat, height: CGFloat) in
             let pointed = label.passage != nil && label.passage?.id == pointedPassage
             let x = x0 + CGFloat(max(1, label.lanes)) * CodingGeometry.lane + CodingGeometry.nameGap
-            let names = label.more > 0 ? String(localized: "+\(label.more.formatted()) more")
+            let names = !label.overflow.isEmpty ? String(localized: "+\(label.overflow.count.formatted()) more")
                 : label.passage?.codes.filter { project.code($0) != nil }.map { project.label(of: $0) }.joined(separator: ", ") ?? ""
             let name = names.isEmpty ? nil : NSAttributedString(string: names, attributes: [
                 .font: pointed ? Style.pointedCodeFont : Style.codeFont,
@@ -479,7 +544,11 @@ extension ReadableTextView {
             zip(labels, texts).map { (top: $0.baseline - Style.codeFont.ascender, height: $1.height) }, gap: CodingGeometry.stackGap)
         for (label, (text, top)) in zip(labels, zip(texts, tops)) {
             let box = NSRect(x: text.x, y: top, width: right - text.x, height: text.height)
-            if let passage = label.passage { targets.append((box, passage.id)) }
+            if let passage = label.passage {
+                targets.append((box, .passage(passage.id)))
+            } else if !label.overflow.isEmpty {
+                targets.append((box, .overflow(label.overflow.map(\.id))))
+            }
             guard box.intersects(rect), box.width > 0 else { continue }
             var y = top
             if let name = text.name {
@@ -494,6 +563,62 @@ extension ReadableTextView {
 }
 
 // MARK: Popovers
+
+/// What is under the pointer in the coding margin: a passage's bracket or names, or "+N more" with the passages it
+/// stands for.
+enum CodingTarget: Equatable {
+    case passage(UUID)
+    case overflow([UUID])
+
+    var passage: UUID? {
+        if case .passage(let id) = self { id } else { nil }
+    }
+}
+
+/// The passages beyond the coding margin's lanes, from "+N more": each with its codes' names and its note. A click
+/// opens the passage's popover.
+struct OverflowPopover: View {
+    struct Row: Identifiable {
+        let id: UUID
+        let codes: String
+        let note: String?
+    }
+
+    let rows: [Row]
+    let open: (UUID) -> Void
+    @State private var hovered: UUID?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows) { row in
+                let pointed = hovered == row.id
+                Button {
+                    open(row.id)
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !row.codes.isEmpty { Text(row.codes).lineLimit(1) }
+                        if let note = row.note {
+                            Text(note).font(.subheadline).italic().lineLimit(2)
+                                .foregroundStyle(pointed ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.85) : .secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Space.s)
+                    .padding(.vertical, Space.xxs)
+                    .foregroundStyle(pointed ? Color(nsColor: .alternateSelectedControlTextColor) : .primary)
+                    .background(
+                        pointed ? Color(nsColor: .selectedContentBackgroundColor) : .clear,
+                        in: RoundedRectangle(cornerRadius: CodePicker.rowRadius))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? row.id : hovered == row.id ? nil : hovered }
+            }
+        }
+        .padding(Space.s)
+        .frame(width: PassagePopover.width)
+    }
+}
 
 /// What Code Selection… codes the words with: a code of the project, or a new main code by its name.
 enum CodeChoice {
@@ -538,6 +663,7 @@ struct CodePicker: View {
             } cancel: {
                 close()
             }
+            .focusedValue(\.textField, true)
             if !rows.isEmpty {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -585,15 +711,20 @@ struct CodePicker: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(code.name).lineLimit(1)
                     if !parents.isEmpty {
-                        Text(parents).font(.subheadline).lineLimit(1).opacity(index == selected ? 1 : 0.6)
+                        Text(parents).font(.subheadline).lineLimit(1).foregroundStyle(secondary(index))
                     }
                 }
                 Spacer(minLength: Space.s)
                 Text(counts[code.id] ?? 0, format: .number).font(.subheadline).monospacedDigit()
-                    .opacity(index == selected ? 1 : 0.6)
+                    .foregroundStyle(secondary(index))
             }
             .help(project.pathName(of: code.id))
         }
+    }
+
+    /// A row's parents and count: secondary, and on the chosen row's highlight its text colour a little lighter.
+    private func secondary(_ index: Int) -> Color {
+        index == selected ? Color(nsColor: .alternateSelectedControlTextColor).opacity(0.85) : .secondary
     }
 
     /// A row that codes with its choice when clicked, highlighted while chosen.
@@ -676,8 +807,8 @@ private struct CodeSearchField: NSViewRepresentable {
     }
 }
 
-/// A passage's popover: its codes, each with its path, its note, and Remove. Opened by Note… for a passage that is
-/// not there yet, it makes one with the note.
+/// A passage's popover: its codes, each with its path, its note, Add Code… and Remove. Opened by Note… for a passage
+/// that is not there yet, it makes one with the note.
 struct PassagePopover: View {
     @ObservedObject var document: ProjectDocument
     let interview: UUID
@@ -686,6 +817,7 @@ struct PassagePopover: View {
     let editsNote: Bool
     let setNote: (String) -> Void
     let removeCode: (UUID) -> Void
+    let addCode: () -> Void
     let remove: () -> Void
     let close: () -> Void
     static let width: CGFloat = 280
@@ -706,6 +838,9 @@ struct PassagePopover: View {
                     }
                     Spacer(minLength: Space.s)
                     Button {
+                        // The note typed goes first, so the last code's passage stays as a margin note.
+                        commit()
+                        note = nil
                         removeCode(code.id)
                     } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -727,6 +862,11 @@ struct PassagePopover: View {
                 }
             if current != nil {
                 HStack {
+                    Button("Add Code…") {
+                        commit()
+                        note = nil
+                        addCode()
+                    }
                     Spacer()
                     Button("Remove") {
                         removed = true
@@ -747,16 +887,16 @@ struct PassagePopover: View {
     }
 }
 
-/// Code Selection… and Note… in the Edit menu.
+/// Code Selection… and Note… in the Edit menu, off while the transcript shows the original, which is read-only.
 struct CodingCommands: View {
     @FocusedValue(\.editor) private var editor
 
     var body: some View {
         Button("Code Selection…") { editor?.transcriptView?.codeSelection() }
             .keyboardShortcut("r")
-            .disabled(editor == nil)
+            .disabled(editor == nil || editor?.showsOriginal == true)
         Button("Note…") { editor?.transcriptView?.editNote() }
-            .disabled(editor == nil)
+            .disabled(editor == nil || editor?.showsOriginal == true)
     }
 }
 
@@ -772,7 +912,9 @@ struct QuestionsMenu: View {
     @State private var asked: [(words: Range<Int>, time: TimeInterval)?] = []
 
     var body: some View {
-        QuestionsButton(guide: guide, asked: asked, duration: transcript.duration, show: show)
+        QuestionsButton(
+            guide: guide, asked: asked, duration: transcript.duration, hasInterviewer: transcript.roles.contains(.interviewer),
+            show: show)
             .fixedSize()
             .onChange(of: transcript, initial: true) { asked = transcript.asked(guide) }
             .onChange(of: guide) { asked = transcript.asked(guide) }
@@ -785,6 +927,8 @@ private struct QuestionsButton: NSViewRepresentable {
     let guide: [GuideQuestion]
     let asked: [(words: Range<Int>, time: TimeInterval)?]
     let duration: TimeInterval
+    /// Without an interviewer no question is matched, and the menu says why.
+    let hasInterviewer: Bool
     let show: (Range<Int>) -> Void
     /// How wide a question may be in the menu before it is cut off.
     static let questionWidth: CGFloat = 360
@@ -804,13 +948,22 @@ private struct QuestionsButton: NSViewRepresentable {
         // The header is drawn again as the recording plays; the menu changes only with the questions, so an open one
         // stays as it is.
         let shown = guide.map { "\($0.number) \($0.text)" } + asked.map { $0.map { "\($0.words)" } ?? "" } + times.map { $0 ?? "" }
+            + ["\(hasInterviewer)"]
         guard shown != context.coordinator.shown else { return }
         context.coordinator.shown = shown
         let menu = NSMenu()
         menu.autoenablesItems = false
         // A pull-down button shows its first item as its title.
         menu.addItem(withTitle: String(localized: "Questions"), action: nil, keyEquivalent: "")
-        let font = NSFont.menuFont(ofSize: 0)
+        if !hasInterviewer {
+            let why = menu.addItem(
+                // A disabled explanation, not an action.
+                // ast-grep-ignore: title-case
+                withTitle: String(localized: "Set a speaker as Interviewer to match questions"), action: nil, keyEquivalent: "")
+            why.isEnabled = false
+            menu.addItem(.separator())
+        }
+        let font = NSFont.monospacedDigits(.menuFont(ofSize: 0))
         let numberWidth = guide.map { ($0.number as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         let timeWidth = times.compactMap { $0.map { ($0 as NSString).size(withAttributes: [.font: font]).width } }.max() ?? 0
         // Without numbers, the questions start at the left.

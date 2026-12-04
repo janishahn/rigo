@@ -129,7 +129,8 @@ value off the scale that only looks right in one place carries an ignore comment
   strokes do. The first lane is 16 pt after the end of the lines, the next 7 pt further out. A passage that shares a
   line with another takes the next free lane; there are four, and the passages of a group beyond them show as
   "+N more". Lanes are worked out per group of passages that share paragraphs, so they stay as they are while the page
-  scrolls.
+  scrolls. Pointing at "+N more" lists its passages as a tooltip, one per line; clicking it opens a popover listing
+  them by their codes' names and note, and choosing one selects it and opens its popover.
 - **Names.** 6 pt right of the lanes a group uses, the names of a bracket's codes in 11 pt and the secondary label
   colour, on one line cut at the end, the first on the bracket's first baseline: the code's name, and its parent's
   after " · " only where two codes share a name (`Project.label(of:)`); several codes follow one another with ", ".
@@ -141,7 +142,9 @@ value off the scale that only looks right in one place carries an ignore comment
 - **Pointing and clicking.** Pointing at a bracket or its name shades its words lightly, draws both in full ink, the
   name semibold, and shows each code's path ("Atmosphäre › Isolation") as a tooltip, or a margin note's text. Clicking
   selects the passage and opens its popover there, growing from the click: its codes, each with its path and a button
-  that removes it, its note, and Remove. The keyboard stays in the text, so Code Selection… adds codes to the passage.
+  that removes it, its note, Add Code…, which opens Code Selection… for the passage, and Remove. The keyboard stays in
+  the text, so Code Selection… adds codes to the passage too, and Escape closes the popover. In the original
+  transcript, which is read-only, a click shows nothing, and Code Selection… and Note… are off.
 - **Code Selection…** opens a popover under the selection's last line, or under the word at the caret, without
   animation; the keyboard goes to its search field. Below the field: Recent, the codes this window gave last (up to
   three), then Codes, every code whose path has the typed text in the order Codes lists them, each with its parents on
@@ -154,7 +157,8 @@ value off the scale that only looks right in one place carries an ignore comment
   without a code. Return keeps the note and closes; closing the popover keeps what was typed; an empty note removes it.
 - **Questions.** With a guide, a pull-down button at the right of the interview's header lists the guide's questions:
   the number, the question on one line cut at a word, and at the right the time it is asked. A question not asked is
-  disabled. Choosing one puts the caret at the start of the paragraph that asks it and scrolls there.
+  disabled; while no speaker is the interviewer, a disabled first item says "Set a speaker as Interviewer to match
+  questions". Choosing one puts the caret at the start of the paragraph that asks it and scrolls there.
 
 ## The table
 
