@@ -17,6 +17,8 @@ valid:
   - |
     Label("Add Recording…", systemImage: "plus")
   - |
+    Button { open() } label: { KeyLabel("Open Transcript", key: "↩") }
+  - |
     CommandMenu("Playback") { Button("Back 3 Seconds") { skip() } }
   - |
     menu.addItem(withTitle: String(localized: "Use Selection for Find"), action: nil, keyEquivalent: "")
@@ -35,6 +37,8 @@ valid:
   - |
     Label("iPhone and iPad", systemImage: "x")
 invalid:
+  - |
+    Button { open() } label: { KeyLabel("Open transcript", key: "↩") }
   - |
     Button("Revert all \(corrections) corrections") { revertAll() }
   - |

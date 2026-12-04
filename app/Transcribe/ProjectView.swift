@@ -614,8 +614,8 @@ struct ProgressDetail: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             .padding(.horizontal, Space.page)
             // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
-            // is read in the same pass, so the first frame is in place.
-            .padding(.top, max(Space.page, proxy.size.height * 0.22))
+            // is read in the same pass, so the first frame is in place. In a short window less, so the buttons stay in it.
+            .padding(.top, max(Space.page, min(proxy.size.height * 0.22, proxy.size.height - contentHeight - Space.page)))
             .padding(.bottom, Space.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -706,6 +706,8 @@ struct ProgressDetail: View {
         Text(statusText(transcript) ?? " ")
             .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
             .monospacedDigit()
+            // One line while it changes, so the steps below never move; a failure's message in full.
+            .lineLimit(failure == nil ? 1 : nil)
     }
 
     private func statusText(_ transcript: Transcript?) -> String? {

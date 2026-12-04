@@ -845,6 +845,8 @@ struct TranscriptView: NSViewRepresentable {
         /// Selects the words of a mark, shows them, and offers what can be done with them.
         func focus(paragraph p: Int, mark: Mark) {
             guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p) else { return }
+            // A resize just before does not take the view back from the mark.
+            textView.widthPlace = nil
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(range)
             // The popover stays where the words are when it opens, so they must already be where they stay.

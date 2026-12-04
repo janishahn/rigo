@@ -6,11 +6,11 @@ note: >-
   Capitalize every word except short function words (a, an, and, as, at, by, for, from, in, into, of, on, or, the,
   to, vs, with); a word that starts with a digit, symbol or quote is fine, and so is the first word. In an
   interpolated string each part between `\( )` is checked, the interpolation counting as a capitalized word:
-  "All Marks (\(n))". Checked are the first label of `Button`, `Menu`, `CommandMenu`, `Label` and the context menus'
-  `item` (TranscriptView.swift), a `Text` given a `.tag` (a picker's item), and `String(localized:)` as a menu item's
-  or alert button's `title:`/`withTitle:`. Toggles, section headers, help and body text stay in sentence case. A
-  Label that is a status, not an action, says why in a comment and takes `// ast-grep-ignore: title-case` on the line
-  above it.
+  "All Marks (\(n))". Checked are the first label of `Button`, `Menu`, `CommandMenu`, `Label`, `KeyLabel` and the
+  context menus' `item` (TranscriptView.swift), a `Text` given a `.tag` (a picker's item), and `String(localized:)`
+  as a menu item's or alert button's `title:`/`withTitle:`. Toggles, section headers, help and body text stay in
+  sentence case. A Label that is a status, not an action, says why in a comment and takes
+  `// ast-grep-ignore: title-case` on the line above it.
 files:
   - app/Transcribe/**/*.swift
 ignores:
@@ -38,7 +38,7 @@ rule:
             kind: call_suffix
             follows:
               kind: simple_identifier
-              regex: ^(Button|Menu|CommandMenu|Label|item)$
+              regex: ^(Button|Menu|CommandMenu|Label|KeyLabel|item)$
     # The same label as `String(localized: "…")`.
     - inside:
         kind: value_argument
@@ -66,7 +66,7 @@ rule:
                     kind: call_suffix
                     follows:
                       kind: simple_identifier
-                      regex: ^(Button|Menu|CommandMenu|Label|item)$
+                      regex: ^(Button|Menu|CommandMenu|Label|KeyLabel|item)$
     # A picker's item: `Text("…").tag(…)`.
     - inside:
         kind: value_argument
