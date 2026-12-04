@@ -390,7 +390,12 @@ extension TranscriptView.Coordinator: NSPopoverDelegate {
             document: document, interview: id, passage: passage, editsNote: editsNote,
             setNote: { [weak self] note in self?.setNote(note, of: passage, on: words) },
             removeCode: { [weak self] code in self?.remove(code, from: passage) },
-            addCode: { [weak self] in self?.pickCode(for: words) },
+            addCode: { [weak self] in
+                // Under the passage, which is selected again: a change made while its popover was open may have moved
+                // the selection.
+                if let self, let range = range(ofWords: words) { textView?.setSelectedRange(range) }
+                self?.pickCode(for: words)
+            },
             remove: { [weak self] in self?.remove(passage) },
             close: { [weak self] in self?.closeCoding() })
     }
