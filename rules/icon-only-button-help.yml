@@ -1,0 +1,59 @@
+id: icon-only-button-help
+language: swift
+severity: error
+message: A button that shows only an icon takes `.help(...)`, naming its action and shortcut, as in "Back 3 Seconds (⌘J)".
+note: >-
+  The help is the tooltip that says what the icon does. Found is a Button whose label closure is a single `Image`,
+  with its modifiers, as `Button { … } label: { Image(…) }` or `Button(action: …) { Image(…) }`; the help counts on
+  the button's own chain of modifiers, not on a container. Buttons drawn from shapes and Labels shown icon-only are
+  not found.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+rule:
+  kind: call_expression
+  has:
+    kind: call_suffix
+    has:
+      kind: lambda_literal
+      any:
+        # `label:` and its colon come before the closure.
+        - follows:
+            kind: simple_identifier
+            regex: ^label$
+            stopBy: end
+        - follows:
+            kind: value_arguments
+            has:
+              kind: value_argument
+              has:
+                field: name
+                regex: ^action$
+      has:
+        kind: statements
+        all:
+          - has:
+              nthChild: 1
+              regex: ^Image\(
+          - not:
+              has:
+                nthChild: 2
+  all:
+    - has:
+        kind: simple_identifier
+        regex: ^Button$
+    - not:
+        inside:
+          kind: call_expression
+          has:
+            kind: navigation_expression
+            has:
+              field: suffix
+              regex: ^\.help$
+          stopBy:
+            not:
+              any:
+                - kind: call_expression
+                - kind: navigation_expression

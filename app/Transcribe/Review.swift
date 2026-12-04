@@ -27,16 +27,16 @@ enum ReviewFilter: Hashable {
     case everything, uncertain, heard, suggestions, names, corrections
     /// The smoothing's applied changes.
     case smoothing
-    /// Every mark that proposes other words: suggestions and words heard differently, as Review's menu puts them.
-    case proposals
+    /// Every suggestion, of a dictionary term or of a name, as Review's menu puts them.
+    case allSuggestions
     /// A dictionary term's suggestions and the corrections it made.
     case term(String)
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
         switch (self, mark.kind) {
-        case (.everything, .smoothed), (.proposals, .smoothed): false
+        case (.everything, .smoothed): false
         case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.corrections, .correction), (.smoothing, .smoothed): true
-        case (.proposals, _): mark.proposes
+        case (.allSuggestions, .suggestion): true
         case (.suggestions, .suggestion(let m)): transcript.matches[m].source == .dictionary
         case (.names, .suggestion(let m)): transcript.matches[m].source == .name
         case (.term(let term), .suggestion(let m)):

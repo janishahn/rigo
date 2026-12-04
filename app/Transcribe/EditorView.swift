@@ -149,21 +149,23 @@ struct EditorView: View {
                     isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
                     .overlay(alignment: .top) {
                         if showsOriginal {
+                            // A status of the page, not an action.
+                            // ast-grep-ignore: title-case
                             Label("Original transcript · read-only", systemImage: "text.badge.checkmark")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .padding(.horizontal, Space.row).padding(.vertical, Space.xs)
                                 .background(.regularMaterial, in: Capsule())
-                                .padding(.top, 8)
+                                .padding(.top, Space.s)
                         }
                     }
                     .overlay(alignment: .bottom) {
-                        VStack(spacing: 8) {
+                        VStack(spacing: Space.s) {
                             if let notice = editor.notice {
                                 Label(notice, systemImage: "pencil.line")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 10).padding(.vertical, 4)
+                                    .padding(.horizontal, Space.row).padding(.vertical, Space.xs)
                                     .background(.regularMaterial, in: Capsule())
                                     .transition(.opacity)
                             }
@@ -178,7 +180,7 @@ struct EditorView: View {
                                 .controlSize(.small)
                             }
                         }
-                        .padding(.bottom, 14)
+                        .padding(.bottom, Space.m)
                         .animation(.easeOut(duration: 0.2), value: editor.notice)
                     }
                 Divider()
@@ -201,7 +203,7 @@ struct EditorView: View {
     }
 
     private func header(_ transcript: Transcript) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Space.l) {
             // As wide as the name, up to 240 pt; a longer name ends in an ellipsis, and the speakers stay in view.
             Text(title.isEmpty ? "Name" : title)
                 .font(.title2.weight(.semibold))
@@ -222,12 +224,12 @@ struct EditorView: View {
                 }
                 .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
                 .onChange(of: document.project.interviews.first { $0.id == id }?.title) { _, new in title = new ?? title }
-            HStack(spacing: 2) {
+            HStack(spacing: Space.xxs) {
                 ForEach(0..<transcript.speakerCount, id: \.self) { speaker in
                     Button {
                         renaming = speaker
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: Space.xs) {
                             Circle()
                                 .fill(Color(nsColor: Palette.speakers[transcript.colorIndex(of: speaker)]))
                                 .frame(width: 8, height: 8)
@@ -250,24 +252,25 @@ struct EditorView: View {
             smoothing(transcript)
         }
         .task(id: id) { german = transcript.language == .german }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.horizontal, Space.xl)
+        .padding(.top, Space.m)
+        .padding(.bottom, Space.row)
     }
 
     /// Smooth, for a German transcript that is not smoothed yet, and how far the smoothing is once asked.
     @ViewBuilder
     private func smoothing(_ transcript: Transcript) -> some View {
         if transcript.smoothing == nil, german {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
+                    // The text grows to the left as it changes; the spinner after it stays put.
+                    Text(smoothingStep(job))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     if let fraction = job.stage.fraction {
                         ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
                     } else {
                         ProgressView().controlSize(.mini)
                     }
-                    Text(smoothingStep(job))
-                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     Button("Stop") { transcriber.stopSmoothing(id) }
                         .buttonStyle(.accessoryBar)
                 } else if transcriber.toSmooth.contains(id) {
@@ -281,7 +284,7 @@ struct EditorView: View {
                     }
                     Button("Smooth") { transcriber.smooth(id) }
                         .buttonStyle(.accessoryBar)
-                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review › Smoothing; paragraphs you corrected stay as they are.")
+                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.")
                 }
             }
             .fixedSize()
@@ -352,14 +355,16 @@ struct PlayerBar: View {
     @AppStorage("resumeRewind") private var rewind = 2.0
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.m) {
             if let player = editor.player, player.failure == nil {
                 controls(player)
             } else {
                 Image(systemName: "waveform.slash")
                     .foregroundStyle(.secondary)
-                Text(editor.player?.failure.map { String(localized: "“\(transcript.recording)” can’t be played: \($0)") }
-                    ?? String(localized: "“\(transcript.recording)” isn’t where it was"))
+                Text(editor.player?.failure.map {
+                    $0.isEmpty ? String(localized: "“\(transcript.recording)” can’t be played.")
+                        : String(localized: "“\(transcript.recording)” can’t be played: \($0)")
+                } ?? String(localized: "“\(transcript.recording)” isn’t where it was"))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -367,21 +372,21 @@ struct PlayerBar: View {
                 Button("Locate…") { editor.locate?() }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Space.l)
         .frame(height: 56)
         .background(.bar)
     }
 
     @ViewBuilder
     private func controls(_ player: Player) -> some View {
-        Button { editor.skip(by: -EditorModel.skip) } label: { Image(systemName: "gobackward").font(.system(size: 15)) }
+        Button { editor.skip(by: -EditorModel.skip) } label: { Image(systemName: "gobackward").font(.title3) }
             .buttonStyle(.accessoryBar)
             .foregroundStyle(.secondary)
             .help("Back 3 Seconds (⌘J)")
             .accessibilityLabel("Back 3 Seconds")
         Button { editor.playPause() } label: {
             Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: 13))
+                .font(.body)
                 .frame(width: 32, height: 32)
                 .foregroundStyle(.white)
                 .background(Circle().fill(Color.accentColor))
@@ -390,19 +395,39 @@ struct PlayerBar: View {
         .buttonStyle(.plain)
         .help(player.isPlaying ? Text("Pause (Esc or ⌘K)") : Text("Play (Esc or ⌘K)"))
         .accessibilityLabel(player.isPlaying ? Text("Pause") : Text("Play"))
-        Button { editor.skip(by: EditorModel.skip) } label: { Image(systemName: "goforward").font(.system(size: 15)) }
+        Button { editor.skip(by: EditorModel.skip) } label: { Image(systemName: "goforward").font(.title3) }
             .buttonStyle(.accessoryBar)
             .foregroundStyle(.secondary)
             .help("Forward 3 Seconds (⌘L)")
             .accessibilityLabel("Forward 3 Seconds")
-        Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(Style.clock(transcript.duration, duration: transcript.duration))")
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("playback time")
+        let length = Style.clock(transcript.duration, duration: transcript.duration)
+        // As wide as the time gets, so the waveform keeps its width while it counts.
+        ZStack(alignment: .trailing) {
+            Text(verbatim: "\(length) / \(length)")
+                .hidden()
+                .accessibilityHidden(true)
+            Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(length)")
+                .accessibilityIdentifier("playback time")
+        }
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
         WaveformScrubber(
             levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
             progress: transcript.duration > 0 ? player.time / transcript.duration : 0
         ) { editor.seek(to: $0 * transcript.duration) }
+        // As wide as with the widest speed, so the waveform keeps its width when the speed changes.
+        let widest = EditorModel.rates.map(Self.label).max { $0.count < $1.count } ?? ""
+        ZStack(alignment: .leading) {
+            Menu {} label: { Text(verbatim: widest).monospacedDigit() }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .hidden()
+                .accessibilityHidden(true)
+            speed(player)
+        }
+    }
+
+    private func speed(_ player: Player) -> some View {
         Menu {
             Picker("Speed", selection: Binding(get: { player.rate }, set: { player.rate = $0 })) {
                 ForEach(EditorModel.rates, id: \.self) { Text(Self.label($0)).tag($0) }
@@ -418,10 +443,12 @@ struct PlayerBar: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Speed (⇧⌘J slower, ⇧⌘L faster)")
+        .accessibilityLabel("Speed")
+        .accessibilityValue(Self.label(player.rate))
     }
 
     static func label(_ rate: Float) -> String {
-        rate.formatted(.number.precision(.fractionLength(1...2))) + "×"
+        rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 }
 
@@ -440,8 +467,8 @@ struct WaveformScrubber: View {
         GeometryReader { geometry in
             let shown = dragged ?? progress
             ZStack(alignment: .leading) {
-                PencilWaveform(
-                    levels: levels ?? Array(repeating: 0.05, count: 400), spans: spans, duration: duration, progress: shown)
+                // Nothing while the recording is read: a flat placeholder would be drawn at full height.
+                PencilWaveform(levels: levels ?? [], spans: spans, duration: duration, progress: shown)
                 Canvas { context, size in
                     let x = size.width * CGFloat(shown)
                     let head = Sketch.stroke(through: [CGPoint(x: x + 0.3, y: 1), CGPoint(x: x - 0.3, y: size.height - 1)], seed: 4, bend: 0.3)

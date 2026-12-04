@@ -111,7 +111,7 @@ struct FoundRow: View {
     let duration: TimeInterval
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.xxs) {
             Text("\(found.before)\(Text(found.text[found.range]).bold())\(found.after)")
                 .lineLimit(2)
             Text("\(Style.clock(found.time, duration: duration)) · \(found.speaker)")
@@ -120,6 +120,6 @@ struct FoundRow: View {
                 .monospacedDigit()
                 .lineLimit(1)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 }

@@ -1,0 +1,31 @@
+id: palette-colors
+valid:
+  - |
+    Text("a").foregroundStyle(.secondary)
+  - |
+    Circle().fill(Color(nsColor: Palette.speakers[0]))
+  - |
+    Rectangle().fill(Color(nsColor: .separatorColor))
+  - |
+    NSColor.controlAccentColor.withAlphaComponent(0.18).setFill()
+  - |
+    let shadowed = view.hasShadow
+invalid:
+  - |
+    Text("a").foregroundStyle(Color(red: 0.7, green: 0.5, blue: 0.1))
+  - |
+    Text("a").foregroundStyle(Color(.sRGB, red: 0.7, green: 0.5, blue: 0.1))
+  - |
+    let c = NSColor(srgbRed: 0.7, green: 0.5, blue: 0.1, alpha: 1)
+  - |
+    let c = NSColor(calibratedWhite: 0.2, alpha: 1)
+  - |
+    let c = NSColor(light: 0xB27A12, dark: 0xE0A83A)
+  - |
+    let c = Color(hex: 0xB27A12)
+  - |
+    Text("a")
+        .padding(Space.s)
+        .shadow(color: .black.opacity(0.1), radius: 2)
+  - |
+    let s = NSShadow()

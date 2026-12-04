@@ -195,7 +195,7 @@ final class TranscribeUITests: XCTestCase {
         let original = "Genau. Wie war das damals?\nSchwierig, wir hatten wenig Geld.\nUnd heute?"
         XCTAssertEqual(value(of: text), original)
         // The first word: past the centered column's margin, on the first line.
-        let gutter = 95.0, inset = max(20, (text.frame.width - 680 - gutter) / 2)
+        let gutter = 95.0, inset = max(20, (text.frame.width - 600 - gutter) / 2)
         let firstWord = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: inset + gutter + 15, dy: 55))
 
         // Selected words go to another speaker: their paragraph splits, and its correction stays.
@@ -335,7 +335,7 @@ final class TranscribeUITests: XCTestCase {
         // 30 minutes, which takes long enough to close the window and stop.
         let long = try repeated(90)
         let app = launch()
-        let still = app.staticTexts["Still Transcribing"]
+        let still = app.staticTexts["Still transcribing"]
         // The question whether to keep a new document: its "Delete".
         let delete = app.sheets.buttons["DontSaveButton"]
 

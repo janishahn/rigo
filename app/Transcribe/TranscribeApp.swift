@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         UserDefaults.standard.set(latest, forKey: "announcedVersion")
         let alert = NSAlert()
-        alert.messageText = String(localized: "Rigo \(latest) is available")
+        alert.messageText = String(localized: "Rigo \(latest) is available.")
         alert.informativeText = String(localized: "You have version \(current).")
         alert.addButton(withTitle: String(localized: "Download"))
         alert.addButton(withTitle: String(localized: "Not Now"))
@@ -131,21 +131,24 @@ struct SettingsView: View {
     @AppStorage(Transcriber.smoothKey) private var smooth = false
 
     var body: some View {
+        // How long the smoothing takes per hour of recording, and the memory the larger model needs.
+        let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
+        let cohereMemory = Int64(4 << 30).formatted(.byteCount(style: .memory))
         Form {
             Section {
                 Toggle(isOn: $cleanup) {
                     Text("Remove fillers and repetitions")
-                    Text("German only; 580 MB download. “Show original transcript” still shows every word.")
+                    Text("German only; \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. “Show original transcript” still shows every word.")
                 }
                 Toggle(isOn: $smooth) {
                     Text("Smooth the wording with a language model")
                     Text(
-                        "German only; 5.2 GB download, about 20 min per hour of recording. Can change the meaning; undo each change in Review."
+                        "German only; \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour of recording. Can change the meaning; undo each change in Review."
                     )
                 }
                 Toggle(isOn: $cohere) {
                     Text("Transcribe unclear passages again with a larger model")
-                    Text("2.4 GB download, about 4 GB of memory.")
+                    Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about \(cohereMemory) of memory.")
                 }
             } footer: {
                 Text("Changes apply to new transcriptions.")

@@ -66,8 +66,8 @@ is Parakeet's alone.
 ## Apple's recognizer as a second opinion
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
-opinion. The system downloads its model for the language once, and the step ("Checking words") comes right after
-Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
+opinion. The system downloads its model for the language once, and the step ("Comparing with Apple’s recognizer")
+comes right after Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
 heard something else, or nothing, the words are marked when a score finds them worth a check. The score weighs
 Parakeet's confidence in them, how likely Parakeet finds Apple's words (scoring both against the audio as it scores
 dictionary terms), how many words differ, and whether the system spell checker rejects one of them. Apple's words are

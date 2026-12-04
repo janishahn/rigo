@@ -259,7 +259,7 @@ final class OpenProjects {
                 : window.transcriber.job(interview.id) != nil || window.transcriber.toSmooth.contains(interview.id) ? "working"
                 : interview.queued != nil ? "waiting" : "transcribed"
             return Agent.InterviewStatus(
-                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.state.text,
+                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line,
                 smoothingFailed: window.transcriber.smoothingFailures[interview.id])
         }
         var shows = "overview"

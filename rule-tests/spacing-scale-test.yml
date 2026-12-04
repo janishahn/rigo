@@ -1,0 +1,43 @@
+id: spacing-scale
+valid:
+  - |
+    VStack(spacing: 0) { Text("a") }
+  - |
+    HStack(spacing: 0.0) { Text("a") }
+  - |
+    Text("a").padding(.horizontal, Space.m)
+  - |
+    HStack(spacing: Space.s) { Text("a") }
+  - |
+    Text("a").padding()
+  - |
+    Circle().frame(width: 8, height: 8)
+  - |
+    style.paragraphSpacingBefore = turnStart ? 22 : 6
+  - |
+    Text("a").offset(y: 2).lineSpacing(4)
+  - |
+    Text("a").padding(EdgeInsets(top: Space.page, leading: 0, bottom: Space.xxl, trailing: 0))
+  - |
+    let cell = name.padding(toLength: 12, withPad: " ", startingAt: 0)
+invalid:
+  - |
+    VStack(alignment: .leading, spacing: 10) { Text("a") }
+  - |
+    Text("a").padding(12)
+  - |
+    Text("a").padding(.vertical, 3)
+  - |
+    Text("a")
+        .font(.caption)
+        .padding(.horizontal, 10).padding(.vertical, Space.xs)
+  - |
+    Text("a").padding(.top, -2)
+  - |
+    Grid(horizontalSpacing: 12, verticalSpacing: Space.s) {}
+  - |
+    Spacer(minLength: 12)
+  - |
+    Text("a").padding(EdgeInsets(top: 40, leading: Space.page, bottom: 28, trailing: Space.page))
+  - |
+    LazyVGrid(columns: columns, spacing: 6.5) {}

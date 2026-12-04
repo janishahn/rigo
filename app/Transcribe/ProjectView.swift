@@ -144,6 +144,8 @@ struct ProjectView: View {
         .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
         .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
         .onChange(of: selection) { _, new in
+            // "Done" is for someone who watched the interview finish: chosen afterwards, it opens its transcript.
+            if case .interview(let id) = new, transcriber.finished.contains(id) { transcriber.dismissFinished(id) }
             // Where the user left off, unless the command line asked for a place.
             if case .interview(let id) = new, editor.reveal?.id != id, let word = Place[id].word {
                 editor.reveal = (id, word..<word + 1, nil, false, true)
@@ -165,6 +167,7 @@ struct ProjectView: View {
             if let interview = document.project.interviews.first(where: { $0.id == id }) {
                 if interview.queued != nil || transcriber.finished.contains(id) {
                     ProgressDetail(document: document, interview: interview, transcriber: transcriber)
+                        .id(id)
                 } else {
                     EditorView(document: document, id: id, editor: editor, transcriber: transcriber, showsOriginal: showsOriginal)
                         .id(id)
@@ -247,7 +250,8 @@ struct ProjectView: View {
         if !unreadable.isEmpty {
             problem = Problem(
                 title: unreadable.count == 1
-                    ? String(localized: "Can’t read “\(unreadable[0])”") : String(localized: "Can’t read \(unreadable.count) files"),
+                    ? String(localized: "Rigo can’t read “\(unreadable[0])”.")
+                    : String(localized: "Rigo can’t read \(unreadable.count) files."),
                 message: String(localized: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV."))
         }
     }
@@ -288,11 +292,11 @@ struct Sidebar: View {
 
     private var interviews: some View {
         List(selection: $selection) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(name).font(.headline)
-                Text(summary).font(.caption).foregroundStyle(.secondary)
+                Text(summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, Space.xxs)
             .tag(SidebarItem.project)
             if !document.project.interviews.isEmpty {
                 Section("Interviews") {
@@ -300,7 +304,7 @@ struct Sidebar: View {
                         InterviewRow(document: document, interview: interview, transcriber: transcriber)
                             .tag(SidebarItem.interview(interview.id))
                             .contextMenu {
-                                Button("Remove…", role: .destructive) { remove(interview) }
+                                Button("Remove", role: .destructive) { remove(interview) }
                             }
                     }
                 }
@@ -321,22 +325,22 @@ struct Sidebar: View {
                 transcriber.remove(interview.id)
             }
         } message: { _ in
-            Text("Its transcript and corrections are deleted from the project. The recording stays where it is.")
+            Text("Deletes its transcript and corrections; the recording file stays.")
         }
         .safeAreaInset(edge: .bottom) {
             Button(action: add) {
                 HStack {
                     Label("Add Recording…", systemImage: "plus")
                     Spacer()
-                    Text("⇧⌘I").foregroundStyle(.tertiary)
+                    Text("⇧⌘I").foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Add Recording…")
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, Space.l)
+            .padding(.vertical, Space.row)
         }
     }
 
@@ -365,29 +369,56 @@ struct InterviewRow: View {
     @ObservedObject var document: ProjectDocument
     let interview: Interview
     let transcriber: Transcriber
+    /// Increased on a selected row, whose background is the accent colour.
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.xxs) {
             Text(interview.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            Text(state.text)
-                .font(.caption)
-                .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                .monospacedDigit()
-                .lineLimit(1)
-                // Cuts a long step's name in the middle, so its percent stays in view.
-                .truncationMode(.middle)
-            if let fraction = state.fraction {
-                ProgressView(value: fraction)
-                    .progressViewStyle(.linear)
-                    .controlSize(.mini)
+            // A long step's name is cut at its end; its percent stays in view.
+            HStack(spacing: 0) {
+                Text(state.text)
+                    .truncationMode(.tail)
+                if let fraction = state.fraction {
+                    Text(verbatim: " · " + ProgressDetail.percent(fraction))
+                        .fixedSize()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .monospacedDigit()
+            .lineLimit(1)
+            // Kept while a job runs, also through its steps that report no progress, so the row keeps its height.
+            if state.fraction != nil || transcriber.job(interview.id).map({ $0.kind != .laughter }) == true {
+                // Drawn rather than a ProgressView, which eases to each new value: it lagged the percent beside it and
+                // refilled from empty at each step. The height is a mini bar's.
+                Capsule()
+                    .fill(.quaternary)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { size in
+                            Capsule().fill(prominence == .increased ? Color.white : Color.accentColor)
+                                .frame(width: size.size.width * (state.fraction ?? 0))
+                        }
+                    }
+                    .frame(height: 6)
+                    .frame(height: 12)
+                    .opacity(state.fraction == nil ? 0 : 1)
+                    // The percent beside the step says it.
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, Space.xxs)
     }
 
-    /// Also what `rigo status` reports for the interview.
+    /// The line under the interview's name, also what `rigo status` reports for it: where it is, and the step's percent.
+    var line: String {
+        let state = state
+        return state.fraction.map { state.text + " · " + ProgressDetail.percent($0) } ?? state.text
+    }
+
+    /// Where the interview is, and how far its step has got: never all the way while it runs.
     var state: (text: String, isProblem: Bool, fraction: Double?) {
         if let failure = transcriber.failures[interview.id] {
             switch failure {
@@ -403,19 +434,18 @@ struct InterviewRow: View {
             case .downloading, .downloadingJudge, .downloadingCohere: step = String(localized: "Downloading speech models")
             case .downloadingCleanup: step = String(localized: "Downloading the cleanup model")
             case .downloadingSmoothing: step = String(localized: "Downloading the smoothing model")
-            case _ where job.kind == .dictionaryCheck: step = String(localized: "Checking the dictionary")
+            case _ where job.kind == .dictionaryCheck: step = String(localized: "Looking for dictionary terms")
             case _ where job.kind == .laughter: return (String(localized: "Finding laughter"), false, nil)
             case .preparing: step = String(localized: "Loading models")
             case .transcribing: step = String(localized: "Transcribing")
             case .retranscribing(nil): step = String(localized: "Loading Cohere Transcribe")
             case .retranscribing: step = String(localized: "Transcribing unclear passages again")
             case .findingSpeakers: step = String(localized: "Finding speakers")
-            case .checkingWords: step = String(localized: "Checking words")
+            case .checkingWords: step = String(localized: "Comparing with Apple’s recognizer")
             case .cleaningUp: step = String(localized: "Cleaning up")
             case .smoothing: step = String(localized: "Smoothing")
             }
-            let fraction = job.stage.fraction
-            return (fraction.map { step + " · " + ProgressDetail.percent($0) } ?? step, false, fraction)
+            return (step, false, job.stage.fraction.map { min($0, 0.99) })
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
@@ -440,19 +470,19 @@ struct Overview: View {
 
     var body: some View {
         let empty = document.project.interviews.isEmpty
-        VStack(spacing: 16) {
+        VStack(spacing: Space.l) {
             if !empty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(name).font(.largeTitle.weight(.semibold))
-                    Text(summary).font(.title3).foregroundStyle(.secondary)
+                    Text(summary).font(.title3).foregroundStyle(.secondary).monospacedDigit()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 12)
+                .padding(.bottom, Space.m)
             }
             dropZone(empty: empty)
         }
         .frame(maxWidth: empty ? 520 : 680)
-        .padding(40)
+        .padding(Space.page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: empty ? .center : .top)
         .background(Color(nsColor: Palette.paper))
     }
@@ -493,7 +523,7 @@ struct DropZone: View {
     @State private var targeted = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.s) {
             if doodle {
                 PencilWaveform(levels: Overview.doodleLevels, spans: Overview.doodle, duration: 200, progress: 1, height: 28)
                     .frame(width: 160)
@@ -508,7 +538,7 @@ struct DropZone: View {
                     return .handled
                 })
         }
-        .padding(24)
+        .padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
             SketchedOutline()
@@ -536,15 +566,16 @@ struct ProgressDetail: View {
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
     @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
-    @State private var height: CGFloat = 0
+    /// The height the title, waveform, steps and buttons need, so the window cannot cut off the buttons.
+    @State private var contentHeight: CGFloat = 0
 
     /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
     /// of the cleanup model.
     static let modelMegabytes = 830.0
     static let judgeMegabytes = 36.0
-    static let cohereMegabytes = 2421.0
-    static let cleanupMegabytes = 581.0
-    static let smoothingMegabytes = 5179.0
+    static let cohereMegabytes = 2400.0
+    static let cleanupMegabytes = 580.0
+    static let smoothingMegabytes = 5200.0
 
     enum Step: CaseIterable { case download, load, transcribe, words, retranscribe, speakers, cleanup, smooth, done }
     enum State { case todo, now, done, failed }
@@ -552,38 +583,44 @@ struct ProgressDetail: View {
     var body: some View {
         let transcript = document.project.transcripts[interview.id]
         let duration = interview.queued?.duration ?? transcript?.duration ?? 0
-        VStack(alignment: .leading, spacing: 0) {
-            Text(interview.title)
-                .font(.title2.weight(.semibold))
-            Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
-                .foregroundStyle(.secondary)
-                .padding(.top, 2)
-                .padding(.bottom, 24)
-            // Updated every second, so the time left counts down between reports.
-            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
-                        status(transcript)
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(steps, id: \.self) { step in
-                            row(step)
+        GeometryReader { proxy in
+            VStack(alignment: .leading, spacing: 0) {
+                Text(interview.title)
+                    .font(.title2.weight(.semibold))
+                Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
+                    .foregroundStyle(.secondary)
+                    .padding(.top, Space.xxs)
+                    .padding(.bottom, Space.xxl)
+                // Updated every second, so the time left counts down between reports.
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
+                            status(transcript)
                         }
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            ForEach(steps, id: \.self) { step in
+                                row(step)
+                            }
+                        }
+                        .padding(.top, Space.xxl)
                     }
-                    .padding(.top, 24)
                 }
+                actions
+                    .padding(.top, Space.xxl)
             }
-            actions
-                .padding(.top, 28)
+            .frame(maxWidth: 640, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .padding(.horizontal, Space.page)
+            // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
+            // is read in the same pass, so the first frame is in place. In a short window less, so the buttons stay in it.
+            .padding(.top, max(Space.page, min(proxy.size.height * 0.22, proxy.size.height - contentHeight - Space.page)))
+            .padding(.bottom, Space.page)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: 640, alignment: .leading)
-        .padding(.horizontal, 40)
-        // At a fixed height from the top, so steps and messages appearing below do not move the waveform.
-        .padding(.top, max(48, height * 0.22))
-        .padding(.bottom, 48)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        // Without the top padding that grows with the window, so the window can shrink to fit but never grows by itself.
+        .frame(minHeight: contentHeight + 2 * Space.page)
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage, initial: true) { _, stage in
             if let job { settings = (job.cohere, job.cleanup, job.smooth) }
@@ -663,12 +700,17 @@ struct ProgressDetail: View {
         }
     }
 
-    /// Under the waveform: how the transcription ended, why it stopped, or what it waits for. A blank line meanwhile, so
-    /// the steps below stay where they are.
+    /// Under the waveform: how the transcription ended, why it stopped, how far the step under way has got, or what it
+    /// waits for. A blank line meanwhile, so the steps below stay where they are.
     private func status(_ transcript: Transcript?) -> some View {
-        Text(statusText(transcript) ?? " ")
+        let text = statusText(transcript) ?? " "
+        return Text(text)
             .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
             .monospacedDigit()
+            // One line while it changes, so the steps below never move; a failure's message in full.
+            .lineLimit(failure == nil ? 1 : nil)
+            // With the step it is about, which the screen shows by the step's place in the list.
+            .accessibilityLabel(failure == nil ? current.map { title($0) + ", " + text } ?? text : text)
     }
 
     private func statusText(_ transcript: Transcript?) -> String? {
@@ -676,17 +718,17 @@ struct ProgressDetail: View {
             let checks = transcript.review.filter(\.mark.needsCheck).count
             let speakers = transcript.speakerCount
             return String(localized: "Done · \(speakers) speakers") + " · "
-                + (checks == 0 ? String(localized: "no marks") : String(localized: "\(checks) words to check"))
+                + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check"))
         }
         if let failure { return message(failure) }
-        guard job == nil else { return nil }
+        guard job == nil else { return caption() }
         if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
             return String(localized: "Waiting · starts after \(running.title)")
         }
         return String(localized: "Waiting")
     }
 
-    /// Under the step under way: how far it has got and how long it will take, in the same form for every step, such
+    /// The step under way: how far it has got and how long it will take, in the same form for every step, such
     /// as "37 % · about 2 min left"; or the model it loads before it can tell.
     private func caption() -> String? {
         guard failure == nil, let job else { return nil }
@@ -727,7 +769,7 @@ struct ProgressDetail: View {
             && (step == .words && transcript.map { $0.alternatives == nil } == true
                 || step == .cleanup && transcript.map { $0.cleanup == nil } == true
                 || step == .smooth && transcript.map { $0.smoothing == nil } == true)
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.row) {
             Group {
                 switch state {
                 case _ where skipped: Color.clear
@@ -744,26 +786,22 @@ struct ProgressDetail: View {
             }
             .frame(width: 16, height: 16)
             .alignmentGuide(.firstTextBaseline) { $0.height * 0.8 }
-            VStack(alignment: .leading, spacing: 2) {
+            // One line per step, the reason for a skipped one beside it, so no step moves when another finishes.
+            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                 Text(title(step))
                     .strikethrough(skipped)
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
+                    .layoutPriority(1)
                 if skipped {
-                    Group {
-                        if (step == .cleanup || step == .smooth) && transcript?.language == .german {
-                            Text("Model couldn’t be downloaded or loaded")
-                        } else {
-                            Text("Not available for this language yet")
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                if state == .now, let caption = caption() {
-                    Text(caption)
+                    let reason: LocalizedStringKey = (step == .cleanup || step == .smooth) && transcript?.language == .german
+                        ? "Model couldn’t be downloaded or loaded" : "Not available for this language yet"
+                    // Cut in a narrow window rather than wrapped, so the steps below stay where they are.
+                    Text(reason)
                         .font(.caption).foregroundStyle(.secondary)
-                        .monospacedDigit()
+                        .help(Text(reason))
                 }
             }
+            .lineLimit(1)
         }
         .font(.title3)
         .accessibilityElement(children: .combine)
@@ -776,7 +814,7 @@ struct ProgressDetail: View {
         case .transcribe: String(localized: "Transcribing")
         case .retranscribe: String(localized: "Transcribing unclear passages again")
         case .speakers: String(localized: "Finding speakers")
-        case .words: String(localized: "Checking words")
+        case .words: String(localized: "Comparing with Apple’s recognizer")
         case .cleanup: String(localized: "Cleaning up")
         case .smooth: String(localized: "Smoothing")
         case .done: String(localized: "Done")
@@ -794,7 +832,7 @@ struct ProgressDetail: View {
 
     @ViewBuilder
     private var actions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Space.s) {
             if transcriber.finished.contains(interview.id) {
                 Button { transcriber.dismissFinished(interview.id) } label: { KeyLabel("Open Transcript", key: "↩") }
                     .buttonStyle(.borderedProminent)
@@ -821,23 +859,20 @@ struct ProgressDetail: View {
         return try? await Task.detached(priority: .utility) { try Levels.load(url) }.value
     }
 
-    /// "2:37" for short recordings, "61 min" for long ones.
+    /// A recording's length on the clock, such as "2:37" or "1:01:12".
     nonisolated static func length(_ seconds: TimeInterval) -> String {
-        seconds < 600
-            ? Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
-            : String(localized: "\(Int((seconds / 60).rounded())) min")
+        Style.clock(seconds, duration: seconds)
     }
 
-    /// A total length: hours and minutes from 10 minutes on, minutes and seconds below.
+    /// A total length over interviews, cut off: hours and minutes from 10 minutes on, minutes and seconds below.
     static func total(_ seconds: TimeInterval) -> String {
         let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 600 ? [.hours, .minutes] : [.minutes, .seconds]
-        return Duration.seconds(seconds.rounded()).formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2))
+        return Duration.seconds(Int(seconds)).formatted(
+            .units(allowed: units, width: .condensedAbbreviated, maximumUnitCount: 2, fractionalPart: .hide(rounded: .down)))
     }
 
     static func progress(_ done: TimeInterval, of total: TimeInterval) -> String {
-        total < 600
-            ? String(localized: "\(length(done)) of \(length(total))")
-            : String(localized: "\(Int(done / 60)) of \(Int((total / 60).rounded())) min")
+        String(localized: "\(Style.clock(done, duration: total)) of \(length(total))")
     }
 
     /// How much of an interview's recording has played, such as "1:30 played", or "all played" once all its speech
@@ -846,22 +881,24 @@ struct ProgressDetail: View {
         let (played, toEnd) = interview.listening(to: transcript)
         if toEnd { return String(localized: "all played") }
         guard played >= 1 else { return nil }
-        // Whole minutes down, so it does not read as the whole length before it is.
-        return played < 600
-            ? String(localized: "\(length(played.rounded(.down))) played") : String(localized: "\(Int(played / 60)) min played")
+        return String(localized: "\(Style.clock(played, duration: transcript.duration)) played")
     }
 
-    /// "37 %", as the language writes it.
+    /// "37 %", as the language writes it, of work still running: rounded down and at most 99 %, so it never says 100 %
+    /// before the work is done.
     nonisolated static func percent(_ fraction: Double) -> String {
-        fraction.formatted(.percent.precision(.fractionLength(0)))
+        min(fraction, 0.99).formatted(.percent.precision(.fractionLength(0)).rounded(rule: .down))
     }
 
-    /// A download's size, such as "830 MB" or "2.42 GB".
+    /// A download's size, such as "830 MB" or "2.4 GB".
     static func size(_ megabytes: Double) -> String {
         Int64(megabytes * 1_000_000).formatted(.byteCount(style: .file))
     }
 
+    /// An estimate of the time left: seconds below a minute, then minutes, and hours from an hour on.
     static func remaining(_ seconds: Double) -> String {
-        seconds < 60 ? String(localized: "\(max(1, Int(seconds.rounded()))) s") : String(localized: "\(Int((seconds / 60).rounded())) min")
+        let rounded = seconds < 59.5 ? max(1, seconds.rounded()) : (seconds / 60).rounded() * 60
+        let units: Set<Duration.UnitsFormatStyle.Unit> = rounded < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(rounded).formatted(.units(allowed: units, width: .condensedAbbreviated, maximumUnitCount: 2))
     }
 }

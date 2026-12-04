@@ -1,0 +1,69 @@
+id: title-case
+valid:
+  - |
+    Button("Find and Replace…") { find(.showReplaceInterface) }
+  - |
+    Button("Remove…", role: .destructive) { remove(interview) }
+  - |
+    Button("Revert All \(corrections) Corrections") { revertAll() }
+  - |
+    Text("All Marks (\(count(.everything)))").tag(ReviewFilter.everything)
+  - |
+    Text("\(Int($0)) Seconds").tag($0)
+  - |
+    item("Replace with “\(transcript.matches[m].text)”") { accept() }
+  - |
+    item("Play from Here", key: "\r", modifiers: .command) { play() }
+  - |
+    Label("Add Recording…", systemImage: "plus")
+  - |
+    Button { open() } label: { KeyLabel("Open Transcript", key: "↩") }
+  - |
+    CommandMenu("Playback") { Button("Back 3 Seconds") { skip() } }
+  - |
+    menu.addItem(withTitle: String(localized: "Use Selection for Find"), action: nil, keyEquivalent: "")
+  - |
+    item(String(localized: "Remove Laughter")) { remove() }
+  - |
+    Toggle("Show original transcript", isOn: $showsOriginal)
+  - |
+    Text("No marks left.")
+  - |
+    Button(action: { status = "still running here" }) { Text("Go") }
+  - |
+    Picker("Show", selection: $filter) { Text("Review").tag(1) }
+  - |
+    Button(key: "a few words") { go() }
+  - |
+    Label("iPhone and iPad", systemImage: "x")
+invalid:
+  - |
+    Button { open() } label: { KeyLabel("Open transcript", key: "↩") }
+  - |
+    Button("Revert all \(corrections) corrections") { revertAll() }
+  - |
+    Button("Revert All \(corrections) corrections") { revertAll() }
+  - |
+    Text("All marks (\(count(.everything)))").tag(ReviewFilter.everything)
+  - |
+    Text("Uncertain words (\(n))")
+        .tag(filter)
+  - |
+    Button("Try again") { retry() }
+  - |
+    Button(
+        "Remove it",
+        role: .destructive
+    ) { remove() }
+  - |
+    Menu("Find options") {}
+  - |
+    Label("Add recording", systemImage: "plus")
+  - |
+    item("Dismiss suggestion") { dismiss() }
+  - |
+    item(String(localized: "Remove laughter")) { remove() }
+  - |
+    alert.addButton(withTitle: String(localized: "Not now"))
+  - |
+    choices.addItem(ClosureMenuItem(title: String(localized: "New speaker")) { assign() })

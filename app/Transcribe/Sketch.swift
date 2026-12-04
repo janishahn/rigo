@@ -2,19 +2,19 @@ import SwiftUI
 import TranscribeKit
 
 /// The app's colours. Controls use the system's; these are for what the design draws: the page, the speakers and
-/// the uncertain words.
+/// the marks.
 enum Palette {
     /// The transcript's page: a warm off-white, a warm near-black in Dark Mode.
     static let paper = NSColor(light: 0xFAF9F6, dark: 0x1B1A18)
-    /// Uncertain words, and nothing else.
+    /// Uncertain words and words heard differently, and nothing else.
     static let attention = NSColor(light: 0xB27A12, dark: 0xE0A83A)
     /// Speaker colours: terracotta, moss, plum, teal, rose and olive. Blue is left to the accent, so a speaker never
     /// looks like a control.
     /// As many as `Transcript.colorCount`.
     static let speakers: [NSColor] = [
-        NSColor(light: 0xB5622B, dark: 0xE0925A), NSColor(light: 0x4A8A63, dark: 0x7DBB8C),
-        NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2E8585, dark: 0x5DBABA),
-        NSColor(light: 0xA85870, dark: 0xD08AA0), NSColor(light: 0x7D8A3A, dark: 0xAEB964),
+        NSColor(light: 0xAB5C29, dark: 0xE0925A), NSColor(light: 0x437D59, dark: 0x7DBB8C),
+        NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2B7D7D, dark: 0x5DBABA),
+        NSColor(light: 0xA85870, dark: 0xD08AA0), NSColor(light: 0x6B7632, dark: 0xAEB964),
     ]
     static let speakerColorNames = [
         String(localized: "Terracotta"), String(localized: "Moss"), String(localized: "Plum"), String(localized: "Teal"),
@@ -34,6 +34,39 @@ enum Palette {
         let first = speakers.indices.max { distance($0) < distance($1) } ?? 0
         return (0..<count).map { ($0 + first) % speakers.count }
     }
+
+    /// A mark's ink, the same in the transcript and the Review list: words to check in amber or graphite, changes in
+    /// a light pencil.
+    static func ink(_ kind: Mark.Kind) -> NSColor {
+        switch kind {
+        case .uncertain, .heard: attention
+        case .suggestion: .secondaryLabelColor
+        case .correction: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
+        case .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.16)
+        }
+    }
+}
+
+/// Padding and stack spacing, by role (DESIGN.md, Spacing).
+enum Space {
+    /// Between stacked lines of one item; a list row's vertical padding.
+    static let xxs: CGFloat = 2
+    /// An icon and its label; a capsule's vertical padding.
+    static let xs: CGFloat = 4
+    /// Between controls in a row and items in a small group.
+    static let s: CGFloat = 8
+    /// A list row's horizontal padding, and the leading of a section label over the rows.
+    static let row: CGFloat = 10
+    /// Between rows of a form or steps of a list.
+    static let m: CGFloat = 12
+    /// The inset of a panel or popover.
+    static let l: CGFloat = 16
+    /// The inset of a sheet or window; between groups in it.
+    static let xl: CGFloat = 20
+    /// Between sections.
+    static let xxl: CGFloat = 24
+    /// A page's outer margin.
+    static let page: CGFloat = 40
 }
 
 extension NSColor {
@@ -137,9 +170,10 @@ struct RecordingProgress: View {
     static let height: CGFloat = 48
 
     var body: some View {
-        let levels = levels ?? Array(repeating: 0.04, count: 400)
+        // Nothing while the recording is read: a flat placeholder would be drawn at full height.
+        let levels = levels ?? []
         let ink = Color.primary.opacity(0.8)
-        VStack(spacing: 6) {
+        VStack(spacing: Space.xs) {
             ZStack(alignment: .topLeading) {
                 switch phase {
                 case .done(let spans):
@@ -196,8 +230,8 @@ struct MinuteTicks: View {
                 context.stroke(
                     Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: 5)) },
                     with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
-                let label = step < 60 ? Duration.seconds(t).formatted(.time(pattern: .minuteSecond)) : "\(Int(t / 60)) min"
-                context.draw(Text(label).font(.caption2).monospacedDigit().foregroundStyle(.tertiary), at: CGPoint(x: x, y: 14))
+                let label = Style.clock(t, duration: duration)
+                context.draw(Text(label).font(.caption).monospacedDigit().foregroundStyle(.secondary), at: CGPoint(x: x, y: 14))
                 t += step
             }
         }
@@ -321,18 +355,19 @@ struct SketchedCross: View {
 
 /// A pencil circle going round, for the step in progress.
 struct SketchedCircle: View {
-    @State private var turn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Canvas { context, size in
-            context.stroke(
-                Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
-                style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        // Turned by the clock, not by an animation, which would also animate the circle's first layout.
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let turn = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
+            Canvas { context, size in
+                context.stroke(
+                    Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            }
+            .rotationEffect(.degrees(turn * 360))
         }
-        .rotationEffect(.degrees(turn ? 360 : 0))
-        .animation(reduceMotion ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false), value: turn)
-        .onAppear { turn = true }
     }
 
     /// A circle drawn by hand, from the top clockwise.

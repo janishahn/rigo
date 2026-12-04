@@ -1,0 +1,57 @@
+id: spacing-scale
+language: swift
+severity: error
+message: >-
+  Padding, stack spacing, `Spacer(minLength:)` and `EdgeInsets` take a `Space` step: xxs 2, xs 4, s 8, row 10, m 12,
+  l 16, xl 20, xxl 24 or page 40.
+note: >-
+  `Space` is in Sketch.swift; pick the step for the gap's role, as in `.padding(Space.row)` for 10. Zero needs no
+  step. Sizes of drawn things (waveform heights, mark offsets, the margin) are not spacing and are not checked. For an
+  optical one-off, say why in a comment and put `// ast-grep-ignore: spacing-scale` on the line above it.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+rule:
+  kind: value_argument
+  has:
+    field: value
+    any:
+      - kind: integer_literal
+      - kind: real_literal
+      - kind: prefix_expression
+        has:
+          any:
+            - kind: integer_literal
+            - kind: real_literal
+  not:
+    any:
+      - has:
+          field: value
+          regex: ^0(\.0)?$
+      # `String.padding(toLength:withPad:startingAt:)` pads text, not a view.
+      - inside:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            has:
+              field: name
+              regex: ^toLength$
+  any:
+    - has:
+        field: name
+        regex: ^(spacing|horizontalSpacing|verticalSpacing|minLength)$
+    - inside:
+        kind: value_arguments
+        inside:
+          kind: call_suffix
+          follows:
+            any:
+              - regex: ^EdgeInsets$
+              - kind: navigation_expression
+                has:
+                  field: suffix
+                  has:
+                    field: suffix
+                    regex: ^padding$

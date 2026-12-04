@@ -26,53 +26,53 @@ struct StartView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.row) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .frame(width: 44, height: 44)
                 Text("Rigo")
                     .font(.title2.weight(.semibold))
             }
-            .padding(.bottom, 20)
+            .padding(.bottom, Space.xl)
             DropZone(
                 title: "Drop recordings here",
                 detail: "Starts a new project. Or [choose files…](transcribe:choose)",
                 doodle: true, choose: { choosing = true }, drop: start)
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Still Transcribing")
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text("Still transcribing")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, 10)
-                        .padding(.bottom, 4)
+                        .padding(.leading, Space.row)
+                        .padding(.bottom, Space.xs)
                     ForEach(transcribing, id: \.key) { project in
                         TranscribingRow(project: project.value)
                     }
                 }
-                .padding(.top, 22)
+                .padding(.top, Space.xxl)
             }
             if !recents.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recent Projects")
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text("Recent projects")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, 10)
-                        .padding(.bottom, 4)
+                        .padding(.leading, Space.row)
+                        .padding(.bottom, Space.xs)
                     ForEach(recents, id: \.self) { url in
                         RecentRow(url: url) { open(url) }
                     }
                 }
-                .padding(.top, 22)
+                .padding(.top, Space.xxl)
             }
             HStack {
                 Button("Open Project…") { NSDocumentController.shared.openDocument(nil) }
                     .buttonStyle(.link)
                 Spacer()
             }
-            .padding(.top, 14)
+            .padding(.top, Space.m)
         }
-        .padding(EdgeInsets(top: 40, leading: 40, bottom: 28, trailing: 40))
+        .padding(EdgeInsets(top: Space.page, leading: Space.page, bottom: Space.xxl, trailing: Space.page))
         .frame(width: 640)
         .background(Color(nsColor: Palette.paper))
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
@@ -103,9 +103,9 @@ private struct TranscribingRow: View {
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.row) {
             Button(action: project.show) {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.row) {
                     Image(nsImage: NSWorkspace.shared.icon(for: .rigoProject))
                         .resizable()
                         .frame(width: 20, height: 20)
@@ -116,17 +116,17 @@ private struct TranscribingRow: View {
                         .monospacedDigit()
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    Spacer(minLength: 12)
+                    Spacer(minLength: Space.m)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             Button("Stop", action: project.close)
                 .controlSize(.small)
-                .help("Stops transcribing and closes the project. Unfinished transcriptions resume when you reopen it.")
+                .help("Closes the project; the rest resumes when you reopen it.")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, Space.row)
+        .padding(.vertical, Space.xs)
         .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .onHover { hovering = $0 }
     }
@@ -138,7 +138,7 @@ private struct TranscribingRow: View {
             ?? interviews.filter({ $0.queued != nil }).min(by: { $0.added < $1.added })
         else { return "" }
         let row = InterviewRow(document: project.document, interview: interview, transcriber: project.transcriber)
-        return "\(interview.title) · \(row.state.text)"
+        return "\(interview.title) · \(row.line)"
     }
 }
 
@@ -150,7 +150,7 @@ private struct RecentRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.row) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                     .resizable()
                     .frame(width: 20, height: 20)
@@ -160,15 +160,15 @@ private struct RecentRow: View {
                 Text("\(Text(url.deletingPathExtension().lastPathComponent).fontWeight(.semibold))\(folder)")
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Spacer(minLength: 12)
+                Spacer(minLength: Space.m)
                 if let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
                     Text(modified, format: .relative(presentation: .named))
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, Space.row)
+            .padding(.vertical, Space.xs)
             .contentShape(Rectangle())
             .background(hovering ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
