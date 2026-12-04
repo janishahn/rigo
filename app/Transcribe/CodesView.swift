@@ -37,15 +37,10 @@ struct CodesView: View {
                         CodeOutline(
                             document: document, rows: rows(of: project), selection: $selected, adding: $adding, delete: askToDelete)
                         Divider()
-                        HStack(spacing: Space.s) {
-                            // Beside the selected code, as Finder makes a folder where the user is.
-                            Button {
-                                adding = NewCode(parent: selected.flatMap { project.code($0)?.parent })
-                            } label: {
-                                Label("New Code", systemImage: "plus")
-                            }
-                            Spacer()
-                            guideButton
+                        // New Code shows only its icon where both names do not fit, as German's do not.
+                        ViewThatFits(in: .horizontal) {
+                            footer(newCodeStyle: .titleAndIcon)
+                            footer(newCodeStyle: .iconOnly)
                         }
                         .buttonStyle(.borderless)
                         .padding(.horizontal, Space.row)
@@ -85,6 +80,22 @@ struct CodesView: View {
             guard let id = editor.interview, selection != .interview(id) else { return }
             editor.playback.close()
             editor.interview = nil
+        }
+    }
+
+    private func footer(newCodeStyle: some LabelStyle) -> some View {
+        HStack(spacing: Space.s) {
+            // Beside the selected code, as Finder makes a folder where the user is.
+            Button {
+                adding = NewCode(parent: selected.flatMap { document.project.code($0)?.parent })
+            } label: {
+                Label("New Code", systemImage: "plus")
+                    .labelStyle(newCodeStyle)
+            }
+            .help("New Code")
+            Spacer()
+            guideButton
+                .fixedSize()
         }
     }
 

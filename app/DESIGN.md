@@ -198,7 +198,8 @@ been read there is no waveform: its place stays empty at its full height, and no
 ## Codes and the guide
 
 - **Layout.** The codebook is an outline 250 pt wide on the control background, with New Code and the guide's button
-  at its foot; beside it, on paper, the selected code, as its passages are the transcript's words.
+  at its foot, New Code as its icon alone where both names do not fit, as the German ones do not; beside it, on paper,
+  the selected code, as its passages are the transcript's words.
 - **The outline** is AppKit's, in the source list style, as Finder lists folders: SwiftUI's cannot drop between rows of
   different levels. Each code has its name and, at the trailing edge, its number of passages with monospaced digits:
   passages with the code or one of its subcodes, each once, the number the code's list shows with All Subcodes, Code
