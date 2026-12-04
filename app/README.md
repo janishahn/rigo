@@ -218,6 +218,11 @@ to mark: measured against human transcripts, up to 3 in 4 gaps of 3 s or more be
 had missed. With several transcribed interviews, all of them can be exported into a folder at once; existing files are
 not overwritten.
 
+In a project with codes, Export (in Codes and Table too) also writes the coding as Word files: every code's passages,
+each cited by its interview and its turn's number in the transcript's export with Dresing & Pehl's numbers, with its note; the
+codebook with definitions and examples; and the table, each interview with its facts, case summary and summaries.
+Their headings are in German where at least half of the transcripts are German, in English otherwise.
+
 ## Requirements
 
 - An Apple Silicon Mac with macOS 26 or later

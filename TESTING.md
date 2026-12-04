@@ -53,8 +53,9 @@ commands.
      Transcribe, its earlier name, kept.
    - `CommandLinePlaces` reads paragraph, word, speaker, laugh, code and fact addresses as `rigo` does, in process, and
      a passage's text and where the guide's questions are asked as it reports them.
-   - `ExportProperties` checks the subtitles of randomly edited transcripts, and that the paragraph numbers Codes cites
-     are the turns' numbers in the export numbered for citation.
+   - `ExportProperties` checks the subtitles of randomly edited transcripts, and the coding exports of randomly coded
+     projects: every passage under each of its codes, cited by its turn's number in the export numbered for citation,
+     also after a correction emptied a paragraph, and no separator or label left without its value.
    - `CodingMarginLayout` checks the coding margin on random brackets and names: brackets in one lane never share a
      line, each takes the nearest free lane, a group's lanes do not depend on what is above it, and names never cover
      each other; and what Code Selection… offers.

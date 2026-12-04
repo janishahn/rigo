@@ -33,6 +33,8 @@ public enum Export {
     }
 
     public struct Paragraph: Sendable {
+        /// Its index in the transcript's `paragraphs`.
+        public var index: Int
         public var speaker: String
         /// Whether a new speaker starts talking here.
         public var startsTurn: Bool
@@ -64,7 +66,7 @@ public enum Export {
                 .trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty, let first = words.first else { continue }
             out.append(Paragraph(
-                speaker: name(paragraph.speaker), startsTurn: paragraph.speaker != previous, start: first.start, text: text,
+                index: p, speaker: name(paragraph.speaker), startsTurn: paragraph.speaker != previous, start: first.start, text: text,
                 words: words))
             previous = paragraph.speaker
         }

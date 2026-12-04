@@ -4,10 +4,11 @@ import TranscribeKit
 import UniformTypeIdentifiers
 
 /// The export sheet: a format, transcription rules or which paragraphs get their time,
-/// optionally every transcribed interview at once, and the start of the file as a preview.
+/// optionally every transcribed interview at once, and the start of the file as a preview; or, in a project with codes,
+/// a Word file of its coding. Without an interview (in Codes and Table) only the coding.
 struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
-    let id: UUID
+    let id: UUID?
     @Environment(\.dismiss) private var dismiss
     @AppStorage("exportFormat") private var format = Export.Format.word
     @AppStorage("exportTimestamps") private var timestamps = Export.Timestamps.paragraph
@@ -15,31 +16,38 @@ struct ExportSheet: View {
     @AppStorage("exportNumbers") private var numbers = true
     @AppStorage("exportTurnTimes") private var turnTimes = true
     @State private var all = false
+    /// The coding chosen, or nil for the transcript in `format`.
+    @State private var coding: Export.Coding?
+
+    init(document: ProjectDocument, id: UUID?, coding: Export.Coding? = nil) {
+        self.document = document
+        self.id = id
+        _coding = State(initialValue: id == nil ? coding ?? .passages : coding)
+    }
+
+    private enum Choice: Hashable {
+        case transcript(Export.Format)
+        case coding(Export.Coding)
+    }
 
     var body: some View {
         let project = document.project
         let transcribed = project.interviews.filter { project.transcripts[$0.id] != nil }
         VStack(alignment: .leading, spacing: Space.l) {
-            Text("Export \(project.interviews.first { $0.id == id }?.title ?? "")")
-                .font(.headline)
-            HStack(alignment: .top, spacing: Space.xl) {
-                List(selection: Binding(get: { format }, set: { if let new = $0 { format = new } })) {
-                    ForEach(Export.Format.allCases, id: \.self) { format in
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(Self.name(format))
-                            Text(Self.detail(format)).font(.caption).foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, Space.xxs)
-                        .tag(format)
-                    }
+            Group {
+                if let coding {
+                    Text("Export \(String(localized: Self.name(coding)))")
+                } else {
+                    Text("Export \(project.interviews.first { $0.id == id }?.title ?? "")")
                 }
-                .listStyle(.sidebar)
-                .scrollDisabled(true)
-                .frame(width: 180, height: 250)
+            }
+            .font(.headline)
+            HStack(alignment: .top, spacing: Space.xl) {
+                choices
                 VStack(alignment: .leading, spacing: Space.m) {
-                    // Subtitles carry their own times and follow no rules. The options stay laid out, so the sheet keeps
-                    // its height.
-                    let subtitles = format == .subtitles
+                    // Subtitles carry their own times and follow no rules, nor does coding. The options stay laid out,
+                    // so the sheet keeps its height.
+                    let subtitles = format == .subtitles || coding != nil
                     Group {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
                             GridRow {
@@ -82,7 +90,7 @@ struct ExportSheet: View {
                         }
                         .pickerStyle(.radioGroup)
                         .horizontalRadioGroupLayout()
-                        if ruleSet != .none, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
+                        if ruleSet != .none, let id, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
                             Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -94,6 +102,9 @@ struct ExportSheet: View {
                     .accessibilityHidden(subtitles)
                     if transcribed.count > 1 {
                         Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
+                            .opacity(coding == nil ? 1 : 0)
+                            .disabled(coding != nil)
+                            .accessibilityHidden(coding != nil)
                     }
                     ScrollView {
                         Text(preview)
@@ -112,19 +123,69 @@ struct ExportSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Export…") { export(all ? transcribed : transcribed.filter { $0.id == id }) }
-                    .keyboardShortcut(.defaultAction)
+                Button("Export…") {
+                    if let coding { export(coding) } else { export(all ? transcribed : transcribed.filter { $0.id == id }) }
+                }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(Space.xl)
         .frame(width: 680)
     }
 
+    /// The formats of the interview's transcript, and the coding where the project has codes.
+    private var choices: some View {
+        let selection = Binding<Choice?>(
+            get: { coding.map(Choice.coding) ?? .transcript(format) },
+            set: {
+                switch $0 {
+                case .transcript(let new)?:
+                    format = new
+                    coding = nil
+                case .coding(let new)?: coding = new
+                case nil: break
+                }
+            })
+        let coded = !document.project.codes.isEmpty
+        let formats = ForEach(Export.Format.allCases, id: \.self) { format in
+            row(Self.name(format), Self.detail(format)).tag(Choice.transcript(format))
+        }
+        return List(selection: selection) {
+            if !coded {
+                formats
+            } else {
+                if id != nil { Section("Transcript") { formats } }
+                Section("Coding") {
+                    ForEach(Export.Coding.allCases, id: \.self) { coding in
+                        row(Self.name(coding), ".docx").tag(Choice.coding(coding))
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .scrollDisabled(true)
+        .frame(width: 180, height: coded ? 330 : 250)
+    }
+
+    private func row(_ name: LocalizedStringResource, _ detail: LocalizedStringResource) -> some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(name)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, Space.xxs)
+    }
+
     /// The file's first lines; a Word file shows its text.
     private var preview: String {
-        guard let transcript = document.project.transcripts[id] else { return "" }
-        return Export.text(of: transcript, as: format, timestamps: timestamps, rules: rules)
-            .split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n")
+        let text: String
+        if let coding {
+            text = Export.text(of: document.project, coding)
+        } else if let id, let transcript = document.project.transcripts[id] {
+            text = Export.text(of: transcript, as: format, timestamps: timestamps, rules: rules)
+        } else {
+            return ""
+        }
+        return text.split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n")
     }
 
     private enum RuleSet: String {
@@ -163,6 +224,21 @@ struct ExportSheet: View {
         guard panel.runModal() == .OK, let folder = panel.url else { return }
         for file in files {
             write(file.transcript, to: Self.unused(folder.appending(path: file.name)), format: format, timestamps: timestamps, rules: rules)
+        }
+    }
+
+    /// Asks where to put the coding's Word file, and writes it.
+    private func export(_ coding: Export.Coding) {
+        let project = document.project
+        dismiss()
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(String(localized: Self.name(coding))).docx"
+        panel.allowedContentTypes = [Self.type(.word)]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Self.data(of: project, coding).write(to: url)
+        } catch {
+            NSAlert(error: error).runModal()
         }
     }
 
@@ -207,6 +283,49 @@ struct ExportSheet: View {
         }
         return try out.data(
             from: NSRange(location: 0, length: out.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
+    }
+
+    /// A Word file of a project's coding in the transcript export's font: codes and interviews as headings, each passage
+    /// under the line that says where it is, its note in italics.
+    static func data(of project: Project, _ coding: Export.Coding) throws -> Data {
+        // ast-grep-ignore: fixed-font-size
+        let body = NSFont(name: "Arial", size: 11) ?? .systemFont(ofSize: 11)
+        let fonts = NSFontManager.shared
+        let bold = fonts.convert(body, toHaveTrait: .boldFontMask)
+        let out = NSMutableAttributedString()
+        for block in Export.blocks(of: project, coding) {
+            let style = NSMutableParagraphStyle()
+            var font = body
+            switch block.kind {
+            case .title:
+                font = fonts.convert(bold, toSize: 16)
+                style.paragraphSpacing = 12
+            case .heading(let level):
+                font = fonts.convert(bold, toSize: level == 1 ? 14 : level == 2 ? 12 : 11)
+                style.paragraphSpacingBefore = 14
+                style.paragraphSpacing = 4
+            case .source:
+                font = bold
+                style.paragraphSpacingBefore = 8
+                style.paragraphSpacing = 2
+            case .note:
+                font = fonts.convert(body, toHaveTrait: .italicFontMask)
+                style.paragraphSpacing = 4
+            case .text, .detail:
+                style.paragraphSpacing = 4
+            }
+            out.append(NSAttributedString(string: block.text + "\n", attributes: [.font: font, .paragraphStyle: style]))
+        }
+        return try out.data(
+            from: NSRange(location: 0, length: out.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.officeOpenXML])
+    }
+
+    static func name(_ coding: Export.Coding) -> LocalizedStringResource {
+        switch coding {
+        case .passages: "Passages by Code"
+        case .codebook: "Codebook"
+        case .table: "Table"
+        }
     }
 
     static func name(_ format: Export.Format) -> LocalizedStringResource {

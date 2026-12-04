@@ -105,13 +105,20 @@ final class Edits {
         let date: Date
         let before: InterviewState
         var after: InterviewState
-        /// The paragraph (its first word) the user is typing in, while typing there adds to this entry.
-        var typing: Int?
+        /// What the user is typing in, while typing there adds to this entry.
+        var typing: Typing?
 
         /// The name in the Edit menu.
         var title: String {
             actor == .agent ? String(localized: "\(name) (Agent)") : name
         }
+    }
+
+    /// Where typing adds to one entry: a paragraph, by its first word; a summary, by its main code; the case summary.
+    enum Typing: Equatable {
+        case paragraph(Int)
+        case summary(UUID)
+        case caseSummary
     }
 
     struct History {

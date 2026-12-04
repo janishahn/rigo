@@ -61,6 +61,14 @@ gives the idea in a paragraph; this file holds the rules.
   inside a sentence that has to stand out. No other weights.
 - Every number that changes in place, such as a clock, a percent, the time left or a count, uses `.monospacedDigit()`,
   so the text around it does not move.
+- **Word files** are in Arial 11, bold for a speaker's line and a passage's source, italic for a passage's note. The
+  coding exports (Passages by Code, Codebook, Table) set their title at 16 pt bold and headings at 14 (a main code, an
+  interview) and 12 (a subcode, a main code under an interview) bold. Their words are in the transcripts' language, as
+  laughter tags are, not the app's: German where at least half of the project's transcripts are. A passage is cited
+  after its interview's title and paragraph, "Zeitzeugin, Abs. 4" ("para. 4" in English, "4–5" over two), numbered as
+  Codes numbers them: the turn's number in the transcript's export with Dresing & Pehl's numbers.
+  Codes carry their place in the outline ("1.2 Belastung"). A missing value leaves out its line, never a separator or
+  label without it.
 
 ## Spacing
 
@@ -145,6 +153,37 @@ value off the scale that only looks right in one place carries an ignore comment
 - **Questions.** With a guide, a pull-down button at the right of the interview's header lists the guide's questions:
   the number, the question on one line cut at a word, and at the right the time it is asked. A question not asked is
   disabled. Choosing one puts the caret at the start of the paragraph that asks it and scrolls there.
+
+## The table
+
+The Table compares interviews by main code (`CodingTable.swift`).
+
+- **Layout.** One row per interview in the sidebar's order, under its column headings: Interview, the facts, Case
+  Summary, then each main code in the codebook's order. Interview and facts stay in place while Case Summary and the
+  codes scroll sideways with their headings; a line marks where the pinned columns end. Columns have fixed widths
+  (interview 170 pt, fact 110, case summary 200, code 160) and every row is 80 pt, room for a count and three lines of
+  summary, so rows keep their height whatever they hold. A heading takes two lines; an interview's name one, cut in
+  the middle, as names often differ at their end; both show the whole name as a tooltip.
+- **Surface.** The table is on the paper, as its cells are the user's writing; the pane under it keeps the window's
+  background. Lines between rows only, in the separator colour.
+- **Cells.** A code's cell: how many of the interview's passages have the code or one of its subcodes, in `.subheadline`
+  with monospaced digits in the secondary colour, "–" for none; under it the summary's first three lines in
+  `.callout`. The case summary shows its first four lines, a fact its value in the secondary colour.
+- **Selection.** One cell, chosen by a click or the arrow keys, has a 2 pt border: the accent colour while the table
+  has the keyboard, the secondary colour while the summary under it has. Return writes in the cell: a fact's value in
+  place (Return saves it, Esc leaves it as it was; clicking a selected fact's cell does the same), a summary in the
+  pane; Esc in the summary goes back to the table. A double click on an interview's name opens its transcript.
+- **Pane.** Selecting a code's cell or a case summary opens a 240 pt pane under the table, so the table keeps its
+  width. For a code: on the left, 380 pt wide, the interview and the code, the number of passages, and each passage
+  with its play button and time on the clock (Pause while it plays), its subcodes after " · " and its first three lines; its context menu
+  has Show in Transcript. On the right the Summary, or the Case Summary, to write. What is typed is stored as it is
+  typed; typing in one summary adds to one step of the interview's history until the keyboard leaves it or another
+  cell is selected, as typing in a paragraph does.
+- **Facts.** New Fact… is in the bar above the table; a fact's heading has Rename Fact… and Delete Fact in its context
+  menu. Both name the fact in a popover with Return to confirm. Deleting is a step Undo takes back, so it asks nothing.
+- **Groups.** Group By, in the bar, groups the rows by a fact: a line with the value and the number of interviews,
+  values in order and "No Group" last.
+- **Empty.** Without codes the Table shows "No Codes" and Show Codes.
 
 ## The waveform
 
@@ -320,6 +359,7 @@ where they quote the windows.
 | Summary                            | Zusammenfassung                       |                                 | the text the user writes in one table cell (one interview, one main code) |
 | Case Summary                       | Fallzusammenfassung                   |                                 | the user's text about a whole interview (a column of the table) |
 | Fact                               | Merkmal                               |                                 | a per-interview value such as Group or Age; the project defines which facts exist |
+| Passages by Code, Codebook         | Textstellen nach Codes, Codebuch      |                                 | the Word exports of every code's passages and of the codes with their definitions and examples; the table's is Table |
 | Guide                              | Leitfaden                             |                                 | the interview guide's questions, pasted once per project |
 | Questions                          | Fragen                                |                                 | the pop-up listing the guide's questions in an interview |
 | Code Selection…                    | Auswahl codieren …                    |                                 | the command that opens the coding popover |
