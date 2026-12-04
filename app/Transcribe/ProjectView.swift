@@ -566,6 +566,8 @@ struct ProgressDetail: View {
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
     @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
+    /// The height the title, waveform, steps and buttons need, so the window cannot cut off the buttons.
+    @State private var contentHeight: CGFloat = 0
 
     /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
     /// of the cleanup model.
@@ -608,14 +610,17 @@ struct ProgressDetail: View {
                     .padding(.top, Space.xxl)
             }
             .frame(maxWidth: 640, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             .padding(.horizontal, Space.page)
             // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
-            // is read in the same pass, so the first frame is in place, and asks for no minimum height that would make the
-            // window taller.
+            // is read in the same pass, so the first frame is in place.
             .padding(.top, max(Space.page, proxy.size.height * 0.22))
             .padding(.bottom, Space.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        // Without the top padding that grows with the window, so the window can shrink to fit but never grows by itself.
+        .frame(minHeight: contentHeight + 2 * Space.page)
         .background(Color(nsColor: Palette.paper))
         .onChange(of: job?.stage, initial: true) { _, stage in
             if let job { settings = (job.cohere, job.cleanup, job.smooth) }
