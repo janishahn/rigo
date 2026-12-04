@@ -163,12 +163,17 @@ final class Updater {
         }
         switch state {
         case .ready(_, let app):
-            // Unsaved documents are reviewed first, so a quit the user stops there leaves no update to install at
-            // the next Quit; then the quit asks nothing more about them.
-            projects = OpenProjects.shared.windows.values.filter { !$0.transcriber.windowClosed }.compactMap(\.url)
+            // Asked before the review of unsaved documents, which may close a project and so stop its transcription.
+            let transcribing = OpenProjects.shared.windows.values.filter { $0.transcriber.transcribing }
+            guard AppDelegate.confirmStopping(Array(transcribing), relaunch: true) else { return }
+            // Unsaved documents are reviewed next, so a quit the user stops there leaves no update to install at the
+            // next Quit; then the quit asks nothing more. The projects to open again are those open now, which the
+            // review may close, and those it saved for the first time.
+            let open = Self.openProjects()
             reviewer = Reviewer { [self] reviewed in
                 reviewer = nil
                 guard reviewed else { return }
+                projects = Array(Set(open + Self.openProjects()))
                 relaunching = app
                 NSApp.terminate(nil)
             }
@@ -195,9 +200,20 @@ final class Updater {
         UserDefaults.standard.set(release.version, forKey: Self.dismissedKey)
     }
 
-    /// The user stopped the quit that Update and Relaunch asked for.
-    func cancelRelaunch() {
-        relaunching = nil
+    /// Downloads an available update when the setting is switched on, and stops a download in the background when it
+    /// is switched off.
+    func automaticChanged() {
+        if Self.automatic {
+            downloadIfAutomatic()
+        } else if case .downloading(let release, _, relaunches: false) = state {
+            task?.cancel()
+            state = .available(release)
+        }
+    }
+
+    /// The projects open in windows.
+    private static func openProjects() -> [URL] {
+        OpenProjects.shared.windows.values.filter { !$0.transcriber.windowClosed }.compactMap(\.url)
     }
 
     /// Replaces this app with the checked one, before the app quits; on failure the notice says why. The checked app

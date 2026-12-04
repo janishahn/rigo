@@ -64,31 +64,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Updater.shared.start() }
     }
 
-    /// Quitting stops the projects the user closed while they transcribe, so it asks first; relaunching for an update
-    /// stops every project that transcribes, and then replaces the app.
+    /// Quitting stops the projects the user closed while they transcribe, so it asks first. Relaunching for an update
+    /// asked already (`Updater.update`), and replaces the app.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let updating = Updater.shared.relaunching != nil
-        let stopping = OpenProjects.shared.windows.values.filter {
-            updating ? $0.transcriber.transcribing : $0.transcriber.windowClosed
-        }
-        if !stopping.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = updating
-                ? String(localized: "Relaunch and stop transcribing?") : String(localized: "Quit and stop transcribing?")
-            let names = stopping.map(\.name).sorted().formatted(.list(type: .and))
-            alert.informativeText = String(
-                localized: "Still transcribing: \(names). Unfinished transcriptions resume when you reopen the project.")
-            alert.addButton(withTitle: updating ? String(localized: "Relaunch") : String(localized: "Quit"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            guard alert.runModal() == .alertFirstButtonReturn else {
-                Updater.shared.cancelRelaunch()
-                return .terminateCancel
-            }
-        }
-        if updating {
+        if Updater.shared.relaunching != nil {
             do { try Updater.shared.install() } catch { return .terminateCancel }
+            return .terminateNow
         }
-        return .terminateNow
+        let closed = OpenProjects.shared.windows.values.filter { $0.transcriber.windowClosed }
+        return Self.confirmStopping(Array(closed), relaunch: false) ? .terminateNow : .terminateCancel
+    }
+
+    /// Asks whether to stop the projects that transcribe; true when there are none or the user agrees.
+    static func confirmStopping(_ projects: [OpenProjects.Window], relaunch: Bool) -> Bool {
+        guard !projects.isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = relaunch
+            ? String(localized: "Relaunch and stop transcribing?") : String(localized: "Quit and stop transcribing?")
+        let names = projects.map(\.name).sorted().formatted(.list(type: .and))
+        alert.informativeText = String(
+            localized: "Still transcribing: \(names). Unfinished transcriptions resume when you reopen the project.")
+        alert.addButton(withTitle: relaunch ? String(localized: "Relaunch") : String(localized: "Quit"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -202,7 +200,7 @@ private struct UpdateSettings: View {
         }
         // Opened while nothing has checked yet, as when an agent started the app.
         .task { if updater.state == .unchecked { await updater.check() } }
-        .onChange(of: automatic) { updater.downloadIfAutomatic() }
+        .onChange(of: automatic) { updater.automaticChanged() }
     }
 }
 
