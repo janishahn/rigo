@@ -15,7 +15,6 @@ Data and results are not committed.
 
 ```bash
 uv sync
-../vendor/fluidaudio.sh     # clone FluidAudio at release 0.17.2 and apply fluidaudio.patch
 uv run bench-data           # download the corpora and build data/sets
 uv run bench-run            # run all systems; add names to run only some, --sets to limit the sets
 uv run bench-score          # print the tables and write results/summary.md
@@ -86,9 +85,9 @@ deletes once it has their audio.
 To add a system, add it to `SYSTEMS` in `src/bench/run.py` with the sets it runs on, and then either add a
 function to `WORKERS` in `src/bench/workers.py`, or add a case to `swift/Sources/main.swift` and the name to
 `SWIFT_SYSTEMS`. A system writes `words` (text, start, end), `segments` (speaker, start, end) or both.
-FluidAudio is a local clone in `vendor/`, shared with the app, pinned to release 0.17.2, the first with the fix for
-Nemotron 3 on macOS 27 ([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with
-`vendor/fluidaudio.patch`, whose header lists what it changes.
+FluidAudio is the app's: release 0.17.2, the first with the fix for Nemotron 3 on macOS 27
+([FluidAudio#952](https://github.com/FluidInference/FluidAudio/pull/952)), with our changes on the `rigo` branch of
+[our fork](https://github.com/janishahn/FluidAudio), whose commit lists them.
 
 ## Sets
 

@@ -79,7 +79,7 @@ CI runs `./check` on every pull request and every push to `main`, on GitHub's Xc
 (`.github/workflows/ci.yml`); a pull request merges only once it passes. Each push to `main` also builds `Rigo.zip` as
 a release would (`.github/workflows/release.yml`).
 
-From the repository's root, after `./vendor/fluidaudio.sh` once in a fresh clone:
+From the repository's root:
 
 ```bash
 ./check

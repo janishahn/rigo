@@ -221,7 +221,6 @@ not overwritten.
 ## Build and run
 
 ```bash
-../vendor/fluidaudio.sh   # once: clone FluidAudio at the pinned release and apply our patch
 open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-in
 ```
 
@@ -229,6 +228,9 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
   `--second-opinion`, `--cohere`, `--cleanup` and `--smooth` add those steps as the app runs them, and `--terms <terms.json>` a
   dictionary.
+- FluidAudio comes from the `rigo` branch of [our fork](https://github.com/janishahn/FluidAudio): release 0.17.2 with
+  our changes, pinned by commit in `TranscribeKit/Package.swift` and `../bench/swift/Package.swift`. To change it,
+  commit on that branch, or rebase the branch onto a newer release, and pin the new commit in both.
 - `Transcribe/` is the SwiftUI app; the folders, the Xcode project and the package keep the app's old name. Its icon,
   `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 - The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
