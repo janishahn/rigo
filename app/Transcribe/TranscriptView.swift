@@ -306,6 +306,8 @@ struct TranscriptView: NSViewRepresentable {
             case .change:
                 let range = NSRange((starts[first.p] + first.at)..<(starts[last.p] + last.at + last.new))
                 textView.setSelectedRange(range)
+                // A resize just before does not take the view back from the change.
+                textView.widthPlace = nil
                 textView.scrollRangeToVisible(range)
             case .after:
                 textView.setSelectedRange(NSRange(location: starts[last.p] + last.at + last.new, length: 0))

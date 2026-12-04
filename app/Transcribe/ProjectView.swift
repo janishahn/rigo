@@ -703,11 +703,14 @@ struct ProgressDetail: View {
     /// Under the waveform: how the transcription ended, why it stopped, how far the step under way has got, or what it
     /// waits for. A blank line meanwhile, so the steps below stay where they are.
     private func status(_ transcript: Transcript?) -> some View {
-        Text(statusText(transcript) ?? " ")
+        let text = statusText(transcript) ?? " "
+        return Text(text)
             .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
             .monospacedDigit()
             // One line while it changes, so the steps below never move; a failure's message in full.
             .lineLimit(failure == nil ? 1 : nil)
+            // With the step it is about, which the screen shows by the step's place in the list.
+            .accessibilityLabel(failure == nil ? current.map { title($0) + ", " + text } ?? text : text)
     }
 
     private func statusText(_ transcript: Transcript?) -> String? {
@@ -788,17 +791,17 @@ struct ProgressDetail: View {
                 Text(title(step))
                     .strikethrough(skipped)
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
+                    .layoutPriority(1)
                 if skipped {
-                    Group {
-                        if (step == .cleanup || step == .smooth) && transcript?.language == .german {
-                            Text("Model couldn’t be downloaded or loaded")
-                        } else {
-                            Text("Not available for this language yet")
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
+                    let reason: LocalizedStringKey = (step == .cleanup || step == .smooth) && transcript?.language == .german
+                        ? "Model couldn’t be downloaded or loaded" : "Not available for this language yet"
+                    // Cut in a narrow window rather than wrapped, so the steps below stay where they are.
+                    Text(reason)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help(Text(reason))
                 }
             }
+            .lineLimit(1)
         }
         .font(.title3)
         .accessibilityElement(children: .combine)
