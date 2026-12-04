@@ -135,6 +135,226 @@
     "%@%@%@": {
       "shouldTranslate": false
     },
+    "%lld passages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstelle"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstellen"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passage"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passages"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld passages in %lld interviews": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@passages@ in %#@interviews@"
+          },
+          "substitutions": {
+            "passages": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstelle"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstellen"
+                    }
+                  }
+                }
+              }
+            },
+            "interviews": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Interview"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Interviews"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@passages@ in %#@interviews@"
+          },
+          "substitutions": {
+            "passages": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passage"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passages"
+                    }
+                  }
+                }
+              }
+            },
+            "interviews": {
+              "argNum": 2,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg interview"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg interviews"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld passages lose this code.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstelle verliert diesen Code."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Textstellen verlieren diesen Code."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passage loses this code."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg passages lose this code."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld Seconds": {
       "localizations": {
         "de": {
@@ -324,6 +544,46 @@
         }
       }
     },
+    "1. How did you come to the visit?\n2. What made the atmosphere?\n2.1 How did the room feel?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. Wie bist du zu dem Besuch gekommen?\n2. Was trug zur Atmosphäre bei?\n2.1 Wie hast du den Raum erlebt?"
+          }
+        }
+      }
+    },
+    "Add Guide…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitfaden hinzufügen …"
+          }
+        }
+      }
+    },
+    "All Interviews": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Interviews"
+          }
+        }
+      }
+    },
+    "All Subcodes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Subcodes"
+          }
+        }
+      }
+    },
     "Apply Smoothing": {
       "localizations": {
         "de": {
@@ -364,16 +624,6 @@
         }
       }
     },
-    "Choose Example": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wahl des Ankerbeispiels"
-          }
-        }
-      }
-    },
     "Code Selection (undo name)": {
       "localizations": {
         "de": {
@@ -410,6 +660,26 @@
         }
       }
     },
+    "Definition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Definition"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen"
+          }
+        }
+      }
+    },
     "Delete Code (undo name)": {
       "localizations": {
         "de": {
@@ -438,6 +708,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Fact"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ löschen?"
           }
         }
       }
@@ -482,6 +762,16 @@
         }
       }
     },
+    "Edit Guide…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitfaden bearbeiten …"
+          }
+        }
+      }
+    },
     "Edit Note": {
       "localizations": {
         "de": {
@@ -502,12 +792,122 @@
         }
       }
     },
+    "Example: “%@” · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankerbeispiel: „%1$@“ · %2$@"
+          }
+        }
+      }
+    },
+    "Example: “%@” · %@, para. %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ankerbeispiel: „%1$@“ · %2$@, Abs. %3$lld"
+          }
+        }
+      }
+    },
+    "Guide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leitfaden"
+          }
+        }
+      }
+    },
     "Inspector": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Inspektor"
+          }
+        }
+      }
+    },
+    "Interview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interview"
+          }
+        }
+      }
+    },
+    "Its subcodes are deleted too, and %lld passages lose them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Seine Subcodes werden mitgelöscht, und %arg Textstelle verliert sie."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Seine Subcodes werden mitgelöscht, und %arg Textstellen verlieren sie."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Its subcodes are deleted too, and %arg passage loses them."
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Its subcodes are deleted too, and %arg passages lose them."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Its subcodes are deleted too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Subcodes werden mitgelöscht."
           }
         }
       }
@@ -532,12 +932,92 @@
         }
       }
     },
+    "Make %lld main codes from the questions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Hauptcode aus den Fragen erstellen"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "%arg Hauptcodes aus den Fragen erstellen"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%#@n@"
+          },
+          "substitutions": {
+            "n": {
+              "argNum": 1,
+              "formatSpecifier": "lld",
+              "variations": {
+                "plural": {
+                  "one": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Make %arg main code from the questions"
+                    }
+                  },
+                  "other": {
+                    "stringUnit": {
+                      "state": "translated",
+                      "value": "Make %arg main codes from the questions"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Make main codes from the questions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hauptcodes aus den Fragen erstellen"
+          }
+        }
+      }
+    },
     "Move Code": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Verschieben des Codes"
+          }
+        }
+      }
+    },
+    "New Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Code"
           }
         }
       }
@@ -568,6 +1048,16 @@
         }
       }
     },
+    "New Subcode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Subcode"
+          }
+        }
+      }
+    },
     "No Codes": {
       "localizations": {
         "de": {
@@ -578,12 +1068,68 @@
         }
       }
     },
+    "No Passages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Textstellen"
+          }
+        }
+      }
+    },
+    "No Questions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Fragen"
+          }
+        }
+      }
+    },
+    "No Subcode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Subcode"
+          }
+        }
+      }
+    },
+    "para. %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abs. %lld"
+          }
+        }
+      }
+    },
     "Remove Example": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
+            "value": "Ankerbeispiel entfernen"
+          }
+        }
+      }
+    },
+    "Remove Example (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Entfernen des Ankerbeispiels"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Example"
           }
         }
       }
@@ -694,6 +1240,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glättung zurücknehmen: „%@“"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern"
+          }
+        }
+      }
+    },
+    "Show All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles zeigen"
+          }
+        }
+      }
+    },
+    "Show in Transcript": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Transkript zeigen"
           }
         }
       }
@@ -1631,12 +2207,48 @@
         }
       }
     },
+    "Subcode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subcode"
+          }
+        }
+      }
+    },
     "Table": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Tabelle"
+          }
+        }
+      }
+    },
+    "Use as Example": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Ankerbeispiel verwenden"
+          }
+        }
+      }
+    },
+    "Use as Example (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwendung als Ankerbeispiel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use as Example"
           }
         }
       }
