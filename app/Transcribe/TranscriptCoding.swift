@@ -20,10 +20,11 @@ enum CodingGeometry {
     /// From the last lane in use to the names, and between names stacked under each other.
     static let nameGap: CGFloat = 6
     static let stackGap: CGFloat = 3
-    static let nameWidth: CGFloat = 150
-    /// The margin with the brackets alone, and with their names.
+    /// The names take what room the window has up to the most; with less than the least, they go.
+    static let nameWidth: ClosedRange<CGFloat> = 100...150
+    /// The margin with the brackets alone, and with their names at the most.
     static let bracketsOnly = gap + CGFloat(lanes) * lane
-    static let withNames = bracketsOnly + nameGap + nameWidth
+    static let withNames = bracketsOnly + nameGap + nameWidth.upperBound
 }
 
 extension TranscriptView.Coordinator {
@@ -438,7 +439,7 @@ extension ReadableTextView {
             (bracket.passage.id == pointedPassage ? Palette.pointedBracket : Palette.bracket).setStroke()
             path.stroke()
         }
-        if codingMarginWidth == CodingGeometry.withNames {
+        if codingMarginWidth > CodingGeometry.bracketsOnly {
             drawCodeNames(layout.labels, project: coordinator.document.project, x0: x0, right: right, in: rect, targets: &targets)
         }
         codingTargets = targets

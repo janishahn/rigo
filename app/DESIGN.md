@@ -134,8 +134,10 @@ value off the scale that only looks right in one place carries an ignore comment
   colour, on one line cut at the end, the first on the bracket's first baseline: the code's name, and its parent's
   after " · " only where two codes share a name (`Project.label(of:)`); several codes follow one another with ", ".
   Under them the note's first two lines in italic. Names that would cover each other stack downwards, 3 pt apart. A
-  passage with a note and no code is a bracket with its note. The margin is 200 pt wide with the names; when the
-  window has no room for both margins and the 600 pt column, the names go and the brackets stay, in 44 pt.
+  passage with a note and no code is a bracket with its note. The margin is up to 200 pt wide with the names, which
+  take the room the window has beside both margins and the 600 pt column, from 150 pt down to 100, so a German
+  transcript's wider speakers' margin keeps them in a window of common size; with less, the names go and the brackets
+  stay, in 44 pt.
 - **Pointing and clicking.** Pointing at a bracket or its name shades its words lightly, draws both in full ink, the
   name semibold, and shows each code's path ("Atmosphäre › Isolation") as a tooltip, or a margin note's text. Clicking
   selects the passage and opens its popover there, growing from the click: its codes, each with its path and a button

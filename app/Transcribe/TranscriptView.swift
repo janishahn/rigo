@@ -1456,12 +1456,14 @@ final class ReadableTextView: NSTextView {
     /// The width the text's lines were laid out in last, for the coding margin's lines.
     private var lineWidth: CGFloat = 0
 
-    /// The coding margin's width: none without passages; the brackets and the codes' names where the window has room
-    /// for them beside both margins and the column, and the brackets alone where it has not.
+    /// The coding margin's width: none without passages; the brackets and the codes' names in the room the window has
+    /// beside both margins and the column, up to the names' most, and the brackets alone where the names would have
+    /// less than their least.
     var codingMarginWidth: CGFloat {
         guard hasPassages else { return 0 }
-        return frame.width >= Self.column + gutter + CodingGeometry.withNames + 2 * Self.side
-            ? CodingGeometry.withNames : CodingGeometry.bracketsOnly
+        let room = frame.width - Self.column - gutter - 2 * Self.side
+        return room >= CodingGeometry.bracketsOnly + CodingGeometry.nameGap + CodingGeometry.nameWidth.lowerBound
+            ? min(room, CodingGeometry.withNames) : CodingGeometry.bracketsOnly
     }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
     var playhead: NSRange? {
