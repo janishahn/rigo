@@ -2,7 +2,8 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// What the Codes view works out: where a code dropped in the outline goes, and the main codes a guide gives.
+/// What the Codes view works out: where a code dropped in the outline goes, which passages can be a code's example,
+/// and the questions and main codes a guide gives.
 @Suite struct Codebook {
     /// Main codes A, B, C; B has B1 and B2.
     func project() throws -> Project {
@@ -72,5 +73,32 @@ import TranscribeKit
         // Without numbers, every question is a main one.
         try project.apply(.guide(GuideQuestion.questions(in: "Wie war es?\nUnd danach?\n\nUnd danach?")))
         #expect(project.codesFromGuide().map(\.name) == ["Wie war es?", "Und danach?"])
+    }
+
+    /// A guide pasted again keeps its questions' ids, so it changes nothing; tabs from a table read as spaces.
+    @Test func guideKeepsItsQuestions() throws {
+        let guide = GuideQuestion.questions(in: "1.\tWie sind Sie\t zur Wismut gekommen?\n2) Wie haben Sie das erlebt?")
+        #expect(guide.map(\.number) == ["1", "2"])
+        #expect(guide.map(\.text) == ["Wie sind Sie zur Wismut gekommen?", "Wie haben Sie das erlebt?"])
+        #expect(GuideQuestion.questions(in: "1 Wie sind Sie zur Wismut gekommen?\n2. Wie haben Sie das erlebt?", keeping: guide) == guide)
+        let changed = GuideQuestion.questions(in: "1 Wie sind Sie zur Wismut gekommen?\n2 Und danach?", keeping: guide)
+        #expect(changed[0] == guide[0] && changed[1].id != guide[1].id)
+    }
+
+    /// A passage of a subcode can be its main code's example, and stays it when it moves from the code to a subcode.
+    @Test func exampleOfASubcode() throws {
+        var project = try project()
+        let b = project.codes.first { $0.name == "B" }!.id, b1 = project.codes.first { $0.name == "B1" }!.id
+        let a = project.codes.first { $0.name == "A" }!.id
+        let id = Fixture.state(in: project).interview.id
+        let passage = Transcript.Passage(words: 0..<3, codes: [b])
+        project.transcripts[id]!.passages = [passage, Transcript.Passage(words: 5..<6, codes: [b1])]
+        try project.apply(.example(b, PassageRef(interview: id, passage: passage.id)))
+        project.transcripts[id]!.passages[0].codes = [b1]
+        #expect(project.example(of: b)?.passage.id == passage.id)
+        let other = project.transcripts[id]!.passages[1].id
+        try project.apply(.example(b, PassageRef(interview: id, passage: other)))
+        #expect(project.example(of: b)?.passage.id == other)
+        #expect(throws: Refusal.self) { try project.apply(.example(a, PassageRef(interview: id, passage: other))) }
     }
 }

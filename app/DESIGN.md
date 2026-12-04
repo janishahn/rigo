@@ -197,46 +197,55 @@ been read there is no waveform: its place stays empty at its full height, and no
 
 ## Codes and the guide
 
-- **Layout.** The codebook is an outline 250 pt wide on the control background, with New Code and the guide's button
-  at its foot, New Code as its icon alone where both names do not fit, as the German ones do not; beside it, on paper,
-  the selected code, as its passages are the transcript's words.
+- **Layout.** The codebook is an outline 250 pt wide on the control background, with New Code and the guide's button at
+  its foot, New Code as its icon alone (with its name as help) where both names do not fit, as the German ones do not;
+  beside it, on paper, the selected code, as its passages are the transcript's words. New Code is a pull-down with a
+  primary action: a click makes a main code, whatever is selected, and its menu offers New Code and New Subcode, a
+  subcode of the selected code, unavailable while none is, so subcodes are found without the context menu.
 - **The outline** is AppKit's, in the source list style, as Finder lists folders: SwiftUI's cannot drop between rows of
   different levels. Each code has its name and, at the trailing edge, its number of passages with monospaced digits:
   passages with the code or one of its subcodes, each once, the number the code's list shows with All Subcodes, Code
   Selection… shows and `rigo code list` gives. A zero is in the tertiary label colour, the one number fainter than
   secondary: it is the absence of passages, so codes in use stand out, as an unavailable menu item is dimmed.
-- **Changing codes.** New Code adds a code beside the selected one as an empty row being named; it becomes a code once
-  it has a name, in one undo step, and Esc or an empty name leaves none. Return, a double-click or Rename renames in
-  place; a name another code under the same code has keeps the field open, with a beep. Dragging puts a code between
-  two others, or onto one as its last subcode; a drop the project refuses (under itself, beside a code of the same
-  name) is not offered. Delete, the key or the context menu, deletes a code without passages and subcodes at once and
-  otherwise asks, with the one line "12 passages lose this code." or "Its subcodes are deleted too, and 12 passages
-  lose them."; one Undo takes back all of it.
+- **Changing codes.** New Code adds a main code, and New Subcode a subcode of the selected code, as an empty row being
+  named; it becomes a code once it has a name, in one undo step, and Esc or an empty name leaves none. While a name is
+  typed, Undo undoes the typing. Return, a double-click or Rename renames in place; a name another code under the same
+  code has keeps the field open, with a beep. Dragging puts a code between two others, or onto one as its last subcode;
+  a drop the project refuses (under itself, beside a code of the same name) is not offered. Delete, the key or the
+  context menu, deletes a code without passages, subcodes and summaries in the table at once and otherwise asks, with
+  the one line "12 passages lose this code.", "Its subcodes are deleted too, and 12 passages lose them." or "Its
+  summaries in the table are deleted too.", or with summaries "12 passages lose this code, and its summaries in the
+  table are deleted."; one Undo takes back all of it.
 - **The selected code.** Its path in `.callout` secondary ("Atmosphäre ›") over its name in `.title2` semibold; its
-  definition as a plain field with the placeholder "Definition", stored when it loses the keyboard or on Return; its
-  example on up to two lines, “its text” · interview, para. 42, which opens it in its transcript. Then the filters,
-  All Interviews (the interviews with its passages, cut in the middle) and, only when it has subcodes, All Subcodes,
-  No Subcode and each subcode by its path below the code, with "23 passages in 6 interviews" at the trailing edge.
-- **Passages** are grouped under their interview's name, `.callout` semibold and cut in the middle. Each has a margin
-  72 pt wide, as the transcript's, with "para. 42", its turn's number in the export numbered for citation (so a quote
-  cites what that export shows), and a play button with its start on the clock, which plays the passage, stops at its
-  end and pauses it while it plays. The text is `.title3`, five lines with Show All where there are more; the note
-  under it in italic `.callout` secondary. Only a code with subcodes gives each passage a subcode pop-up, 170 pt wide:
-  No Subcode is the code itself, and a subcode chosen replaces the code and its other subcodes (Change Codes).
+  definition as a plain field with the placeholder "Definition", stored when it loses the keyboard or on Return, which
+  ends defining; its example on up to two lines, “its text” · interview, para. 42, which opens it in its transcript.
+  Then the filters, All Interviews (the interviews with its passages, cut in the middle, and unavailable while there are
+  none) and, only when it has subcodes, All Subcodes, No Subcode and each subcode by its path below the code, with "23
+  passages in 6 interviews" at the trailing edge.
+- **Passages** are grouped under their interview's name, `.callout` semibold and cut in the middle. Each has a margin 72
+  pt wide, as the transcript's, with "para. 42", its turn's number in the export numbered for citation (so a quote cites
+  what that export shows), "para. 42–43" over two, as the coding export cites it, and a play button with its start on
+  the clock, which plays the passage, stops at its end and pauses it while it plays. The text is `.title3`, five lines
+  with Show All where there are more; the note under it in italic `.callout` secondary. Only a code with subcodes gives
+  each passage a subcode pop-up, 170 pt wide: No Subcode is the code itself, and a subcode chosen replaces the code and
+  its other subcodes (Change Codes). A passage with several of the code's subcodes shows all their names, joined and cut
+  at the end, with the whole list as help, until the user picks one or No Subcode.
 - **Opening.** A double-click, Return or Show in Transcript (context menu) shows the passage in its transcript with its
-  words selected, as the Table's Show in Transcript does. Use as Example makes it the code's example, offered for a
-  passage with the code itself, not only a subcode; the example's row offers Remove Example. Its undo names are the
-  same. ⌘K plays the selected passage and pauses it, as its play button does.
+  words selected, as the Table's Show in Transcript does. Use as Example makes it the code's example, offered for every
+  passage listed, one of a subcode's too, so sorting passages into subcodes keeps the example; the example's row offers
+  Remove Example. Its undo names are the same. ⌘K plays the selected passage and pauses it, as its play button does.
 - **Empty.** "No Codes", with Add Guide… (Edit Guide… once there is one) and New Code as the default button.
 - **The guide sheet** (Add Guide… or Edit Guide…) has the pasted text on the left and the questions as Rigo reads them
   on the right: the number in secondary with monospaced digits, a question indented one step (16 pt) for each point in
-  its number, and an unnumbered one among numbered ones one step. The empty text shows a short guide in that form as
-  its placeholder. Editing keeps the questions that stay the same, so Save records Change Guide only when one
-  changed. "Make 4 main codes from the questions" makes a main code of each top-level question that no main code has
-  as its name or definition yet, named and defined by its question for the user to rename; it is on by default in a
-  project without codes, and each code is an undo step of its own after Change Guide.
-- **Words.** "para. 42" is „Abs. 42“; Show in Transcript „Im Transkript zeigen“; Use as Example „Als Ankerbeispiel
-  verwenden“ (undo „Verwendung als Ankerbeispiel“); New Subcode „Neuer Subcode“; No Subcode „Kein Subcode“.
+  its number, and an unnumbered one among numbered ones one step. The empty text shows a short guide in that form as its
+  placeholder; tabs and runs of spaces in a line, as a table pasted from Word has, read as one space. Editing keeps the
+  questions that stay the same, so Save, as `rigo guide set`, records Change Guide only when one changed. "Make 4 main
+  codes from the questions" makes a main code of each top-level question that no main code has as its name or definition
+  yet, named and defined by its question for the user to rename; it is on by default in a project without codes, and
+  each code is an undo step of its own after Change Guide.
+- **Words.** "para. 42" is „Abs. 42“ ("para. 42–43" „Abs. 42–43“); Show in Transcript „Im Transkript zeigen“; Use as
+  Example „Als Ankerbeispiel verwenden“ (undo „Verwendung als Ankerbeispiel“); New Subcode „Neuer Subcode“; No Subcode
+  „Kein Subcode“.
 
 ## Progress, long-running and error states
 

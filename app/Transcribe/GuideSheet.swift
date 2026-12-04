@@ -36,7 +36,10 @@ struct GuideSheet: View {
                         if text.isEmpty {
                             Text("1. How did you come to the visit?\n2. What made the atmosphere?\n2.1 How did the room feel?")
                                 .foregroundStyle(.tertiary)
-                                .padding(Space.s)
+                                // Where the editor's text starts: its padding (Space.xs) and NSTextView's 5 pt
+                                // lineFragmentPadding, so the caret stands before "1.".
+                                .padding(.leading, Space.s + 1)
+                                .padding(.top, Space.xs)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -82,7 +85,8 @@ struct GuideSheet: View {
         }
         .padding(Space.xl)
         .frame(width: 720)
-        .onChange(of: text) { _, text in questions = parse(text) }
+        // Keeping the ids of the questions that stay, so saving changes only what changed.
+        .onChange(of: text) { _, text in questions = GuideQuestion.questions(in: text, keeping: document.project.guide) }
     }
 
     /// The main codes the questions give that the project lacks (`Project.codesFromGuide()`).
@@ -90,15 +94,6 @@ struct GuideSheet: View {
         var project = document.project
         project.guide = questions
         return project.codesFromGuide()
-    }
-
-    /// The questions in the text, keeping the ids of those the guide has already, so saving changes only what changed.
-    private func parse(_ text: String) -> [GuideQuestion] {
-        var old = document.project.guide
-        return GuideQuestion.questions(in: text).map { question in
-            guard let i = old.firstIndex(where: { $0.number == question.number && $0.text == question.text }) else { return question }
-            return old.remove(at: i)
-        }
     }
 
     /// How far a question is indented: a point in its number for each level ("3.1" one), and a question without a

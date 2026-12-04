@@ -3838,6 +3838,66 @@
         }
       }
     },
+    "%lld passages lose this code, and its summaries in the table are deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg Textstelle verliert diesen Code, und seine Zusammenfassungen in der Tabelle werden gelöscht."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg Textstellen verlieren diesen Code, und seine Zusammenfassungen in der Tabelle werden gelöscht."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%#@n@"
+          },
+          "substitutions" : {
+            "n" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg passage loses this code, and its summaries in the table are deleted."
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg passages lose this code, and its summaries in the table are deleted."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "1. How did you come to the visit?\n2. What made the atmosphere?\n2.1 How did the room feel?" : {
       "localizations" : {
         "de" : {
@@ -3928,12 +3988,12 @@
         }
       }
     },
-    "Example: “%@” · %@, para. %lld" : {
+    "Example: “%@” · %@, %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ankerbeispiel: „%1$@“ · %2$@, Abs. %3$lld"
+            "value" : "Ankerbeispiel: „%1$@“ · %2$@, %3$@"
           }
         }
       }
@@ -4024,6 +4084,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seine Subcodes werden mitgelöscht."
+          }
+        }
+      }
+    },
+    "Its summaries in the table are deleted too." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Zusammenfassungen in der Tabelle werden gelöscht."
+          }
+        }
+      }
+    },
+    "Its summaries in the table are deleted too. (after its subcodes)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seine Zusammenfassungen in der Tabelle werden ebenfalls gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Its summaries in the table are deleted too."
           }
         }
       }
@@ -4148,12 +4234,12 @@
         }
       }
     },
-    "para. %lld" : {
+    "para. %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abs. %lld"
+            "value" : "Abs. %@"
           }
         }
       }

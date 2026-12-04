@@ -16,6 +16,8 @@ struct CodesView: View {
     @State private var adding: NewCode?
     @State private var editingGuide = false
     @State private var deleting: Code?
+    /// Whether a code's name is being typed in the outline.
+    @State private var editingName = false
 
     var body: some View {
         let project = document.project
@@ -35,7 +37,9 @@ struct CodesView: View {
                 HStack(spacing: 0) {
                     VStack(spacing: 0) {
                         CodeOutline(
-                            document: document, rows: rows(of: project), selection: $selected, adding: $adding, delete: askToDelete)
+                            document: document, rows: rows(of: project), selection: $selected, adding: $adding,
+                            editingName: $editingName, delete: askToDelete)
+                            .focusedValue(\.textField, editingName)
                         Divider()
                         // New Code shows only its icon where both names do not fit, as German's do not.
                         ViewThatFits(in: .horizontal) {
@@ -75,6 +79,8 @@ struct CodesView: View {
         .onChange(of: project.codes.map(\.id), initial: true) { _, ids in
             if selected.map(ids.contains) != true { selected = ids.first }
         }
+        // The passage playing is of the code that was shown; the new one's list cannot pause it.
+        .onChange(of: selected) { editor.player?.pause() }
         .onDisappear {
             // What played of a passage stops, unless the window now shows its transcript, which plays its own.
             guard let id = editor.interview, selection != .interview(id) else { return }
@@ -85,13 +91,18 @@ struct CodesView: View {
 
     private func footer(newCodeStyle: some LabelStyle) -> some View {
         HStack(spacing: Space.s) {
-            // Beside the selected code, as Finder makes a folder where the user is.
-            Button {
-                adding = NewCode(parent: selected.flatMap { document.project.code($0)?.parent })
+            Menu {
+                Button("New Code") { adding = NewCode(parent: nil) }
+                Button("New Subcode") { adding = NewCode(parent: selected) }
+                    .disabled(selected == nil)
             } label: {
                 Label("New Code", systemImage: "plus")
                     .labelStyle(newCodeStyle)
+            } primaryAction: {
+                adding = NewCode(parent: nil)
             }
+            .menuStyle(.button)
+            .fixedSize()
             .help("New Code")
             Spacer()
             guideButton
@@ -116,7 +127,7 @@ struct CodesView: View {
     /// Deletes a code at once where it takes nothing with it, else after saying what it takes.
     private func askToDelete(_ id: UUID) {
         guard let code = document.project.code(id) else { return }
-        if document.project.counts()[id] == nil && document.project.subcodes(of: id).isEmpty {
+        if document.project.counts()[id] == nil && document.project.subcodes(of: id).isEmpty && summaries(of: id) == 0 {
             delete(id)
         } else {
             deleting = code
@@ -127,15 +138,26 @@ struct CodesView: View {
         _ = try? document.apply(.deleteCode(id), by: .user, undoManager: undoManager)
     }
 
+    /// The interviews with a summary of the code in the table.
+    private func summaries(of id: UUID) -> Int {
+        document.project.interviews.count { $0.summaries[id] != nil }
+    }
+
     /// The line before deleting: what goes with the code.
     private func consequence(of code: Code) -> String {
         let passages = document.project.counts()[code.id] ?? 0
+        let hasSummaries = summaries(of: code.id) > 0
         if document.project.subcodes(of: code.id).isEmpty {
-            return String(localized: "\(passages) passages lose this code.")
+            if !hasSummaries { return String(localized: "\(passages) passages lose this code.") }
+            return passages == 0
+                ? String(localized: "Its summaries in the table are deleted too.")
+                : String(localized: "\(passages) passages lose this code, and its summaries in the table are deleted.")
         }
-        return passages == 0
+        let line = passages == 0
             ? String(localized: "Its subcodes are deleted too.")
             : String(localized: "Its subcodes are deleted too, and \(passages) passages lose them.")
+        guard hasSummaries else { return line }
+        return line + " " + String(localized: "Its summaries in the table are deleted too. (after its subcodes)", defaultValue: "Its summaries in the table are deleted too.")
     }
 }
 
@@ -173,6 +195,15 @@ struct CodeDetail: View {
         case code(UUID)
     }
 
+    /// The subcodes of the code's a passage has, as its pop-up shows them.
+    enum SubcodeSelection: Hashable {
+        /// The code itself.
+        case none
+        case one(UUID)
+        /// Several, shown until the user picks one or No Subcode, which replaces them.
+        case multiple([UUID])
+    }
+
     /// A passage as the list shows it.
     struct Item: Identifiable {
         let interview: UUID
@@ -180,12 +211,18 @@ struct CodeDetail: View {
         let text: String
         let start: TimeInterval
         let end: TimeInterval
-        /// The number its first paragraph is cited by (`Transcript.citationNumbers()`); nil where it reads as nothing.
-        let number: Int?
+        /// The numbers its first and last paragraphs are cited by (`Transcript.citationNumbers()`); nil where they
+        /// read as nothing.
+        let numbers: ClosedRange<Int>?
         /// The recording's, for the clock's form.
         let duration: TimeInterval
 
         var id: UUID { passage.id }
+
+        /// Its paragraphs as cited, "4" or "4–5", as the coding export cites them.
+        var paragraphs: String? {
+            numbers.map { $0.lowerBound == $0.upperBound ? "\($0.lowerBound)" : "\($0.lowerBound)–\($0.upperBound)" }
+        }
     }
 
     struct InterviewPassages: Identifiable {
@@ -265,18 +302,20 @@ struct CodeDetail: View {
                 .lineLimit(1...12)
                 .focused($defining)
                 .focusedValue(\.textField, true)
-                .onSubmit { commitDefinition() }
+                // Losing the keyboard stores it.
+                .onSubmit { defining = false }
             if let example { exampleLine(example, in: project) }
             HStack(spacing: Space.s) {
                 Picker("Interview", selection: $interview) {
                     Text("All Interviews").tag(UUID?.none)
-                    Divider()
+                    if !groups.isEmpty { Divider() }
                     ForEach(groups) { group in
                         Text(group.interview.title.truncatedInMiddle(40)).tag(UUID?.some(group.interview.id))
                     }
                 }
                 .labelsHidden()
                 .frame(width: Self.filterWidth, alignment: .leading)
+                .disabled(groups.isEmpty)
                 if !subcodes.isEmpty {
                     Picker("Subcode", selection: $subcode) {
                         Text("All Subcodes").tag(SubcodeFilter.all)
@@ -306,8 +345,10 @@ struct CodeDetail: View {
     /// The example, which opens in its transcript.
     private func exampleLine(_ example: Item, in project: Project) -> some View {
         let title = project.interviews.first { $0.id == example.interview }?.title ?? ""
-        let line = example.number.map { String(localized: "Example: “\(example.text)” · \(title), para. \($0)") }
-            ?? String(localized: "Example: “\(example.text)” · \(title)")
+        let line = example.paragraphs.map { paragraphs in
+            let cited = String(localized: "para. \(paragraphs)")
+            return String(localized: "Example: “\(example.text)” · \(title), \(cited)")
+        } ?? String(localized: "Example: “\(example.text)” · \(title)")
         return Button { reveal(example.interview, example.passage.words, nil) } label: {
             Text(line)
                 .font(.callout)
@@ -327,7 +368,7 @@ struct CodeDetail: View {
     private func row(_ item: Item, subcodes: [(id: UUID, title: String)]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
             VStack(alignment: .trailing, spacing: Space.xxs) {
-                if let number = item.number { Text("para. \(number)") }
+                if let paragraphs = item.paragraphs { Text("para. \(paragraphs)") }
                 playButton(item)
             }
             .font(.caption)
@@ -347,15 +388,22 @@ struct CodeDetail: View {
             .frame(maxWidth: 560, alignment: .leading)
             Spacer(minLength: 0)
             if !subcodes.isEmpty {
-                Picker("Subcode", selection: Binding(get: { given(item.passage, among: subcodes) }, set: { give(item, $0, subcodes) })) {
-                    Text("No Subcode").tag(UUID?.none)
+                let selection = given(item.passage, among: subcodes)
+                let names = several(selection, subcodes)
+                Picker("Subcode", selection: Binding(get: { selection }, set: { give(item, $0, subcodes) })) {
+                    if let names {
+                        Text(names).tag(selection)
+                        Divider()
+                    }
+                    Text("No Subcode").tag(SubcodeSelection.none)
                     Divider()
                     ForEach(subcodes, id: \.id) { subcode in
-                        Text(subcode.title).tag(UUID?.some(subcode.id))
+                        Text(subcode.title).tag(SubcodeSelection.one(subcode.id))
                     }
                 }
                 .labelsHidden()
                 .frame(width: 170, alignment: .trailing)
+                .help(names ?? "")
             }
         }
         .padding(.vertical, Space.s)
@@ -408,9 +456,7 @@ struct CodeDetail: View {
         if example?.id == item.id {
             Button("Remove Example") { setExample(nil) }
         } else {
-            // An example has the code itself, not only a subcode.
             Button("Use as Example") { setExample(PassageRef(interview: item.interview, passage: item.id)) }
-                .disabled(!item.passage.codes.contains(code.id))
         }
     }
 
@@ -467,9 +513,10 @@ struct CodeDetail: View {
             guard !passages.isEmpty else { return nil }
             let cited = numbers.of(transcript, interview.id, revision: project.revisions[interview.id] ?? 0)
             let items = transcript.quotes(of: passages).map { quote in
-                Item(
+                let paragraphs = quote.parts.compactMap { cited[$0.paragraph] }
+                return Item(
                     interview: interview.id, passage: quote.passage, text: quote.text, start: quote.start, end: quote.end,
-                    number: quote.parts.first.flatMap { cited[$0.paragraph] }, duration: transcript.duration)
+                    numbers: paragraphs.first.map { first in first...max(first, paragraphs.last ?? first) }, duration: transcript.duration)
             }
             if let exampleHere { self.example = items.first { $0.id == exampleHere.id } }
             let listed = items.filter { $0.passage.codes.contains(where: codes.contains) }
@@ -481,13 +528,30 @@ struct CodeDetail: View {
         groups.lazy.flatMap(\.items).first { $0.id == id }
     }
 
-    /// The subcode a passage has of the code's, as its pop-up shows it: the first, or none.
-    private func given(_ passage: Transcript.Passage, among subcodes: [(id: UUID, title: String)]) -> UUID? {
-        passage.codes.first { id in subcodes.contains { $0.id == id } }
+    /// The subcodes a passage has of the code's, in the order it was given them.
+    private func given(_ passage: Transcript.Passage, among subcodes: [(id: UUID, title: String)]) -> SubcodeSelection {
+        let given = passage.codes.filter { id in subcodes.contains { $0.id == id } }
+        switch given.count {
+        case 0: return .none
+        case 1: return .one(given[0])
+        default: return .multiple(given)
+        }
     }
 
-    /// Gives a passage a subcode in place of the code and its other subcodes, or the code itself (nil).
-    private func give(_ item: Item, _ subcode: UUID?, _ subcodes: [(id: UUID, title: String)]) {
+    /// The names of several subcodes a passage has, joined; nil for one or none.
+    private func several(_ given: SubcodeSelection, _ subcodes: [(id: UUID, title: String)]) -> String? {
+        guard case .multiple(let ids) = given else { return nil }
+        return ids.compactMap { id in subcodes.first { $0.id == id }?.title }.joined(separator: ", ")
+    }
+
+    /// Gives a passage a subcode in place of the code and its other subcodes, or the code itself (none).
+    private func give(_ item: Item, _ selection: SubcodeSelection, _ subcodes: [(id: UUID, title: String)]) {
+        let subcode: UUID?
+        switch selection {
+        case .none: subcode = nil
+        case .one(let id): subcode = id
+        case .multiple: return
+        }
         let replaced = Set(subcodes.map(\.id)).union([code.id])
         var changed = item.passage
         let at = changed.codes.firstIndex(where: replaced.contains) ?? changed.codes.count

@@ -2290,7 +2290,7 @@ extension CLI {
         } catch {
             throw Failure(code: 1, message: "\(file) could not be read: \(error.localizedDescription)")
         }
-        let questions = GuideQuestion.questions(in: text)
+        let questions = GuideQuestion.questions(in: text, keeping: loaded.project.guide)
         try make(
             .guide(questions), in: loaded, invocation,
             details: questions.map { ($0.number.isEmpty ? "" : "\($0.number)  ") + $0.text })
