@@ -267,7 +267,7 @@ enum CLI {
             run: deleteCode),
         Command(
             name: "code example", arguments: ["project", "code", "interview", "place"], options: [dryRun, json],
-            summary: "Makes the passage at a place (w24-80, or p40-59 for a passage on a whole paragraph), which has the code, the code's example.",
+            summary: "Makes the passage at a place (w24-80, or p40-59 for a passage on a whole paragraph), which has the code or one of its subcodes, the code's example.",
             run: setExample),
         Command(
             name: "code example remove", arguments: ["project", "code"], options: [dryRun, json], summary: "Removes a code's example.",

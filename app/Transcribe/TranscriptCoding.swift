@@ -260,11 +260,14 @@ extension TranscriptView.Coordinator: NSPopoverDelegate {
             let exact = margin.passages.filter { textRange(of: $0) == selection }
             return exact.count == 1 ? exact[0].passage.words : assignable(selection)
         }
-        // The words that read in the turn, as a passage selected in it has them.
+        // A passage already on the whole turn (one coded through rigo), or else the words that read in the turn, as a
+        // passage selected in it has them.
         let turn = turn(of: paragraphIndex(at: selection.location))
+        let whole = paragraphs[turn.lowerBound].words.lowerBound..<paragraphs[turn.upperBound].words.upperBound
+        if margin.passages.contains(where: { $0.passage.words == whole }) { return whole }
         let start = bodyRange(ofParagraph: turn.lowerBound).location
         let text = NSRange(location: start, length: NSMaxRange(bodyRange(ofParagraph: turn.upperBound)) - start)
-        return assignable(text) ?? paragraphs[turn.lowerBound].words.lowerBound..<paragraphs[turn.upperBound].words.upperBound
+        return assignable(text) ?? whole
     }
 
     /// Where a popover for the selection comes from: under its last line, or under the word at the caret.

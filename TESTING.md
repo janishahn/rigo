@@ -59,8 +59,8 @@ commands.
    - `CodingMarginLayout` checks the coding margin on random brackets and names: brackets in one lane never share a
      line, each takes the nearest free lane, a group's lanes do not depend on what is above it, and names never cover
      each other; and what Code Selection… offers.
-   - `Codebook` checks what Codes works out: where a dropped code goes, its number of passages, and the main codes a
-     guide gives.
+   - `Codebook` checks what Codes works out: where a dropped code goes, its number of passages, the main codes a
+     guide gives, a guide pasted again keeping its questions, and a subcode's passage as its code's example.
 3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and
    the UI tests (`TranscribeUITests`, the real pipeline on a synthetic interview). They need the speech models, and
    the UI tests take over the keyboard, so neither CI nor a release runs them again.
