@@ -1523,6 +1523,12 @@ final class ReadableTextView: NSTextView {
         delete(sender)
     }
 
+    /// A match found right after a resize stays in view.
+    override func performTextFinderAction(_ sender: Any?) {
+        widthPlace = nil
+        super.performTextFinderAction(sender)
+    }
+
     // MARK: Mouse and keys
 
     override func updateTrackingAreas() {
