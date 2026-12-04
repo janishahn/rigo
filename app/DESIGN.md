@@ -231,8 +231,24 @@ where they quote the windows.
 | Comparing with Apple’s recognizer  | Abgleich mit Apples Erkennung         | Checking words                  | the step where Apple's recognizer listens too |
 | Looking for dictionary terms       | Suche nach Wörterbuchbegriffen        | Checking the dictionary         | the step that matches the dictionary; a term's row says "Looking for it…" („Wird gesucht …“) or "Not looked for yet" („Noch nicht gesucht“) |
 | Finding speakers, Finding laughter | Personenerkennung, Lacherkennung      | Telling speakers apart          | the steps that tell the speakers apart and find laughter |
+| Code                               | Code                                  |                                 | a label for passages; may have subcodes |
+| Subcode                            | Subcode                               |                                 | a code under another code; a code under none is a main code |
+| Codes                              | Codes                                 |                                 | the project's view of its codes and their passages (sidebar) |
+| Passage                            | Textstelle                            |                                 | a stretch of words in one transcript, with zero or more codes and an optional note |
+| Note                               | Notiz                                 |                                 | a passage's few words; a passage with a note and no code is a margin note |
+| Definition                         | Definition                            |                                 | what a code means |
+| Example                            | Ankerbeispiel                         |                                 | a passage chosen to show a code |
+| Table                              | Tabelle                               |                                 | the project's view of interviews × main codes |
+| Summary                            | Zusammenfassung                       |                                 | the text the user writes in one table cell (one interview, one main code) |
+| Case Summary                       | Fallzusammenfassung                   |                                 | the user's text about a whole interview (a column of the table) |
+| Fact                               | Merkmal                               |                                 | a per-interview value such as Group or Age; the project defines which facts exist |
+| Guide                              | Leitfaden                             |                                 | the interview guide's questions, pasted once per project |
+| Questions                          | Fragen                                |                                 | the pop-up listing the guide's questions in an interview |
+| Code Selection…                    | Auswahl codieren …                    |                                 | the command that opens the coding popover |
+| New Code “x”                       | Neuer Code „x“                        |                                 | the popover's last row |
 
-Pipeline steps never say "check": that word belongs to the words waiting for the user.
+Pipeline steps never say "check": that word belongs to the words waiting for the user, nor "code", which belongs
+to the user's coding.
 
 ## Number forms
 

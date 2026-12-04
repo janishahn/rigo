@@ -80,3 +80,48 @@ extension Transcript {
             .first(where: typed.contains)
     }
 }
+
+/// Codes and facts as the command line names them.
+extension Project {
+    /// A code by its name where no other code has it, its path from its main code with ">" between the names
+    /// ("Arbeit > Belastung"), or its id or the start of its id (four characters or more).
+    public func code(named name: String) throws(Transcript.PlaceError) -> Code {
+        let parts = name.split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }
+        let same = { (a: String, b: String) in a.localizedCaseInsensitiveCompare(b) == .orderedSame }
+        let named = codes.filter { code in
+            guard parts.count > 1 else { return same(code.name, parts.first ?? "") }
+            let path = path(of: code.id).map(\.name)
+            return path.count == parts.count && zip(path, parts).allSatisfy(same)
+        }
+        let found = !named.isEmpty ? named : codes.filter {
+            $0.id.uuidString.caseInsensitiveCompare(name) == .orderedSame
+                || name.count >= 4 && $0.id.uuidString.lowercased().hasPrefix(name.lowercased())
+        }
+        guard let code = found.first else {
+            throw Transcript.PlaceError(kind: .notFound, message: "There is no code “\(name)”; `rigo code list` lists the codes.")
+        }
+        guard found.count == 1 else {
+            throw Transcript.PlaceError(
+                kind: .usage,
+                message: "“\(name)” fits several codes: " + found.map { path(of: $0.id).map(\.name).joined(separator: " > ") }.joined(separator: ", ")
+                    + ". Give its path or its id.")
+        }
+        return code
+    }
+
+    /// A fact by its id or the start of its id (four characters or more), or its name.
+    public func fact(named name: String) throws(Transcript.PlaceError) -> Fact {
+        let found = facts.first {
+            $0.name.localizedCaseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame
+                || $0.id.uuidString.caseInsensitiveCompare(name) == .orderedSame
+                || name.count >= 4 && $0.id.uuidString.lowercased().hasPrefix(name.lowercased())
+        }
+        guard let found else {
+            throw Transcript.PlaceError(
+                kind: .notFound,
+                message: "There is no fact “\(name)”; the project has " + (facts.isEmpty ? "none" : facts.map { "“\($0.name)”" }.joined(separator: ", "))
+                    + ". `rigo fact add` adds one.")
+        }
+        return found
+    }
+}

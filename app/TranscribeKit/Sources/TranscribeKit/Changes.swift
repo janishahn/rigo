@@ -42,6 +42,13 @@ public enum Change: Codable, Sendable {
     case laterCorrections([Correction])
     /// The recording, found again elsewhere: its file name, and a bookmark to it.
     case recording(String, Data)
+    /// A passage added, changed (its words, codes or note) or removed. One left without codes and note goes.
+    case passage(old: Transcript.Passage?, new: Transcript.Passage?)
+    /// The summary of the interview under a main code, by the code's id; empty removes it.
+    case summary(UUID, String)
+    /// The interview's value of a fact, by the fact's id; empty removes it.
+    case fact(UUID, String)
+    case caseSummary(String)
 
     public struct ParagraphText: Codable, Sendable {
         /// The paragraph's recognized words.
@@ -99,6 +106,14 @@ extension InterviewState {
             let removed = Set(interview.dictionary).subtracting(terms)
             interview.dictionary = terms
             transcript?.forget(removed)
+        case .summary(let code, let text):
+            interview.summaries[code] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+        case .fact(let fact, let value):
+            // On one line, as it stands in a column of the table.
+            let value = value.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+            interview.facts[fact] = value.isEmpty ? nil : value
+        case .caseSummary(let text):
+            interview.caseSummary = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : text
         default:
             guard transcript != nil else {
                 throw Refusal(message: "“\(interview.title)” has no transcript yet: it is waiting to be transcribed.")
@@ -113,6 +128,7 @@ extension InterviewState {
         var out = self
         if before.interview.title != after.interview.title { out.interview.title = before.interview.title }
         if before.interview.dictionary != after.interview.dictionary { out.interview.dictionary = before.interview.dictionary }
+        out.interview = Self.reverting(coding: out.interview, from: after.interview, to: before.interview)
         // Terms the dictionary loses again lose what was found for them since, also when the interview was waiting
         // to be transcribed then.
         let lost = Set(interview.dictionary).subtracting(out.interview.dictionary)
@@ -209,7 +225,20 @@ extension InterviewState {
         restore(\.recording)
         restore(\.recordingBookmark)
         restore(\.cleanup)
+        now.passages = Transcript.reverting(now.passages, from: new.passages, to: old.passages)
         out.transcript = now
+        return out
+    }
+
+    /// `now` with the facts, summaries and case summary that came between `new` and `old` taken back, each value on its
+    /// own, so one written since stays.
+    private static func reverting(coding now: Interview, from new: Interview, to old: Interview) -> Interview {
+        var out = now
+        for part in [\Interview.facts, \.summaries] {
+            let (old, new) = (old[keyPath: part], new[keyPath: part])
+            for key in Set(old.keys).union(new.keys) where old[key] != new[key] { out[keyPath: part][key] = old[key] }
+        }
+        if old.caseSummary != new.caseSummary { out.caseSummary = old.caseSummary }
         return out
     }
 
@@ -350,7 +379,9 @@ extension Transcript {
         case .recording(let name, let bookmark):
             recording = name
             recordingBookmark = bookmark
-        case .title, .dictionary:
+        case .passage(let old, let new):
+            try self.change(passage: old, to: new)
+        case .title, .dictionary, .summary, .fact, .caseSummary:
             break
         }
     }

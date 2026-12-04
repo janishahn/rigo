@@ -17,12 +17,13 @@ microphone per person, each on its own channel, keeps both voices.
 ## Projects
 
 A window is a project: a document (`.rigo`, a package; `.transcribe` from before the rename opens too) that the user
-saves wherever they keep their research files. `Project.json` holds the interviews with their dictionaries and the
-stretches of their recordings that have played, and `Transcripts/<id>.transcript` (JSON) holds each interview's
-transcript. Because each interview has its own dictionary, adding a term checks that interview only. A transcript keeps
-a bookmark to its recording but does not contain it. It also keeps the recognized words unchanged and stores everything
-else on top of them: corrections, speaker names and colours, words given to another speaker, confirmed words, dictionary
-matches and laughter.
+saves wherever they keep their research files. `Project.json` holds the interviews with their dictionaries, the
+stretches of their recordings that have played, their facts and summaries, and the project's codes, facts and interview
+guide; `Transcripts/<id>.transcript` (JSON) holds each interview's transcript with its coded passages. Because each
+interview has its own dictionary, adding a term checks that interview only. A transcript keeps a bookmark to its
+recording but does not contain it. It also keeps the recognized words unchanged and stores everything else on top of
+them: corrections, speaker names and colours, words given to another speaker, confirmed words, dictionary matches,
+laughter and passages.
 
 Recordings added to a project are transcribed one after another, and only one at a time across all projects; a
 notification says when one is done while the app is in the background. Closing the window does not stop them. The

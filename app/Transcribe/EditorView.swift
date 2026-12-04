@@ -35,6 +35,24 @@ final class EditorModel {
 
     var player: Player? { playback.player }
 
+    /// Opens an interview's recording where the user left it, and keeps what plays: the transcript opens its own, and
+    /// Codes and Table open the one of a passage to play it.
+    func open(_ id: UUID, of document: ProjectDocument, undoManager: UndoManager?) {
+        guard let transcript = document.project.transcripts[id] else { return }
+        interview = id
+        let fresh = playback.open(transcript.recordingBookmark, duration: transcript.duration) {
+            [document, id, undoManager] played, time in
+            // The window closed while it played: the place stays where what was kept ends, so the rest plays again.
+            guard played.isEmpty || document.addPlayed(played, to: id, undoManager: undoManager) else { return }
+            Place[id].time = time
+            guard !played.isEmpty else { return }
+            // Where listening stopped is newer than where the caret was.
+            if let words = document.project.transcripts[id]?.words { Place[id].word = words.lastIndex { $0.start <= time } ?? 0 }
+        }
+        if let fresh { document.refreshBookmark(fresh, of: id) }
+        if let time = Place[id].time, time > 0 { player?.seek(to: min(time, transcript.duration)) }
+    }
+
     /// Pauses if playing; otherwise resumes a little before where it paused.
     func playPause() {
         guard let player else { return }
@@ -317,18 +335,7 @@ struct EditorView: View {
 
     /// Opens the recording where the user left it, and keeps what plays.
     private func open(_ transcript: Transcript) {
-        editor.interview = id
-        let fresh = editor.playback.open(transcript.recordingBookmark, duration: transcript.duration) {
-            [document, id, undoManager] played, time in
-            // The window closed while it played: the place stays where what was kept ends, so the rest plays again.
-            guard played.isEmpty || document.addPlayed(played, to: id, undoManager: undoManager) else { return }
-            Place[id].time = time
-            guard !played.isEmpty else { return }
-            // Where listening stopped is newer than where the caret was.
-            if let words = document.project.transcripts[id]?.words { Place[id].word = words.lastIndex { $0.start <= time } ?? 0 }
-        }
-        if let fresh { document.refreshBookmark(fresh, of: id) }
-        if let time = Place[id].time, time > 0 { editor.player?.seek(to: min(time, transcript.duration)) }
+        editor.open(id, of: document, undoManager: undoManager)
     }
 
     /// Asks where the recording is now.

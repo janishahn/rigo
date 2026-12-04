@@ -42,6 +42,9 @@ public struct Transcript: Codable, Sendable, Equatable {
     /// What the smoothing (`Smoother`) changed in the text as cleaned up, change by change; nil for a transcript it
     /// did not smooth. Corrections are of the text with the applied changes.
     public var smoothing: Smoothing?
+    /// The stretches of words the user coded or wrote a note on, in the order of their words; no two have the same
+    /// words.
+    public var passages: [Passage]
 
     public struct Word: Codable, Sendable, Equatable {
         public var text: String
@@ -274,10 +277,12 @@ public struct Transcript: Codable, Sendable, Equatable {
         matches = []
         judgedTerms = []
         speakerChanges = []
+        passages = []
     }
 
-    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion, laughter and speaker
-    // changes existed have none; roles are told from their words, which the user's corrections never change.
+    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion, laughter, speaker
+    // changes and passages existed have none; roles are told from their words, which the user's corrections never
+    // change.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -297,6 +302,35 @@ public struct Transcript: Codable, Sendable, Equatable {
         speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
         cleanup = try c.decodeIfPresent([Int: String].self, forKey: .cleanup)
         smoothing = try c.decodeIfPresent(Smoothing.self, forKey: .smoothing)
+        passages = try c.decodeIfPresent([Passage].self, forKey: .passages) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case recording, recordingBookmark, duration, words, turns, speakerNames, roles, edits, confirmed, speakerColors,
+            matches, judgedTerms, alternatives, laughs, speakerChanges, cleanup, smoothing, passages
+    }
+
+    // Passages are written only where there are some, so a transcript without them is written as before.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(recording, forKey: .recording)
+        try c.encodeIfPresent(recordingBookmark, forKey: .recordingBookmark)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(words, forKey: .words)
+        try c.encode(turns, forKey: .turns)
+        try c.encode(speakerNames, forKey: .speakerNames)
+        try c.encode(roles, forKey: .roles)
+        try c.encode(edits, forKey: .edits)
+        try c.encode(confirmed, forKey: .confirmed)
+        try c.encode(speakerColors, forKey: .speakerColors)
+        try c.encode(matches, forKey: .matches)
+        try c.encode(judgedTerms, forKey: .judgedTerms)
+        try c.encodeIfPresent(alternatives, forKey: .alternatives)
+        try c.encodeIfPresent(laughs, forKey: .laughs)
+        try c.encode(speakerChanges, forKey: .speakerChanges)
+        try c.encodeIfPresent(cleanup, forKey: .cleanup)
+        try c.encodeIfPresent(smoothing, forKey: .smoothing)
+        if !passages.isEmpty { try c.encode(passages, forKey: .passages) }
     }
 
     /// Each recognized word's speaker, with the user's changes.

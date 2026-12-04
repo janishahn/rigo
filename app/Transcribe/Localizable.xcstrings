@@ -334,6 +334,72 @@
         }
       }
     },
+    "Change Codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderung der Codes"
+          }
+        }
+      }
+    },
+    "Change Guide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderung des Leitfadens"
+          }
+        }
+      }
+    },
+    "Change Passage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderung der Textstelle"
+          }
+        }
+      }
+    },
+    "Choose Example": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wahl des Ankerbeispiels"
+          }
+        }
+      }
+    },
+    "Code Selection (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code Selection"
+          }
+        }
+      }
+    },
+    "Codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codes"
+          }
+        }
+      }
+    },
     "Couldn’t smooth": {
       "localizations": {
         "de": {
@@ -344,12 +410,94 @@
         }
       }
     },
+    "Delete Code (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen des Codes"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Code"
+          }
+        }
+      }
+    },
+    "Delete Fact (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen des Merkmals"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Fact"
+          }
+        }
+      }
+    },
     "Downloading the smoothing model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Download des Glättungsmodells"
+          }
+        }
+      }
+    },
+    "Edit Case Summary": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitung der Fallzusammenfassung"
+          }
+        }
+      }
+    },
+    "Edit Definition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitung der Definition"
+          }
+        }
+      }
+    },
+    "Edit Fact": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitung des Merkmals"
+          }
+        }
+      }
+    },
+    "Edit Note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitung der Notiz"
+          }
+        }
+      }
+    },
+    "Edit Summary": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitung der Zusammenfassung"
           }
         }
       }
@@ -384,12 +532,98 @@
         }
       }
     },
+    "Move Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschieben des Codes"
+          }
+        }
+      }
+    },
+    "New Code (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Code"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Code"
+          }
+        }
+      }
+    },
+    "New Fact": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Merkmal"
+          }
+        }
+      }
+    },
+    "No Codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Codes"
+          }
+        }
+      }
+    },
+    "Remove Example": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen des Ankerbeispiels"
+          }
+        }
+      }
+    },
+    "Remove Passage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen der Textstelle"
+          }
+        }
+      }
+    },
     "Remove “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ entfernen"
+          }
+        }
+      }
+    },
+    "Rename Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennung des Codes"
+          }
+        }
+      }
+    },
+    "Rename Fact": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennung des Merkmals"
           }
         }
       }
@@ -1393,6 +1627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installieren"
+          }
+        }
+      }
+    },
+    "Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle"
           }
         }
       }

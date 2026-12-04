@@ -2,9 +2,12 @@ import AVFoundation
 import SwiftUI
 import TranscribeKit
 
-/// What the sidebar selects: the project itself, or one interview.
+/// What the sidebar selects: the project itself, its codes and their passages, the table of interviews by main codes,
+/// or one interview.
 enum SidebarItem: Hashable {
     case project
+    case codes
+    case table
     case interview(UUID)
 }
 
@@ -103,7 +106,7 @@ struct ProjectView: View {
             searching = true
         })
         .focusedSceneValue(\.export, canExport ? ExportAction(run: export) : nil)
-        .focusedSceneValue(\.history, selectedID.map { HistoryActions(document: document, id: $0, undoManager: undoManager) })
+        .focusedSceneValue(\.history, history)
         .onAppear {
             transcriber.document = document
             transcriber.undoManager = undoManager
@@ -176,8 +179,22 @@ struct ProjectView: View {
             } else {
                 overview
             }
+        case .codes:
+            CodesView(document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true))
+        case .table:
+            CodingTable(document: document, editor: editor, selection: $selection, reveal: revealer(focuses: true))
         default:
             overview
+        }
+    }
+
+    /// The histories Undo takes from: the interview's shown, or every interview's in Codes and Table, with the
+    /// project's.
+    private var history: HistoryActions? {
+        switch selection {
+        case .interview(let id): HistoryActions(document: document, id: id, undoManager: undoManager)
+        case .codes, .table: HistoryActions(document: document, id: nil, undoManager: undoManager)
+        default: nil
         }
     }
 
@@ -305,6 +322,10 @@ struct Sidebar: View {
             }
             .padding(.vertical, Space.xxs)
             .tag(SidebarItem.project)
+            Label("Codes", systemImage: "tag")
+                .tag(SidebarItem.codes)
+            Label("Table", systemImage: "tablecells")
+                .tag(SidebarItem.table)
             if !document.project.interviews.isEmpty {
                 Section("Interviews") {
                     ForEach(document.project.interviews) { interview in

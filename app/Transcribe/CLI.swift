@@ -227,12 +227,106 @@ enum CLI {
             summary: "Writes the recording of a paragraph (p40-59), words (w24-26) or a mark (u24) to an audio file (.m4a or .wav).",
             run: clip),
         Command(
+            name: "code list", arguments: ["project"], options: [json],
+            summary: "The project's codes as Codes shows them, each with its subcodes under it, its number of passages, its definition and its example.",
+            run: listCodes),
+        Command(
+            name: "code add", arguments: ["project", "name"],
+            options: [
+                Option(name: "--parent", value: "code", summary: "Make it a subcode of this code."),
+                Option(name: "--definition", value: "text", summary: "What the code means."),
+                dryRun, json,
+            ],
+            summary: "Adds a code, last among the main codes or among the subcodes of --parent.", run: addCode),
+        Command(name: "code rename", arguments: ["project", "code", "name"], options: [dryRun, json], summary: "Renames a code.", run: renameCode),
+        Command(
+            name: "code define", arguments: ["project", "code", "definition"], options: [dryRun, json],
+            summary: "Writes what a code means, its definition; empty removes it.", run: defineCode),
+        Command(
+            name: "code move", arguments: ["project", "code"],
+            options: [
+                Option(name: "--parent", value: "code|none", summary: "Make it a subcode of this code, or a main code (none); without it, it stays under its parent."),
+                Option(name: "--before", value: "code", summary: "Put it before this code; without it, last."),
+                dryRun, json,
+            ],
+            summary: "Moves a code under another code, among the main codes, or to another place among its siblings.", run: moveCode),
+        Command(
+            name: "code delete", arguments: ["project", "code"], options: [dryRun, json],
+            summary: "Deletes a code with its subcodes: every passage loses them, a passage left without codes and note goes, and so do their summaries.",
+            run: deleteCode),
+        Command(
+            name: "code example", arguments: ["project", "code", "interview", "place"], options: [dryRun, json],
+            summary: "Makes the passage at a place (w24-80, or p40-59 for a passage on a whole paragraph), which has the code, the code's example.",
+            run: setExample),
+        Command(
+            name: "code example remove", arguments: ["project", "code"], options: [dryRun, json], summary: "Removes a code's example.",
+            run: removeExample),
+        Command(
+            name: "passage list", arguments: ["project"],
+            options: [
+                Option(name: "--interview", value: "interview", summary: "Only this interview's passages."),
+                Option(name: "--code", value: "code", summary: "Only the passages with this code or one of its subcodes."),
+                json,
+            ],
+            summary: "The passages by interview, each with its place, paragraph, time, codes, note and its text as it reads.", run: listPassages),
+        Command(
+            name: "passage code", arguments: ["project", "interview", "place", "code..."],
+            options: [Option(name: "--note", value: "text", summary: "Also write the passage's note."), dryRun, json],
+            summary: "Codes a paragraph (p40-59) or words (w24-80) with one or more codes, as Code Selection… does: the passage on exactly those words gets them, or a new one.",
+            run: codePassage),
+        Command(
+            name: "passage uncode", arguments: ["project", "interview", "place", "code..."], options: [dryRun, json],
+            summary: "Takes codes off the passage at a place; a passage left without codes and note goes.", run: uncodePassage),
+        Command(
+            name: "passage note", arguments: ["project", "interview", "place", "text"], options: [dryRun, json],
+            summary: "Writes the note of the passage at a place, as Note… does, or a note in the margin where there is none; empty text removes it.",
+            run: notePassage),
+        Command(
+            name: "passage remove", arguments: ["project", "interview", "place"], options: [dryRun, json],
+            summary: "Removes the passage at a place, with its codes and note.", run: removePassage),
+        Command(
+            name: "fact add", arguments: ["project", "name"], options: [dryRun, json],
+            summary: "Adds a fact that each interview has a value of, such as Group or Age: a column of the table.", run: addFact),
+        Command(name: "fact rename", arguments: ["project", "fact", "name"], options: [dryRun, json], summary: "Renames a fact.", run: renameFact),
+        Command(
+            name: "fact delete", arguments: ["project", "fact"], options: [dryRun, json],
+            summary: "Deletes a fact, with each interview's value of it.", run: deleteFact),
+        Command(
+            name: "fact set", arguments: ["project", "interview", "fact", "value"], options: [dryRun, json],
+            summary: "Sets an interview's value of a fact; empty removes it.", run: setFact),
+        Command(
+            name: "summary set", arguments: ["project", "interview", "code", "text"], options: [dryRun, json],
+            summary: "Writes the summary of an interview under a main code, a cell of the table; empty removes it.", run: setSummary),
+        Command(
+            name: "case-summary set", arguments: ["project", "interview", "text"], options: [dryRun, json],
+            summary: "Writes an interview's case summary, about the whole interview; empty removes it.", run: setCaseSummary),
+        Command(
+            name: "table show", arguments: ["project"], options: [json],
+            summary: "The table as Table shows it: each interview's facts and case summary, and under each main code its number of passages and its summary.",
+            run: showTable),
+        Command(
+            name: "guide set", arguments: ["project", "file"], options: [dryRun, json],
+            summary: "Sets the project's interview guide from a text file (- for standard input): a question a line, numbered (3.1) or not. An empty file removes it.",
+            run: setGuide),
+        Command(
+            name: "guide show", arguments: ["project"],
+            options: [Option(name: "--interview", value: "interview", summary: "Only where this interview asks them."), json],
+            summary: "The interview guide's questions, and where each transcript asks each, as its Questions pop-up shows.", run: showGuide),
+        Command(
             name: "history", arguments: ["project", "interview"], options: [json],
             summary: "An interview's changes since its project opened in the app, the newest first, and who made each.",
             run: history),
         Command(
             name: "undo", arguments: ["project", "interview"], options: [json],
             summary: "Takes back an interview's newest change, as Edit > Undo does, if an agent made it.", run: undo),
+        Command(
+            name: "project history", arguments: ["project"], options: [json],
+            summary: "The changes of the project's codes, facts and guide since it opened in the app, the newest first, and who made each.",
+            run: history),
+        Command(
+            name: "project undo", arguments: ["project"], options: [json],
+            summary: "Takes back the newest change of the project's codes, facts and guide, as Edit > Undo does, if an agent made it.",
+            run: undo),
     ]
 
     static let wait = Option(name: "--wait", value: nil, summary: "Wait until the transcriptions end, as `rigo wait` does.")
@@ -374,7 +468,7 @@ enum CLI {
         switch ask(Agent.Request(kind: .snapshot, path: url.canonicalPath)) {
         case .reply(let reply):
             if let snapshot = reply.snapshot {
-                var project = Project(interviews: snapshot.interviews)
+                var project = Project(interviews: snapshot.interviews, codes: snapshot.codes, facts: snapshot.facts, guide: snapshot.guide)
                 for (id, transcript) in snapshot.transcripts {
                     if let id = UUID(uuidString: id) { project.transcripts[id] = transcript }
                 }
@@ -1288,9 +1382,12 @@ enum CLI {
         return (loaded, interview, try transcript(of: interview, in: loaded.project))
     }
 
-    /// Has the app make a change as the agent's, and says what it did and where the user sees it.
+    /// Has the app make a change as the agent's, and says what it did and where the user sees it; `details` say more
+    /// about it, after the paragraphs.
     @discardableResult
-    private static func make(_ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation) throws -> Agent.Changed {
+    private static func make(
+        _ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation, details: [String] = []
+    ) throws -> Agent.Changed {
         try refuseOldTranscript(loaded.url)
         let reply = try CLI.change(
             Agent.Request(
@@ -1298,11 +1395,13 @@ enum CLI {
                 dryRun: invocation.flags.contains("--dry-run"), fixLater: invocation.flags.contains("--fix-later")),
             of: loaded.url)
         guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it changed.") }
-        try report(changed, of: interview, json: invocation.json)
+        try report(changed, of: interview, json: invocation.json, details: details)
         return changed
     }
 
-    private static func report(_ changed: Agent.Changed, of interview: Interview, json: Bool, undo: Bool = false) throws {
+    private static func report(
+        _ changed: Agent.Changed, of interview: Interview, json: Bool, undo: Bool = false, details: [String] = []
+    ) throws {
         if json {
             struct Output: Encodable {
                 var schema = 1
@@ -1329,12 +1428,19 @@ enum CLI {
             print(changed.dryRun ? "\nWith --fix-later, also further on:" : "\nAlso corrected further on, as a step of its own:")
             for word in changed.later { print("\(word.address)  “\(word.before)” → “\(word.after)”") }
         }
-        if !changed.dryRun {
-            switch changed.place {
-            case "sidebar": print("\nThe sidebar shows the name.")
-            case "dictionary": print("\nThe Dictionary tab of the window's inspector shows the terms.")
-            default: print(changed.shown ? "\nThe user sees it in the window now." : "\nThe user sees it once they open the interview's transcript.")
-            }
+        if !details.isEmpty { print("\n" + details.joined(separator: "\n")) }
+        if !changed.dryRun { printPlace(of: changed) }
+    }
+
+    /// Says where the user sees a change.
+    private static func printPlace(of changed: Agent.Changed) {
+        switch changed.place {
+        case "sidebar": print("\nThe sidebar shows the name.")
+        case "dictionary": print("\nThe Dictionary tab of the window's inspector shows the terms.")
+        case "codes": print(changed.shown ? "\nThe user sees it in Codes now." : "\nThe user sees it in Codes, in the sidebar.")
+        case "table": print(changed.shown ? "\nThe user sees it in the table now." : "\nThe user sees it in Table, in the sidebar.")
+        case "questions": print("\nThe user sees it in the Questions pop-up above each transcript.")
+        default: print(changed.shown ? "\nThe user sees it in the window now." : "\nThe user sees it once they open the interview's transcript.")
         }
     }
 
@@ -1550,37 +1656,44 @@ enum CLI {
         }
     }
 
+    /// An interview's history, or with only the project, the history of its codes, facts and guide.
     private static func history(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
-        let reply = try askOpen(Agent.Request(kind: .history, path: url.canonicalPath, interview: interview.id.uuidString))
+        let interview = try invocation.arguments.dropFirst().first.map { try self.interview($0, in: load(url.path).project) }
+        let reply = try askOpen(Agent.Request(kind: .history, path: url.canonicalPath, interview: interview?.id.uuidString))
         let steps = reply.history ?? []
         if invocation.json {
             struct Output: Encodable {
                 var schema = 1
-                var id, title: String
+                var id, title: String?
                 var steps: [Agent.Step]
             }
-            try printJSON(Output(id: interview.id.uuidString, title: interview.title, steps: steps))
+            try printJSON(Output(id: interview?.id.uuidString, title: interview?.title, steps: steps))
             return
         }
+        let name = interview.map { "“\($0.title)”" } ?? "The project's codes, facts and guide"
         guard !steps.isEmpty else {
-            print("“\(interview.title)” has not changed since its project opened in the app.")
+            print("\(name) \(interview == nil ? "have" : "has") not changed since the project opened in the app.")
             return
         }
-        print("“\(interview.title)”, the newest change first:")
+        print("\(name), the newest change first:")
         for step in steps {
             let time = step.date.formatted(date: .omitted, time: .standard)
             print("- \(time)  \(step.name), by the \(step.actor.rawValue)" + (step.undone ? " (taken back; Edit > Redo makes it again)" : ""))
         }
     }
 
+    /// Takes back an interview's newest change, or with only the project, the newest of its codes, facts and guide.
     private static func undo(_ invocation: Invocation) throws {
         let url = try existingProject(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
-        let reply = try askOpen(Agent.Request(kind: .undo, path: url.canonicalPath, interview: interview.id.uuidString))
+        let interview = try invocation.arguments.dropFirst().first.map { try self.interview($0, in: load(url.path).project) }
+        let reply = try askOpen(Agent.Request(kind: .undo, path: url.canonicalPath, interview: interview?.id.uuidString))
         guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it took back.") }
-        try report(changed, of: interview, json: invocation.json, undo: true)
+        if let interview {
+            try report(changed, of: interview, json: invocation.json, undo: true)
+        } else {
+            try report(changed, json: invocation.json, undo: true)
+        }
     }
 
     private static func clip(_ invocation: Invocation) throws {
@@ -1737,6 +1850,470 @@ enum CLI {
             try printJSON(Output(source: loaded.source, file: url.path, format: format.rawValue))
         } else {
             print("Exported “\(interview.title)” to \(url.path).")
+        }
+    }
+}
+
+
+// MARK: Coding
+
+extension CLI {
+    /// Has the app make a change of the project's codes, facts or guide as the agent's, and says what it did and where
+    /// the user sees it; `details` say more about it.
+    @discardableResult
+    private static func make(_ change: ProjectChange, in loaded: Loaded, _ invocation: Invocation, details: [String] = []) throws -> Agent.Changed {
+        try refuseOldTranscript(loaded.url)
+        let reply = try CLI.change(
+            Agent.Request(
+                kind: .change, path: loaded.url.canonicalPath, projectChange: change, dryRun: invocation.flags.contains("--dry-run")),
+            of: loaded.url)
+        guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it changed.") }
+        try report(changed, json: invocation.json, details: details)
+        return changed
+    }
+
+    private static func report(_ changed: Agent.Changed, json: Bool, undo: Bool = false, details: [String] = []) throws {
+        if json {
+            struct Output: Encodable {
+                var schema = 1
+                var changed: Agent.Changed
+            }
+            try printJSON(Output(changed: changed))
+            return
+        }
+        guard !changed.name.isEmpty else {
+            print("Nothing changed: the project is like that already.")
+            return
+        }
+        print(
+            undo ? "Took back “\(changed.name)”."
+                : changed.dryRun ? "“\(changed.name)” would change the project; nothing changed yet."
+                : "Made “\(changed.name)”; Edit > Undo names it “\(changed.name) (Agent)”.")
+        if !details.isEmpty { print(details.joined(separator: "\n")) }
+        if !changed.dryRun { printPlace(of: changed) }
+    }
+
+    /// A code by its name, its path ("Arbeit > Belastung") or its id (`Project.code(named:)`).
+    private static func code(_ name: String, in project: Project) throws -> Code {
+        do { return try project.code(named: name) } catch { throw Failure(error) }
+    }
+
+    private static func fact(_ name: String, in project: Project) throws -> Fact {
+        do { return try project.fact(named: name) } catch { throw Failure(error) }
+    }
+
+    /// A code's path from its main code, as Codes shows it and `code(_:in:)` reads it.
+    private static func path(of id: UUID, in project: Project) -> String {
+        project.path(of: id).map(\.name).joined(separator: " > ")
+    }
+
+    /// Recognized words' address: w24, or w24-80.
+    private static func address(_ words: Range<Int>) -> String {
+        words.count == 1 ? "w\(words.lowerBound)" : "w\(words.lowerBound)-\(words.upperBound - 1)"
+    }
+
+    /// A passage in a line: its place, codes and note.
+    private static func line(_ passage: Transcript.Passage, in project: Project) -> String {
+        address(passage.words) + "  " + (passage.codes.isEmpty ? "(note in the margin)" : passage.codes.map { path(of: $0, in: project) }.joined(separator: ", "))
+            + (passage.note.map { "  Note: \($0)" } ?? "")
+    }
+
+    // MARK: Codes
+
+    private static func listCodes(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let project = loaded.project
+        struct Example: Encodable {
+            var interview, title, place: String
+        }
+        struct Item: Encodable {
+            var id, name, path: String
+            var parent: String?
+            /// 0 for a main code, 1 for its subcodes, and so on.
+            var depth: Int
+            /// The passages with the code itself.
+            var passages: Int
+            var definition: String
+            var example: Example?
+        }
+        var items: [Item] = []
+        func add(under parent: UUID?, depth: Int) {
+            for code in project.subcodes(of: parent) {
+                let example = project.example(of: code.id).map { found in
+                    Example(
+                        interview: found.interview.uuidString, title: project.interviews.first { $0.id == found.interview }?.title ?? "",
+                        place: address(found.passage.words))
+                }
+                items.append(Item(
+                    id: code.id.uuidString, name: code.name, path: path(of: code.id, in: project), parent: code.parent?.uuidString,
+                    depth: depth, passages: project.count(of: code.id), definition: code.definition, example: example))
+                add(under: code.id, depth: depth + 1)
+            }
+        }
+        add(under: nil, depth: 0)
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source: String
+                var codes: [Item]
+            }
+            try printJSON(Output(source: loaded.source, codes: items))
+            return
+        }
+        guard !items.isEmpty else {
+            print("The project has no codes yet; `rigo code add` adds one, and `rigo guide set` the interview guide.")
+            return
+        }
+        print("\(items.count) code\(items.count == 1 ? "" : "s"), in the order Codes shows them:")
+        for item in items {
+            let indent = String(repeating: "  ", count: item.depth)
+            print("\(indent)\(item.name)  \(item.passages) passage\(item.passages == 1 ? "" : "s")  (\(item.id.prefix(8)))")
+            if !item.definition.isEmpty { print("\(indent)    Definition: \(item.definition)") }
+            if let example = item.example { print("\(indent)    Example: \(example.place) in “\(example.title)”") }
+        }
+    }
+
+    private static func addCode(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let parent = try invocation.values["--parent"].map { try code($0, in: loaded.project).id }
+        try make(
+            .newCode(Code(name: invocation.arguments[1], parent: parent, definition: invocation.values["--definition"] ?? "")),
+            in: loaded, invocation)
+    }
+
+    private static func renameCode(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.renameCode(code(invocation.arguments[1], in: loaded.project).id, invocation.arguments[2]), in: loaded, invocation)
+    }
+
+    private static func defineCode(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.defineCode(code(invocation.arguments[1], in: loaded.project).id, invocation.arguments[2]), in: loaded, invocation)
+    }
+
+    private static func moveCode(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let moved = try code(invocation.arguments[1], in: loaded.project)
+        let parent = try invocation.values["--parent"].map { $0 == "none" ? nil : try code($0, in: loaded.project).id } ?? moved.parent
+        let before = try invocation.values["--before"].map { try code($0, in: loaded.project).id }
+        try make(.moveCode(moved.id, parent: parent, before: before), in: loaded, invocation)
+    }
+
+    private static func deleteCode(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let project = loaded.project
+        let code = try code(invocation.arguments[1], in: project)
+        let passages = project.passages(coded: code.id)
+        let subcodes = project.subtree(of: code.id).count - 1
+        let interviews = Set(passages.map(\.interview)).count
+        try make(.deleteCode(code.id), in: loaded, invocation, details: [
+            "“\(code.name)”" + (subcodes == 0 ? "" : " and its \(subcodes) subcode\(subcodes == 1 ? "" : "s")")
+                + " \(invocation.flags.contains("--dry-run") ? "would come" : "came") off \(passages.count) passage\(passages.count == 1 ? "" : "s")"
+                + " in \(interviews) interview\(interviews == 1 ? "" : "s").",
+        ])
+    }
+
+    private static func setExample(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let code = try code(invocation.arguments[1], in: loaded.project)
+        let interview = try interview(invocation.arguments[2], in: loaded.project)
+        let transcript = try transcript(of: interview, in: loaded.project)
+        let words = try words(at: invocation.arguments[3], in: transcript).words
+        guard let passage = transcript.passage(at: words) else {
+            throw Failure.notFound("There is no passage \(address(words)) in “\(interview.title)”; `rigo passage list` lists the passages.")
+        }
+        try make(.example(code.id, PassageRef(interview: interview.id, passage: passage.id)), in: loaded, invocation)
+    }
+
+    private static func removeExample(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.example(code(invocation.arguments[1], in: loaded.project).id, nil), in: loaded, invocation)
+    }
+
+    // MARK: Passages
+
+    private static func listPassages(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let project = loaded.project
+        let only = try invocation.values["--interview"].map { try interview($0, in: project) }
+        let code = try invocation.values["--code"].map { try self.code($0, in: project) }
+        let codes = code.map { project.subtree(of: $0.id) }
+        struct Item: Encodable {
+            var id, place, paragraph: String
+            var start, end: TimeInterval
+            var codes: [String]
+            var note: String?
+            var text: String
+        }
+        struct Interview: Encodable {
+            var id, title: String
+            var passages: [Item]
+        }
+        var interviews: [Interview] = []
+        var durations: [TimeInterval] = []
+        for interview in project.interviews where only.map({ $0.id == interview.id }) ?? true {
+            guard let transcript = project.transcripts[interview.id] else { continue }
+            let passages = transcript.passages.filter { passage in codes.map { !$0.isDisjoint(with: passage.codes) } ?? true }
+            guard !passages.isEmpty else { continue }
+            let paragraphs = transcript.paragraphs
+            interviews.append(Interview(
+                id: interview.id.uuidString, title: interview.title,
+                passages: transcript.quotes(of: passages).map { quote in
+                    Item(
+                        id: quote.passage.id.uuidString, place: address(quote.passage.words),
+                        paragraph: quote.parts.first.map { Transcript.address(of: paragraphs[$0.paragraph]) } ?? "", start: quote.start,
+                        end: quote.end, codes: quote.passage.codes.map { path(of: $0, in: project) }, note: quote.passage.note, text: quote.text)
+                }))
+            durations.append(transcript.duration)
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source: String
+                var code: String?
+                var interviews: [Interview]
+            }
+            try printJSON(Output(source: loaded.source, code: code.map { path(of: $0.id, in: project) }, interviews: interviews))
+            return
+        }
+        let count = interviews.map(\.passages.count).reduce(0, +)
+        print((code.map { "“\(path(of: $0.id, in: project))” and its subcodes: " } ?? "")
+            + "\(count) passage\(count == 1 ? "" : "s") in \(interviews.count) interview\(interviews.count == 1 ? "" : "s")")
+        for (interview, duration) in zip(interviews, durations) {
+            print("\n\(interview.title) (\(interview.id))")
+            for item in interview.passages {
+                print("\(item.place)  \(item.paragraph)  \(Style.clock(item.start, duration: duration))  "
+                    + (item.codes.isEmpty ? "(note in the margin)" : item.codes.joined(separator: ", ")))
+                print("    \(item.text)")
+                if let note = item.note { print("    Note: \(note)") }
+            }
+        }
+    }
+
+    private static func codePassage(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let words = try words(at: invocation.arguments[2], in: transcript).words
+        let codes = try invocation.arguments.dropFirst(3).map { try code($0, in: loaded.project).id }
+        let change = transcript.coding(words, with: codes, note: invocation.values["--note"])
+        try makePassage(change, of: interview, in: loaded, invocation)
+    }
+
+    private static func uncodePassage(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let old = try passage(at: invocation.arguments[2], of: interview, in: transcript)
+        let codes = try invocation.arguments.dropFirst(3).map { try code($0, in: loaded.project).id }
+        var new = old
+        new.codes.removeAll(where: codes.contains)
+        try makePassage(.passage(old: old, new: new), of: interview, in: loaded, invocation)
+    }
+
+    private static func notePassage(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let words = try words(at: invocation.arguments[2], in: transcript).words
+        let note = invocation.arguments[3]
+        let old = transcript.passage(at: words)
+        var new = old ?? Transcript.Passage(words: words, codes: [])
+        new.note = note
+        try makePassage(.passage(old: old, new: new), of: interview, in: loaded, invocation)
+    }
+
+    private static func removePassage(_ invocation: Invocation) throws {
+        let (loaded, interview, transcript) = try target(invocation)
+        let old = try passage(at: invocation.arguments[2], of: interview, in: transcript)
+        try makePassage(.passage(old: old, new: nil), of: interview, in: loaded, invocation)
+    }
+
+    /// The passage at a place, which must be one.
+    private static func passage(at place: String, of interview: Interview, in transcript: Transcript) throws -> Transcript.Passage {
+        let words = try words(at: place, in: transcript).words
+        guard let passage = transcript.passage(at: words) else {
+            throw Failure.notFound("There is no passage \(address(words)) in “\(interview.title)”; `rigo passage list` lists the passages.")
+        }
+        return passage
+    }
+
+    /// Has the app make a change of a passage, and says how the passage is then.
+    private static func makePassage(_ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation) throws {
+        guard case .passage(let old, let new) = change else { return }
+        var details: [String] = []
+        if let new, !new.codes.isEmpty || new.note?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+            details.append(line(new, in: loaded.project))
+        } else if let old {
+            details.append("\(address(old.words)) is no passage any more.")
+        }
+        try make(change, of: interview, in: loaded, invocation, details: details)
+    }
+
+    // MARK: Facts, summaries and the table
+
+    private static func addFact(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.newFact(Fact(name: invocation.arguments[1])), in: loaded, invocation)
+    }
+
+    private static func renameFact(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.renameFact(fact(invocation.arguments[1], in: loaded.project).id, invocation.arguments[2]), in: loaded, invocation)
+    }
+
+    private static func deleteFact(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        try make(.deleteFact(fact(invocation.arguments[1], in: loaded.project).id), in: loaded, invocation)
+    }
+
+    private static func setFact(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let fact = try fact(invocation.arguments[2], in: loaded.project)
+        try make(.fact(fact.id, invocation.arguments[3]), of: interview, in: loaded, invocation)
+    }
+
+    private static func setSummary(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        let code = try code(invocation.arguments[2], in: loaded.project)
+        if let parent = code.parent.flatMap(loaded.project.code) {
+            throw Failure.usage("Summaries are of main codes, the table's columns; “\(code.name)” is a subcode of “\(parent.name)”.")
+        }
+        try make(.summary(code.id, invocation.arguments[3]), of: interview, in: loaded, invocation)
+    }
+
+    private static func setCaseSummary(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let interview = try interview(invocation.arguments[1], in: loaded.project)
+        try make(.caseSummary(invocation.arguments[2]), of: interview, in: loaded, invocation)
+    }
+
+    private static func showTable(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let project = loaded.project
+        let main = project.subcodes(of: nil)
+        struct Cell: Encodable {
+            var code, name: String
+            /// The interview's passages with the code or one of its subcodes.
+            var passages: Int
+            var summary: String?
+        }
+        struct Row: Encodable {
+            var id, title: String
+            /// Its value of each fact, by the fact's name.
+            var facts: [String: String]
+            var caseSummary: String
+            var codes: [Cell]
+        }
+        let rows = project.interviews.map { interview in
+            let passages = project.transcripts[interview.id]?.passages ?? []
+            return Row(
+                id: interview.id.uuidString, title: interview.title,
+                facts: Dictionary(uniqueKeysWithValues: project.facts.compactMap { fact in interview.facts[fact.id].map { (fact.name, $0) } }),
+                caseSummary: interview.caseSummary,
+                codes: main.map { code in
+                    let codes = project.subtree(of: code.id)
+                    return Cell(
+                        code: code.id.uuidString, name: code.name, passages: passages.count { !codes.isDisjoint(with: $0.codes) },
+                        summary: interview.summaries[code.id])
+                })
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source: String
+                var facts, codes: [String]
+                var interviews: [Row]
+            }
+            try printJSON(Output(source: loaded.source, facts: project.facts.map(\.name), codes: main.map(\.name), interviews: rows))
+            return
+        }
+        print("Facts: " + (project.facts.isEmpty ? "none (`rigo fact add`)" : project.facts.map(\.name).joined(separator: ", ")))
+        print("Main codes: " + (main.isEmpty ? "none (`rigo code add`)" : main.map(\.name).joined(separator: ", ")))
+        for row in rows {
+            print("\n\(row.title) (\(row.id))")
+            for fact in project.facts { print("  \(fact.name): \(row.facts[fact.name] ?? "–")") }
+            if !row.caseSummary.isEmpty { print("  Case summary: \(row.caseSummary)") }
+            for cell in row.codes {
+                print("  \(cell.name): " + (cell.passages == 0 ? "–" : "\(cell.passages) passage\(cell.passages == 1 ? "" : "s")")
+                    + (cell.summary.map { "; \($0)" } ?? ""))
+            }
+        }
+    }
+
+    // MARK: The guide
+
+    private static func setGuide(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let file = invocation.arguments[1]
+        let text: String
+        do {
+            text = file == "-"
+                ? String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+                : try String(contentsOf: URL(fileURLWithPath: (file as NSString).expandingTildeInPath), encoding: .utf8)
+        } catch {
+            throw Failure(code: 1, message: "\(file) could not be read: \(error.localizedDescription)")
+        }
+        let questions = GuideQuestion.questions(in: text)
+        try make(
+            .guide(questions), in: loaded, invocation,
+            details: questions.map { ($0.number.isEmpty ? "" : "\($0.number)  ") + $0.text })
+    }
+
+    private static func showGuide(_ invocation: Invocation) throws {
+        let loaded = try load(invocation.arguments[0])
+        let project = loaded.project
+        let only = try invocation.values["--interview"].map { try interview($0, in: project) }
+        struct Asked: Encodable {
+            var question: String
+            /// The paragraph that asks it, and when; nil where it is not asked.
+            var paragraph: String?
+            var time: TimeInterval?
+        }
+        struct Interview: Encodable {
+            var id, title: String
+            /// Whether a speaker interviews: without one, no question is found.
+            var interviewer: Bool
+            var asked: [Asked]
+        }
+        var interviews: [Interview] = []
+        var durations: [TimeInterval] = []
+        for interview in project.interviews where only.map({ $0.id == interview.id }) ?? true {
+            guard let transcript = project.transcripts[interview.id] else { continue }
+            let paragraphs = transcript.paragraphs
+            let asked = zip(project.guide, transcript.asked(project.guide)).map { question, found in
+                Asked(
+                    question: question.id.uuidString,
+                    paragraph: found.flatMap { found in paragraphs.first { $0.words == found.words }.map(Transcript.address) },
+                    time: found?.time)
+            }
+            interviews.append(Interview(
+                id: interview.id.uuidString, title: interview.title, interviewer: transcript.roles.contains(.interviewer), asked: asked))
+            durations.append(transcript.duration)
+        }
+        if invocation.json {
+            struct Output: Encodable {
+                var schema = 1
+                var source: String
+                var questions: [GuideQuestion]
+                var interviews: [Interview]
+            }
+            try printJSON(Output(source: loaded.source, questions: project.guide, interviews: interviews))
+            return
+        }
+        guard !project.guide.isEmpty else {
+            print("The project has no interview guide; `rigo guide set` sets it.")
+            return
+        }
+        let name = { (question: GuideQuestion) in (question.number.isEmpty ? "" : "\(question.number)  ") + question.text }
+        print("The guide, \(project.guide.count) question\(project.guide.count == 1 ? "" : "s"):")
+        for question in project.guide { print(name(question)) }
+        for (interview, duration) in zip(interviews, durations) {
+            print("\n\(interview.title) (\(interview.id))")
+            guard interview.interviewer else {
+                print("  Nobody interviews here, so no question is found; `rigo speaker set --interviewer yes` gives the role.")
+                continue
+            }
+            for (question, asked) in zip(project.guide, interview.asked) {
+                print("  " + (asked.paragraph.map { "\($0)  \(Style.clock(asked.time ?? 0, duration: duration))" } ?? "not asked")
+                    + "  \(name(question))")
+            }
         }
     }
 }

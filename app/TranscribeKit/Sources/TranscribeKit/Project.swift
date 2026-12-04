@@ -12,6 +12,12 @@ public struct Interview: Codable, Identifiable, Equatable, Sendable {
     public var dictionary: [String] = []
     /// The stretches of the recording that have played in the app, in order and apart.
     public var played: [Range<TimeInterval>] = []
+    /// The interview's value of each of the project's facts (`Fact`), by the fact's id.
+    public var facts: [UUID: String] = [:]
+    /// What the user wrote about the interview under each main code (`Code`), by the code's id: a cell of the table.
+    public var summaries: [UUID: String] = [:]
+    /// What the user wrote about the whole interview.
+    public var caseSummary = ""
 
     public init(
         id: UUID, title: String, added: Date, queued: Recording? = nil, dictionary: [String] = [],
@@ -27,7 +33,12 @@ public struct Interview: Codable, Identifiable, Equatable, Sendable {
 }
 
 extension Interview {
-    /// Projects saved before interviews had a dictionary, or kept what played, have none.
+    // Projects saved before interviews had a dictionary, kept what played, or were coded, have none; facts and
+    // summaries are written only where there are some, so a project without them is written as before.
+    private enum CodingKeys: String, CodingKey {
+        case id, title, added, queued, dictionary, played, facts, summaries, caseSummary
+    }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
@@ -36,6 +47,34 @@ extension Interview {
         queued = try container.decodeIfPresent(Recording.self, forKey: .queued)
         dictionary = try container.decodeIfPresent([String].self, forKey: .dictionary) ?? []
         played = try container.decodeIfPresent([Range<TimeInterval>].self, forKey: .played) ?? []
+        facts = try Self.byID(container.decodeIfPresent([String: String].self, forKey: .facts) ?? [:])
+        summaries = try Self.byID(container.decodeIfPresent([String: String].self, forKey: .summaries) ?? [:])
+        caseSummary = try container.decodeIfPresent(String.self, forKey: .caseSummary) ?? ""
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(added, forKey: .added)
+        try container.encodeIfPresent(queued, forKey: .queued)
+        try container.encode(dictionary, forKey: .dictionary)
+        try container.encode(played, forKey: .played)
+        // Keyed by the ids as text: JSON writes a dictionary with other keys as a list.
+        if !facts.isEmpty { try container.encode(Dictionary(uniqueKeysWithValues: facts.map { ($0.uuidString, $1) }), forKey: .facts) }
+        if !summaries.isEmpty {
+            try container.encode(Dictionary(uniqueKeysWithValues: summaries.map { ($0.uuidString, $1) }), forKey: .summaries)
+        }
+        if !caseSummary.isEmpty { try container.encode(caseSummary, forKey: .caseSummary) }
+    }
+
+    private static func byID(_ values: [String: String]) throws -> [UUID: String] {
+        var out: [UUID: String] = [:]
+        for (key, value) in values {
+            guard let id = UUID(uuidString: key) else { throw CocoaError(.fileReadCorruptFile) }
+            out[id] = value
+        }
+        return out
     }
 
     /// How long the recording has played, and whether all its speech has, but for a second: the user has listened
@@ -78,25 +117,63 @@ public struct Recording: Codable, Equatable, Sendable {
     }
 }
 
-/// A project's contents: the interviews, newest first, and their transcripts.
+/// A project's contents: the interviews, newest first, and their transcripts, and what coding them needs: the codes,
+/// the facts each interview has a value of, and the interview guide.
 public struct Project: Sendable {
     public var interviews: [Interview] = []
     public var transcripts: [UUID: Transcript] = [:]
     /// Counts the changes of each transcript, so saving writes only the transcripts that changed.
     public var revisions: [UUID: Int] = [:]
+    /// In the order they are shown; a code's subcodes are the codes whose `parent` it is, in the same order.
+    public var codes: [Code] = []
+    public var facts: [Fact] = []
+    public var guide: [GuideQuestion] = []
 
-    public init(interviews: [Interview] = [], transcripts: [UUID: Transcript] = [:], revisions: [UUID: Int] = [:]) {
+    public init(
+        interviews: [Interview] = [], transcripts: [UUID: Transcript] = [:], revisions: [UUID: Int] = [:], codes: [Code] = [],
+        facts: [Fact] = [], guide: [GuideQuestion] = []
+    ) {
         self.interviews = interviews
         self.transcripts = transcripts
         self.revisions = revisions
+        self.codes = codes
+        self.facts = facts
+        self.guide = guide
     }
 
-    /// What `Project.json` holds; the transcripts are files of their own.
+    /// What `Project.json` holds; the transcripts are files of their own. Codes, facts and the guide are written only
+    /// when there are some, so a project without them is written as before.
     public struct Index: Codable {
         public var interviews: [Interview]
+        public var codes: [Code] = []
+        public var facts: [Fact] = []
+        public var guide: [GuideQuestion] = []
 
-        public init(interviews: [Interview]) {
+        public init(interviews: [Interview], codes: [Code] = [], facts: [Fact] = [], guide: [GuideQuestion] = []) {
             self.interviews = interviews
+            self.codes = codes
+            self.facts = facts
+            self.guide = guide
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case interviews, codes, facts, guide
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            interviews = try container.decode([Interview].self, forKey: .interviews)
+            codes = try container.decodeIfPresent([Code].self, forKey: .codes) ?? []
+            facts = try container.decodeIfPresent([Fact].self, forKey: .facts) ?? []
+            guide = try container.decodeIfPresent([GuideQuestion].self, forKey: .guide) ?? []
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(interviews, forKey: .interviews)
+            if !codes.isEmpty { try container.encode(codes, forKey: .codes) }
+            if !facts.isEmpty { try container.encode(facts, forKey: .facts) }
+            if !guide.isEmpty { try container.encode(guide, forKey: .guide) }
         }
     }
 }
@@ -130,14 +207,14 @@ extension Project {
             }
             transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
         }
-        self.init(interviews: read.interviews, transcripts: transcripts)
+        self.init(interviews: read.interviews, transcripts: transcripts, codes: read.codes, facts: read.facts, guide: read.guide)
     }
 
     /// A project's package: its index, the transcripts' files, and a README.
     public static func package(of project: Project, transcripts: [String: FileWrapper]) throws -> FileWrapper {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let index = Index(interviews: project.interviews)
+        let index = Index(interviews: project.interviews, codes: project.codes, facts: project.facts, guide: project.guide)
         return FileWrapper(directoryWithFileWrappers: [
             "Project.json": FileWrapper(regularFileWithContents: try encoder.encode(index)),
             "Transcripts": FileWrapper(directoryWithFileWrappers: transcripts),
@@ -157,8 +234,10 @@ extension Project {
         `Rigo.app/Contents/MacOS/Rigo` instead; to find the app, run \
         `mdfind "kMDItemCFBundleIdentifier == io.github.janishahn.Rigo"`.
 
-        - `Project.json`: the interviews, their dictionaries, and the stretches of their recordings that have played.
-        - `Transcripts/<interview id>.transcript`: the transcript of each transcribed interview, as JSON.
+        - `Project.json`: the interviews, their dictionaries, and the stretches of their recordings that have played; \
+        the codes, the facts and the interview guide, and each interview's facts and summaries.
+        - `Transcripts/<interview id>.transcript`: the transcript of each transcribed interview, with its coded \
+        passages, as JSON.
 
         The recordings stay where the user keeps them; transcripts find them through a bookmark.
 

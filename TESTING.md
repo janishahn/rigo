@@ -6,9 +6,9 @@ commands.
 ## What must not break
 
 - **Stored data.** The recognized words of a transcript never change after transcription: corrections, speakers,
-  laughter, confirmations and dictionary matches are stored on top of them. They survive editing, undo and redo,
-  saving and reopening. Projects, also `.transcribe` ones from before the app was called Rigo, and `.transcript` files
-  that earlier versions wrote keep opening as projects.
+  laughter, confirmations, dictionary matches and coded passages are stored on top of them. They survive editing, undo
+  and redo, saving and reopening. Projects, also `.transcribe` ones from before the app was called Rigo, and
+  `.transcript` files that earlier versions wrote keep opening as projects.
 - **Agents' edits through the command line.** A change at a place that is no longer there (a paragraph that lost or
   gained words, a laugh or mark that went) is refused, never applied somewhere else; a saved change is never lost.
   Addresses name places, not versions: a mark on the same words, or a laugh that moved up in a numbered group, has
@@ -35,20 +35,24 @@ commands.
 2. **`TranscribeKitTests`** (`swift test` in `app/TranscribeKit`), on every change: the edit model, the stored
    formats, the places agents give and the export, on checked-in fixtures, without models or the app. Seconds.
    - `EditProperties` makes seeded random sequences of corrections, marks, speaker changes, laughs, dictionary terms,
-     undo, redo, saving and reopening, and matches added outside the history, the kind of change the dictionary check
-     makes. After every step the recognized words are unchanged, each word has one speaker, paragraphs neither overlap
-     nor leave gaps, every correction belongs to a paragraph and changes something, no two speakers share a colour as
-     long as no more than six were ever made (the palette has six), and every paragraph, mark and laugh address the
-     command line reports names what it was read from. Each change does what it says: a speaker change, for one, gives
-     the words to the speaker and moves each word only with the recognized word it was written at. Without changes
-     outside the history, undo and redo give back the state before and after each step, and undoing everything gives
-     back the fixture; with them, undoing everything keeps a term the dictionary check accepted after the last change
-     and the laughter heard since. A failure names the seed and the step.
+     passages, summaries and facts, changes of the project's codes, facts and guide, undo and redo of both histories in
+     the Edit menu's order, saving and reopening, and matches added outside the history, the kind of change the
+     dictionary check makes. After every step the recognized words are unchanged, each word has one speaker, paragraphs
+     neither overlap nor leave gaps, every correction belongs to a paragraph and changes something, no two speakers
+     share a colour as long as no more than six were ever made (the palette has six), and every paragraph, mark and
+     laugh address the command line reports names what it was read from. Each change does what it says: a speaker
+     change, for one, gives the words to the speaker and moves each word only with the recognized word it was written
+     at. Without changes outside the history, undo and redo give back the state before and after each step, and undoing
+     everything gives back the fixture; with them, undoing everything keeps a term the dictionary check accepted after
+     the last change and the laughter heard since. Only a change of passages or deleting a code changes passages; no
+     passage names a code the project lacks, and undo and redo give back the passages and codes of each step. A failure
+     names the seed and the step.
    - `FixedBugs` holds examples of bugs fixed before December 2026, under the commit that fixed each. It takes no
      new ones, and an example goes when the code it guarded does.
    - `Formats` opens every fixture and saves and reopens it unchanged, and Rigo takes over the folder
      Transcribe, its earlier name, kept.
-   - `CommandLinePlaces` reads paragraph, word, speaker and laugh addresses as `rigo` does, in process.
+   - `CommandLinePlaces` reads paragraph, word, speaker, laugh, code and fact addresses as `rigo` does, in process, and
+     a passage's text and where the guide's questions are asked as it reports them.
    - `ExportProperties` checks the subtitles of randomly edited transcripts.
 3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and
    the UI tests (`TranscribeUITests`, the real pipeline on a synthetic interview). They need the speech models, and

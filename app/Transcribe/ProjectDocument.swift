@@ -210,13 +210,15 @@ final class ProjectDocument: ReferenceFileDocument {
     }
 
     /// Makes a change of an interview as a step of its history, which undo takes back. Returns the interview as the
-    /// change leaves it, or nil when it changes nothing; a dry run only returns it.
+    /// change leaves it, or nil when it changes nothing; a dry run only returns it. One that names a code or fact the
+    /// project does not have is refused.
     @MainActor
     @discardableResult
     func apply(
         _ change: Change, to id: UUID, by actor: Actor, dryRun: Bool = false, undoManager: UndoManager?
     ) throws -> InterviewState? {
         guard let before = state(of: id) else { throw Refusal(message: "The interview is not in the project any more.") }
+        try project.check(change)
         var after = before
         try after.apply(change)
         guard after != before else { return nil }
@@ -232,15 +234,63 @@ final class ProjectDocument: ReferenceFileDocument {
         return after
     }
 
-    /// Takes back the interview's newest change, or does again the one last taken back. Returns it.
+    /// Takes back the interview's newest change, or does again the one last taken back. Returns it. Codes and facts
+    /// the project deleted since stay out of the interview.
     @MainActor
     @discardableResult
     func undo(_ id: UUID, redo: Bool = false, undoManager: UndoManager?) -> Edits.Entry? {
         guard let entry = redo ? edits.takeRedo(id) : edits.takeUndo(id), let now = state(of: id) else { return nil }
-        store(redo ? now.undoing(entry.after, entry.before) : now.undoing(entry.before, entry.after))
+        store(project.keepingKnown(redo ? now.undoing(entry.after, entry.before) : now.undoing(entry.before, entry.after)))
         if redo { edits.redid(entry, of: id) } else { edits.undid(entry, of: id) }
         markEdited(undoManager)
         return entry
+    }
+
+    /// Makes a change of the project's codes, facts or guide as a step of the project's history, which undo takes back
+    /// together with what it changed in every interview. Returns the project as the change leaves it, or nil when it
+    /// changes nothing; a dry run only returns it.
+    @MainActor
+    @discardableResult
+    func apply(_ change: ProjectChange, by actor: Actor, dryRun: Bool = false, undoManager: UndoManager?) throws -> Project? {
+        let before = project
+        var after = before
+        try after.apply(change)
+        guard after.codes != before.codes || after.facts != before.facts || after.guide != before.guide
+            || after.interviews != before.interviews || after.transcripts != before.transcripts
+        else { return nil }
+        guard !dryRun else { return after }
+        self.change { $0 = after }
+        edits.record(Edits.ProjectEntry(change: change, name: change.name, actor: actor, date: .now, before: before, after: after))
+        markEdited(undoManager)
+        return after
+    }
+
+    /// Takes back the newest change of the project's codes, facts or guide, or makes again the one last taken back.
+    /// Returns it.
+    @MainActor
+    @discardableResult
+    func undoProject(redo: Bool = false, undoManager: UndoManager?) -> Edits.ProjectEntry? {
+        guard var entry = redo ? edits.takeProjectRedo() : edits.takeProjectUndo() else { return nil }
+        let now = project
+        let then = redo ? now.undoing(entry.after, entry.before) : now.undoing(entry.before, entry.after)
+        change { $0 = then }
+        // The step keeps the project as it is now with and without it, so that making it again gives back what taking
+        // it back took, also from passages coded since with a code it brings back.
+        (entry.before, entry.after) = redo ? (now, then) : (then, now)
+        if redo { edits.projectRedid(entry) } else { edits.projectUndid(entry) }
+        markEdited(undoManager)
+        return entry
+    }
+
+    /// Undo or Redo as the Edit menu has them in a window that shows an interview, or every interview (nil): of the
+    /// histories it shows, the one that changed last (`Edits.undoSource(showing:)`).
+    @MainActor
+    func undo(showing id: UUID?, redo: Bool, undoManager: UndoManager?) {
+        switch redo ? edits.redoSource(showing: id) : edits.undoSource(showing: id) {
+        case .interview(let id)?: undo(id, redo: redo, undoManager: undoManager)
+        case .project?: undoProject(redo: redo, undoManager: undoManager)
+        case nil: break
+        }
     }
 
     /// Stores what the judge found for terms added after the transcription. Words that already have a match keep

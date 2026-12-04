@@ -7,7 +7,7 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 7
+    static let protocolVersion = 8
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
@@ -52,7 +52,8 @@ enum Agent {
             case remove
             /// Changes a setting of the app (`Agent.settings`).
             case setting
-            /// Makes a change of an interview, takes back its newest, or lists its history.
+            /// Makes a change of an interview, takes back its newest, or lists its history; without an interview, of the
+            /// project's codes, facts and guide.
             case change, undo, history
         }
         var `protocol` = Agent.protocolVersion
@@ -61,7 +62,8 @@ enum Agent {
         var path: String?
         /// For add: the recordings' files, absolute.
         var recordings: [String]?
-        /// For open, retry, smooth, remove, change, undo and history: the interview's id.
+        /// For open, retry, smooth, remove, change, undo and history: the interview's id; nil for change, undo and
+        /// history of the project's codes, facts and guide.
         var interview: String?
         /// For open: the place to show, as recognized words (a paragraph or words) or a mark's address.
         var words: Range<Int>?
@@ -72,6 +74,8 @@ enum Agent {
         /// For remove: also an interview with a transcript.
         var force: Bool?
         var change: Change?
+        /// For change without an interview: a change of the project's codes, facts or guide.
+        var projectChange: ProjectChange?
         /// For change: only say what it would do.
         var dryRun: Bool?
         /// For change: carry corrections of single words to the same words further on, as the window does when the
@@ -103,10 +107,12 @@ enum Agent {
         /// Its name in the Edit menu; empty when it changed nothing.
         var name: String
         var dryRun: Bool
-        /// Where the user sees it: "transcript", "sidebar" for a new name, or "dictionary", the Dictionary tab of the
-        /// window's inspector.
+        /// Where the user sees it: "transcript" (with its passages in the margin), "sidebar" for a new name,
+        /// "dictionary", the Dictionary tab of the window's inspector, "codes" or "table", the sidebar's Codes and
+        /// Table, or "questions", the Questions pop-up of each transcript.
         var place: String
-        /// Whether the window shows the interview's transcript now, where the user sees the change at once.
+        /// Whether the window shows that place now (for "transcript", the interview's), where the user sees the change
+        /// at once.
         var shown: Bool
         var paragraphs: [ParagraphChange]
         /// Corrections carried further on (`fixLater`).
@@ -162,7 +168,7 @@ enum Agent {
         var minimized: Bool?
         /// Whether the user closed its window, which hides while it transcribes.
         var closed: Bool?
-        /// "overview", "transcript" or "progress".
+        /// "overview", "codes", "table", "transcript" or "progress".
         var shows: String
         var interview: InterviewStatus?
         /// "review" or "dictionary", when the panel on the right is open.
@@ -187,6 +193,9 @@ enum Agent {
     struct Snapshot: Codable {
         var interviews: [Interview]
         var transcripts: [String: Transcript]
+        var codes: [Code]
+        var facts: [Fact]
+        var guide: [GuideQuestion]
         var edited: Bool?
     }
 
@@ -262,7 +271,7 @@ final class OpenProjects {
                 id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line,
                 smoothingFailed: window.transcriber.smoothingFailures[interview.id])
         }
-        var shows = "overview"
+        var shows = shown.selection == .codes ? "codes" : shown.selection == .table ? "table" : "overview"
         var selected: Agent.InterviewStatus?
         if case .interview(let id) = shown.selection, let row = rows.first(where: { $0.id == id.uuidString }) {
             selected = row
@@ -287,7 +296,7 @@ final class OpenProjects {
         return Agent.Reply(snapshot: Agent.Snapshot(
             interviews: project.interviews,
             transcripts: Dictionary(uniqueKeysWithValues: project.transcripts.map { ($0.uuidString, $1) }),
-            edited: document(of: window)?.isDocumentEdited))
+            codes: project.codes, facts: project.facts, guide: project.guide, edited: document(of: window)?.isDocumentEdited))
     }
 
     /// The status of a project's window once it is open; until then nil, after asking AppKit to open it behind the app
@@ -459,10 +468,38 @@ final class OpenProjects {
         }
     }
 
-    /// Takes back the interview's newest change, if the agent made it.
+    /// Makes an agent's change of the project's codes, facts or guide.
+    func change(_ change: ProjectChange, in path: String, dryRun: Bool) -> Result<Agent.Changed, Agent.Failure> {
+        guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
+        window.storeEdits()
+        do {
+            let changed = try window.document.apply(change, by: .agent, dryRun: dryRun, undoManager: window.transcriber.undoManager)
+            return .success(self.changed(change, in: window, name: changed == nil ? "" : change.name, dryRun: dryRun))
+        } catch let refusal as Refusal {
+            return .failure(Agent.Failure(message: refusal.message))
+        } catch {
+            return .failure(Agent.Failure(message: error.localizedDescription))
+        }
+    }
+
+    /// Takes back the interview's newest change, or without an interview the newest of the project's codes, facts
+    /// and guide, if the agent made it.
     func undo(_ interview: String?, in path: String) -> Result<Agent.Changed, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
+        if interview == nil {
+            guard let top = window.document.edits.project.done.last else {
+                return .failure(Agent.Failure(message: "The project's codes, facts and guide have no change to take back."))
+            }
+            guard top.actor == .agent else {
+                return .failure(Agent.Failure(message: """
+                    The newest change of the project's codes, facts and guide is the user's (“\(top.name)”), so the command \
+                    line leaves it; the user takes it back with Edit > Undo (⌘Z).
+                    """))
+            }
+            window.document.undoProject(undoManager: window.transcriber.undoManager)
+            return .success(changed(top.change, in: window, name: top.name, dryRun: false))
+        }
         guard let id = interview.flatMap(UUID.init(uuidString:)), let before = window.document.state(of: id) else {
             return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         guard let top = window.document.edits.histories[id]?.done.last else {
@@ -479,10 +516,17 @@ final class OpenProjects {
         return .success(changed(id, in: window, name: top.name, dryRun: false, before: before, after: after, later: []))
     }
 
-    /// An interview's history, the newest change first.
+    /// An interview's history, or without one the project's, the newest change first.
     func history(of interview: String?, in path: String) -> Result<[Agent.Step], Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
+        if interview == nil {
+            let history = window.document.edits.project
+            let step = { (entry: Edits.ProjectEntry, undone: Bool) in
+                Agent.Step(name: entry.name, actor: entry.actor, date: entry.date, undone: undone)
+            }
+            return .success(history.undone.map { step($0, true) } + history.done.reversed().map { step($0, false) })
+        }
         guard let id = interview.flatMap(UUID.init(uuidString:)) else {
             return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         let history = window.document.edits.histories[id] ?? Edits.History()
@@ -512,12 +556,29 @@ final class OpenProjects {
             }
         }
         let shown = status(of: window)
+        let (old, new) = (before.interview, after.interview)
         let place =
-            before.interview.title != after.interview.title ? "sidebar"
-            : before.interview.dictionary != after.interview.dictionary ? "dictionary" : "transcript"
+            old.title != new.title ? "sidebar"
+            : old.dictionary != new.dictionary ? "dictionary"
+            : old.summaries != new.summaries || old.facts != new.facts || old.caseSummary != new.caseSummary ? "table" : "transcript"
         return Agent.Changed(
-            name: name, dryRun: dryRun, place: place, shown: shown.interview?.id == id.uuidString && shown.shows == "transcript",
+            name: name, dryRun: dryRun, place: place,
+            shown: place == "table" ? shown.shows == "table" : shown.interview?.id == id.uuidString && shown.shows == "transcript",
             paragraphs: paragraphs, later: later)
+    }
+
+    /// Where a change of the project's codes, facts or guide shows, and whether the window shows it now.
+    private func changed(_ change: ProjectChange, in window: Window, name: String, dryRun: Bool) -> Agent.Changed {
+        let shown = status(of: window).shows
+        let place: String
+        switch change {
+        case .newFact, .renameFact, .deleteFact: place = "table"
+        case .guide: place = "questions"
+        default: place = "codes"
+        }
+        return Agent.Changed(
+            name: name, dryRun: dryRun, place: place, shown: shown == (place == "questions" ? "transcript" : place), paragraphs: [],
+            later: [])
     }
 
     /// The AppKit document of a window, found by its file; an untitled one only while it is the only one.
@@ -659,6 +720,11 @@ enum AgentServer {
             switch onMain({ OpenProjects.shared.smooth(request.interview, in: path) }) {
             case .failure(let failure): return Agent.Reply(error: failure.message)
             case .success(let project): return Agent.Reply(project: project)
+            }
+        case .change where request.projectChange != nil:
+            switch onMain({ OpenProjects.shared.change(request.projectChange!, in: path, dryRun: request.dryRun ?? false) }) {
+            case .failure(let failure): return Agent.Reply(error: failure.message)
+            case .success(let changed): return Agent.Reply(changed: changed)
             }
         case .change:
             guard let change = request.change else { return Agent.Reply(error: "The request has no change.") }

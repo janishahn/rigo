@@ -270,12 +270,14 @@ extension FocusedValues {
 
 struct HistoryActions {
     let document: ProjectDocument
-    let id: UUID
+    /// The interview the window shows; nil where it shows every interview, as Codes and Table do.
+    let id: UUID?
     let undoManager: UndoManager?
 }
 
-/// Undo and Redo take back the changes of the interview the window shows, from its history in the document
-/// (`Edits`); in a text field, its typing.
+/// Undo and Redo take back the changes of the interview the window shows, or of every interview in Codes and Table,
+/// and of the project's codes, facts and guide, from their histories in the document (`Edits`), the newest first; in a
+/// text field, its typing.
 struct UndoCommands: View {
     @FocusedValue(\.history) private var focusedHistory
     @FocusedValue(\.textField) private var textField
@@ -283,19 +285,21 @@ struct UndoCommands: View {
     private var history: HistoryActions? { textField == true ? nil : focusedHistory }
 
     var body: some View {
-        let entries = history.flatMap { $0.document.edits.histories[$0.id] }
-        Button(entries?.done.last.map { String(localized: "Undo \($0.title)") } ?? String(localized: "Undo")) { act(redo: false) }
+        let edits = history?.document.edits
+        let undo = history.flatMap { edits?.undoSource(showing: $0.id) }.flatMap { edits?.title(of: $0, redo: false) }
+        let redo = history.flatMap { edits?.redoSource(showing: $0.id) }.flatMap { edits?.title(of: $0, redo: true) }
+        Button(undo.map { String(localized: "Undo \($0)") } ?? String(localized: "Undo")) { act(redo: false) }
             .keyboardShortcut("z")
-            .disabled(history != nil && entries?.done.isEmpty != false)
-        Button(entries?.undone.last.map { String(localized: "Redo \($0.title)") } ?? String(localized: "Redo")) { act(redo: true) }
+            .disabled(history != nil && undo == nil)
+        Button(redo.map { String(localized: "Redo \($0)") } ?? String(localized: "Redo")) { act(redo: true) }
             .keyboardShortcut("z", modifiers: [.command, .shift])
-            .disabled(history != nil && entries?.undone.isEmpty != false)
+            .disabled(history != nil && redo == nil)
     }
 
     private func act(redo: Bool) {
         // The keyboard decides, as a popover's text field still counts as focused for a moment after the popover closed.
         if let history = focusedHistory, (NSApp.keyWindow?.firstResponder as? NSTextView)?.isFieldEditor != true {
-            history.document.undo(history.id, redo: redo, undoManager: history.undoManager)
+            history.document.undo(showing: history.id, redo: redo, undoManager: history.undoManager)
         } else {
             NSApp.sendAction(Selector(redo ? "redo:" : "undo:"), to: nil, from: nil)
         }

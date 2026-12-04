@@ -74,19 +74,60 @@ import TranscribeKit
     }
 
     /// The current format, field by field: a change that writes it differently must check in the format before it
-    /// as a fixture, so that one keeps opening.
-    @Test func currentFormatIsWrittenAsTheFixture() throws {
+    /// as a fixture, so that one keeps opening. A project without coding is written as before coding.
+    @Test(arguments: [Fixture.cleaned, .beforeCoding])
+    func currentFormatIsWrittenAsTheFixture(_ fixture: Fixture) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         func rewritten<T: Codable>(_ type: T.Type, _ path: String) throws -> (read: NSDictionary, written: NSDictionary) {
-            let data = try Data(contentsOf: Fixture.cleaned.url.appending(path: path))
+            let data = try Data(contentsOf: fixture.url.appending(path: path))
             let written = try encoder.encode(JSONDecoder().decode(type, from: data))
             return try (JSONSerialization.jsonObject(with: data) as! NSDictionary, JSONSerialization.jsonObject(with: written) as! NSDictionary)
         }
         let index = try rewritten(Project.Index.self, "Project.json")
         #expect(index.read == index.written)
-        let transcript = try rewritten(Transcript.self, "Transcripts/6F1C2B0E-3D4A-4C5B-9E8F-0A1B2C3D4E5F.transcript")
-        #expect(transcript.read == transcript.written)
+        let files = try FileManager.default.contentsOfDirectory(atPath: fixture.url.appending(path: "Transcripts").path)
+        #expect(!files.isEmpty)
+        for file in files {
+            let transcript = try rewritten(Transcript.self, "Transcripts/\(file)")
+            #expect(transcript.read == transcript.written, "\(file)")
+        }
+    }
+
+    @Test func beforeCodingOpensWithoutCoding() throws {
+        let project = try Fixture.beforeCoding.project()
+        #expect(project.codes.isEmpty && project.facts.isEmpty && project.guide.isEmpty)
+        #expect(project.interviews.count == 2 && project.transcripts.count == 2)
+        #expect(project.interviews.allSatisfy { $0.facts.isEmpty && $0.summaries.isEmpty && $0.caseSummary.isEmpty })
+        #expect(project.transcripts.values.allSatisfy { $0.passages.isEmpty })
+    }
+
+    /// Codes, facts, the guide, passages, summaries and values are saved and read back, facts and summaries keyed by
+    /// their ids as text.
+    @Test func codingIsSavedAndReadBack() throws {
+        var project = try Fixture.beforeCoding.project()
+        let id = project.interviews[0].id
+        let code = Code(name: "Arbeit", definition: "Was die Arbeit betrifft"), fact = Fact(name: "Gruppe")
+        try project.apply(.newCode(code))
+        try project.apply(.newFact(fact))
+        try project.apply(.guide(GuideQuestion.questions(in: "1. Wie sind Sie zur Wismut gekommen?")))
+        var state = project.state(of: id)!
+        try state.apply(.passage(old: nil, new: .init(words: 0..<10, codes: [code.id], note: "Einstieg")))
+        try state.apply(.summary(code.id, "Belastet"))
+        try state.apply(.fact(fact.id, "A"))
+        try state.apply(.caseSummary("Ein Fall"))
+        project.interviews[0] = state.interview
+        project.transcripts[id] = state.transcript
+        try project.apply(.example(code.id, PassageRef(interview: id, passage: state.transcript!.passages[0].id)))
+        let (files, _) = try Project.transcriptFiles(of: project, existing: [:], written: [:], made: .now)
+        let package = try Project.package(of: project, transcripts: files)
+        let index = try JSONSerialization.jsonObject(with: package.fileWrappers!["Project.json"]!.regularFileContents!) as! [String: Any]
+        let interview = (index["interviews"] as! [[String: Any]])[0]
+        #expect(interview["facts"] as? [String: String] == [fact.id.uuidString: "A"])
+        #expect(interview["summaries"] as? [String: String] == [code.id.uuidString: "Belastet"])
+        let read = try Project(file: package, isTranscript: false)
+        #expect(read.codes == project.codes && read.facts == project.facts && read.guide == project.guide)
+        #expect(read.interviews == project.interviews && read.transcripts == project.transcripts)
     }
 
     /// Every transcribed interview's file is written, not only the one changed.

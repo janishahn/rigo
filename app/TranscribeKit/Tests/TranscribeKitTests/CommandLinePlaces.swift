@@ -2,8 +2,9 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// How the command line reads the places agents give it (`rigo edit`, `speaker`, `laugh`), on the
-/// current fixture; the command line turns usage errors into exit code 2 and places not found into 3.
+/// How the command line reads the places agents give it (`rigo edit`, `speaker`, `laugh`, `code`, `fact`), on the
+/// current fixture, and what it reports of passages and the guide (`rigo passage list`, `guide show`); the command
+/// line turns usage errors into exit code 2 and places not found into 3.
 @Suite struct CommandLinePlaces {
     let t: Transcript
 
@@ -67,5 +68,61 @@ import TranscribeKit
         var state = try Fixture.interview.state()
         try state.apply(.text([.init(words: 15..<27, text: "Mein Vater (lacht) war schon bei der Forschung.")]))
         #expect(state.transcript!.laughterTag(in: "(lacht)", at: 15..<27) == nil)
+    }
+
+    @Test func codesAndFacts() throws {
+        var project = try Fixture.beforeCoding.project()
+        let work = Code(name: "Arbeit"), place = Code(name: "Ort", parent: work.id), home = Code(name: "Ort")
+        for code in [work, place, home] { try project.apply(.newCode(code)) }
+        try project.apply(.newFact(Fact(name: "Gruppe")))
+        #expect(try project.code(named: "arbeit").id == work.id)
+        #expect(try project.code(named: "Arbeit > Ort").id == place.id)
+        #expect(try project.code(named: "arbeit>ort").id == place.id)
+        #expect(try project.code(named: String(home.id.uuidString.prefix(8))).id == home.id)
+        #expect(failure { _ = try project.code(named: "Ort") }?.kind == .usage)
+        #expect(failure { _ = try project.code(named: "Familie") }?.kind == .notFound)
+        #expect(failure { _ = try project.code(named: "Arbeit > Familie") }?.kind == .notFound)
+        #expect(try project.fact(named: "gruppe").name == "Gruppe")
+        #expect(failure { _ = try project.fact(named: "Alter") }?.kind == .notFound)
+        // The margin tells codes with the same name apart by their parent.
+        #expect(project.label(of: place.id) == "Ort · Arbeit" && project.label(of: home.id) == "Ort" && project.label(of: work.id) == "Arbeit")
+    }
+
+    /// A passage reads as the transcript does: a paragraph's words read as the paragraph, with its laughter.
+    @Test func passagesReadAsTheTranscript() throws {
+        let paragraphs = t.paragraphs, readings = t.readings()
+        let quotes = t.quotes(of: paragraphs.map { Transcript.Passage(words: $0.words, codes: []) })
+        for (p, quote) in quotes.enumerated() where !readings[p].hasPrefix("(") {
+            #expect(quote.text == readings[p] && quote.parts.map(\.paragraph) == [p])
+        }
+        let part = try #require(t.quotes(of: [Transcript.Passage(words: 15..<18, codes: [])]).first)
+        #expect(part.text == "Mein Vater war" && part.start == t.words[15].start && part.end == t.words[17].end)
+        // Over two paragraphs, a part of each.
+        #expect(t.quotes(of: [Transcript.Passage(words: 8..<12, codes: [])]).first?.parts.map(\.paragraph) == [0, 1])
+    }
+
+    /// Where `rigo guide show` and the Questions pop-up say each question of the guide is asked.
+    @Test func guideQuestionsAsked() throws {
+        let guide = GuideQuestion.questions(in: """
+            1 Wie sind Sie zur Wismut gekommen?
+
+            2. Wie haben Sie das erlebt?
+            2.1) Was haben Sie nach der Wende gemacht?
+              Wie alt sind Sie?
+            """)
+        #expect(guide.map(\.number) == ["1", "2", "2.1", ""])
+        #expect(guide.map(\.text) == [
+            "Wie sind Sie zur Wismut gekommen?", "Wie haben Sie das erlebt?", "Was haben Sie nach der Wende gemacht?", "Wie alt sind Sie?",
+        ])
+        var state = try Fixture.interview.state()
+        // While nobody interviews, no question is found.
+        #expect(state.transcript!.asked(guide).allSatisfy { $0 == nil })
+        try state.apply(.speaker(0, name: nil, color: nil, interviewer: true))
+        let asked = state.transcript!.asked(guide)
+        // "Wis mut" is one of the question's two words.
+        #expect(asked.map { $0?.words } == [nil, 37..<42, nil, nil])
+        #expect(asked[1]?.time == state.transcript!.words[37].start)
+        try state.apply(.mark("s6-7", .accept))
+        #expect(state.transcript!.asked(guide).map { $0?.words } == [0..<10, 37..<42, nil, nil])
     }
 }

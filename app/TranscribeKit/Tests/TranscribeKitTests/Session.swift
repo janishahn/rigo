@@ -32,6 +32,8 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     /// `cleaned` smoothed: a word left out, three words read as two, a change held back, one taken back and one word
     /// for another.
     case smoothed = "Smoothed.transcribe"
+    /// A project as versions before coding wrote it: `smoothed`'s interview, and `interview`'s transcript as a second.
+    case beforeCoding = "BeforeCoding.transcribe"
     /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
     /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"
@@ -68,12 +70,31 @@ func rejected(_ word: String, _ language: String) -> Bool { !knownWords.contains
 
 /// An interview being edited as the app edits it (`ProjectDocument`): changes are made on a copy and kept as a step of
 /// the history when they change something; undo and redo go by `InterviewState.undoing`; typing in one paragraph adds
-/// to one step; saving writes the project's files and reading them gives the interview back.
+/// to one step; saving writes the project's files and reading them gives the interview back. Changes of the project's
+/// codes, facts and guide are steps of the project's history, and undo and redo take the newest step of either, as
+/// the Edit menu does.
 struct Session {
     struct Entry {
         var before: InterviewState
         var after: InterviewState
         var typing: Int?
+        /// When it was made, among the steps of both histories.
+        var order: Int
+    }
+
+    /// A step of the project's history, with the whole project before and after it.
+    struct ProjectEntry {
+        var before: Project
+        var after: Project
+        var order: Int
+    }
+
+    /// What a step gives back: the interview, and the project's codes, facts and guide.
+    struct Coded: Equatable {
+        var state: InterviewState
+        var codes: [Code]
+        var facts: [Fact]
+        var guide: [GuideQuestion]
     }
 
     enum Outcome: Equatable {
@@ -84,6 +105,9 @@ struct Session {
     var state: InterviewState
     var done: [Entry] = []
     var undone: [Entry] = []
+    var projectDone: [ProjectEntry] = []
+    var projectUndone: [ProjectEntry] = []
+    private var made = 0
     /// Whether something changed the interview outside its history, as the dictionary check does.
     var outside = false
     /// What saving needs: the rest of the project, the files saved last, and each transcript's revision.
@@ -96,10 +120,13 @@ struct Session {
         state = original
     }
 
+    var coded: Coded { Coded(state: state, codes: project.codes, facts: project.facts, guide: project.guide) }
+
     @discardableResult
     mutating func make(_ change: Change, typing: Int? = nil) -> Outcome {
         var after = state
         do {
+            try project.check(change)
             try after.apply(change)
         } catch let refusal as Refusal {
             return .refused(refusal.message)
@@ -109,31 +136,88 @@ struct Session {
         }
         guard after != state else { return .unchanged }
         undone = []
+        projectUndone = []
         if let typing, done.last?.typing == typing {
             done[done.count - 1].after = after
         } else {
             if !done.isEmpty { done[done.count - 1].typing = nil }
-            done.append(Entry(before: state, after: after, typing: typing))
+            made += 1
+            done.append(Entry(before: state, after: after, typing: typing, order: made))
         }
         store(after)
         return .changed
     }
 
+    /// A change of the project's codes, facts or guide, as `ProjectDocument.apply(_:by:dryRun:undoManager:)` makes it.
     @discardableResult
-    mutating func undo() -> Entry? {
-        guard var entry = done.popLast() else { return nil }
-        store(state.undoing(entry.before, entry.after))
-        entry.typing = nil
-        undone.append(entry)
-        return entry
+    mutating func make(_ change: ProjectChange) -> Outcome {
+        var after = project
+        do {
+            try after.apply(change)
+        } catch let refusal as Refusal {
+            return .refused(refusal.message)
+        } catch {
+            Issue.record("\(change) threw \(error), not a refusal")
+            return .refused("")
+        }
+        guard after.codes != project.codes || after.facts != project.facts || after.guide != project.guide
+            || after.interviews != project.interviews || after.transcripts != project.transcripts
+        else { return .unchanged }
+        undone = []
+        projectUndone = []
+        if !done.isEmpty { done[done.count - 1].typing = nil }
+        made += 1
+        projectDone.append(ProjectEntry(before: project, after: after, order: made))
+        set(after)
+        return .changed
     }
 
+    /// Takes back the newest step of the interview's history and the project's, as the Edit menu does, and says what
+    /// it should give back.
     @discardableResult
-    mutating func redo() -> Entry? {
+    mutating func undo() -> (before: Coded, after: Coded)? {
+        if let entry = projectDone.last, entry.order > done.last?.order ?? 0 {
+            projectDone.removeLast()
+            let now = project, then = project.undoing(entry.before, entry.after)
+            set(then)
+            // As the document keeps it: redoing gives back what undoing took, also from passages coded since.
+            projectUndone.append(ProjectEntry(before: then, after: now, order: entry.order))
+            return (coded(entry.before), coded(entry.after))
+        }
+        guard var entry = done.popLast() else { return nil }
+        let expected = (Coded(state: entry.before, codes: project.codes, facts: project.facts, guide: project.guide),
+            Coded(state: entry.after, codes: project.codes, facts: project.facts, guide: project.guide))
+        store(project.keepingKnown(state.undoing(entry.before, entry.after)))
+        entry.typing = nil
+        undone.append(entry)
+        return expected
+    }
+
+    /// Makes again the step undone last, of either history.
+    @discardableResult
+    mutating func redo() -> (before: Coded, after: Coded)? {
+        if let entry = projectUndone.last, entry.order < undone.last?.order ?? .max {
+            projectUndone.removeLast()
+            let now = project, then = project.undoing(entry.after, entry.before)
+            set(then)
+            projectDone.append(ProjectEntry(before: now, after: then, order: entry.order))
+            return (coded(entry.before), coded(entry.after))
+        }
         guard let entry = undone.popLast() else { return nil }
-        store(state.undoing(entry.after, entry.before))
+        let expected = (Coded(state: entry.before, codes: project.codes, facts: project.facts, guide: project.guide),
+            Coded(state: entry.after, codes: project.codes, facts: project.facts, guide: project.guide))
+        store(project.keepingKnown(state.undoing(entry.after, entry.before)))
         done.append(entry)
-        return entry
+        return expected
+    }
+
+    private func coded(_ project: Project) -> Coded {
+        Coded(state: project.state(of: state.interview.id)!, codes: project.codes, facts: project.facts, guide: project.guide)
+    }
+
+    private mutating func set(_ new: Project) {
+        project = new
+        state = new.state(of: state.interview.id)!
     }
 
     /// A change the history does not hold, as `ProjectDocument.addMatches` makes when a dictionary term is checked.
@@ -176,8 +260,13 @@ struct Session {
         let id = state.interview.id
         #expect(read.interviews == project.interviews, "\(step): the interviews read back are not the ones saved")
         #expect(read.transcripts == project.transcripts, "\(step): the transcripts read back are not the ones saved")
+        #expect(read.codes == project.codes && read.facts == project.facts && read.guide == project.guide,
+            "\(step): the codes, facts or guide read back are not the ones saved")
         // Go on with what was read, as after reopening the project.
         state = InterviewState(interview: read.interviews.first { $0.id == id }!, transcript: read.transcripts[id])
+        project.codes = read.codes
+        project.facts = read.facts
+        project.guide = read.guide
     }
 
     func removeSaved() {
@@ -261,4 +350,20 @@ func differences(_ a: InterviewState, _ b: InterviewState) -> String {
         out.append("one has no transcript")
     }
     return out.joined(separator: "; ")
+}
+
+/// `normalized(_:)` of the interview a step gives back.
+func normalized(_ coded: Session.Coded) -> Session.Coded {
+    var coded = coded
+    coded.state = normalized(coded.state)
+    return coded
+}
+
+/// What differs between what two steps give back, for a failure's message.
+func differences(_ a: Session.Coded, _ b: Session.Coded) -> String {
+    var out = [differences(a.state, b.state)]
+    if a.codes != b.codes { out.append("codes \(a.codes.map(\.name)) ≠ \(b.codes.map(\.name))") }
+    if a.facts != b.facts { out.append("facts \(a.facts.map(\.name)) ≠ \(b.facts.map(\.name))") }
+    if a.guide != b.guide { out.append("guide \(a.guide.count) ≠ \(b.guide.count) questions") }
+    return out.filter { !$0.isEmpty }.joined(separator: "; ")
 }
