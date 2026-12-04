@@ -18,9 +18,9 @@ commands.
 - **Accuracy.** A change to the recognition, the speakers, the cleanup or the smoothing is measured on the recordings
   it affects while it is made (the benchmark scores the recognition and the speakers), and its pull request says what
   it changed.
-- **Privacy.** Nothing goes over the network except the release check (`TranscribeApp.swift`), the models'
-  downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second opinion,
-  which macOS downloads (`SecondOpinion.swift`).
+- **Privacy.** Nothing goes over the network except the release check and the update's download (`Updater.swift`),
+  the models' downloads (FluidAudio, `JudgeFiles.swift`, `ModelFiles.swift`) and Apple's speech assets for the second
+  opinion, which macOS downloads (`SecondOpinion.swift`).
 
 ## Layers
 

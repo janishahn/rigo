@@ -59,8 +59,10 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
 3. The first transcription downloads the speech models once, about 870 MB. On Macs with more than 8 GB of memory the
    second model adds 2.4 GB, and German transcripts add 580 MB for the cleanup; Settings can switch both off.
 
-When Rigo starts, it asks GitHub whether there is a newer version and tells you once. Apart from that and the model
-downloads from Hugging Face (and macOS fetching its own recognizer's language model once), Rigo stays offline.
+When Rigo starts, and once a day while it runs, it asks GitHub whether there is a newer version and downloads it; a
+notice in the corner of the window offers Update and Relaunch, which replaces the app and opens it again. Settings ›
+Updates can leave the download until you ask for it. Apart from that and the model downloads from Hugging Face (and
+macOS fetching its own recognizer's language model once), Rigo stays offline.
 
 Projects are `.rigo` files that you keep wherever you keep your research. A project holds its interviews' transcripts
 and a link to each recording, not the recording itself.

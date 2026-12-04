@@ -350,6 +350,8 @@ struct EditorView: View {
 /// The recording's controls: back, play or pause, forward, the time, the waveform to seek in, the speed. Without a
 /// playable recording it says so and offers to locate it.
 struct PlayerBar: View {
+    static let height: CGFloat = 56
+
     let editor: EditorModel
     let transcript: Transcript
     @AppStorage("resumeRewind") private var rewind = 2.0
@@ -373,7 +375,7 @@ struct PlayerBar: View {
             }
         }
         .padding(.horizontal, Space.l)
-        .frame(height: 56)
+        .frame(height: Self.height)
         .background(.bar)
     }
 

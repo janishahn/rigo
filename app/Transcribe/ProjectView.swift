@@ -50,6 +50,7 @@ struct ProjectView: View {
             // On the detail column: on the whole split view, the inspector sends the window into an endless layout
             // loop when it opens in a narrow window.
             detail
+                .overlay(alignment: .bottomTrailing) { UpdateNotice(bottom: showsPlayer ? PlayerBar.height + 1 : 0) }
                 .frame(minWidth: 460)
                 .inspector(isPresented: $showsInspector) {
                     Inspector(
@@ -178,6 +179,12 @@ struct ProjectView: View {
         default:
             overview
         }
+    }
+
+    /// Whether the detail shows a transcript, with the player bar at its bottom.
+    private var showsPlayer: Bool {
+        guard let id = selectedID, let interview = document.project.interviews.first(where: { $0.id == id }) else { return false }
+        return interview.queued == nil && !transcriber.finished.contains(id) && document.project.transcripts[id] != nil
     }
 
     private var overview: some View {

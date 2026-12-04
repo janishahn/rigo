@@ -324,16 +324,6 @@
         }
       }
     },
-    "German only; %@ download, about %@ per hour of recording. Can change the meaning; undo each change in Review.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Deutsch; %@ Download, etwa %@ pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
-          }
-        }
-      }
-    },
     "Apply Smoothing": {
       "localizations": {
         "de": {
@@ -1530,16 +1520,6 @@
         }
       }
     },
-    "German only; %@ download. “Show original transcript” still shows every word.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Deutsch; %@ Download. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
-          }
-        }
-      }
-    },
     "Finding laughter": {
       "localizations": {
         "de": {
@@ -1839,16 +1819,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
-          }
-        }
-      }
-    },
-    "Not Now": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Später"
           }
         }
       }
@@ -2905,16 +2875,6 @@
     "Word": {
       "shouldTranslate": false
     },
-    "You have version %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du hast Version %@."
-          }
-        }
-      }
-    },
     "about %@ left": {
       "localizations": {
         "de": {
@@ -3130,6 +3090,236 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ übernehmen"
+          }
+        }
+      }
+    },
+    "The release has no app to download.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Version hat keine App zum Herunterladen."
+          }
+        }
+      }
+    },
+    "The download is damaged. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Download ist beschädigt. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Checking for updates…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche nach Updates …"
+          }
+        }
+      }
+    },
+    "Rigo %@ is up to date.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo %@ ist aktuell."
+          }
+        }
+      }
+    },
+    "Couldn’t check for updates: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Suche nach Updates ging nicht: %@"
+          }
+        }
+      }
+    },
+    "Downloading Rigo %@…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo %@ wird geladen …"
+          }
+        }
+      }
+    },
+    "Rigo %@ is ready to install.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo %@ ist bereit zur Installation."
+          }
+        }
+      }
+    },
+    "Couldn’t install Rigo %@: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo %@ konnte nicht installiert werden: %@"
+          }
+        }
+      }
+    },
+    "What’s New": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuerungen"
+          }
+        }
+      }
+    },
+    "Update and Relaunch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisieren und neu starten"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Relaunch and stop transcribing?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu starten und das Transkribieren stoppen?"
+          }
+        }
+      }
+    },
+    "Relaunch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu starten"
+          }
+        }
+      }
+    },
+    "Transcription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transkription"
+          }
+        }
+      }
+    },
+    "AI Agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI-Agenten"
+          }
+        }
+      }
+    },
+    "Updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates"
+          }
+        }
+      }
+    },
+    "Recognition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erkennung"
+          }
+        }
+      }
+    },
+    "German transcripts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deutsche Transkripte"
+          }
+        }
+      }
+    },
+    "%@ download. “Show original transcript” still shows every word.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Download. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
+          }
+        }
+      }
+    },
+    "%@ download, about %@ per hour of recording. Can change the meaning; undo each change in Review.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Download, etwa %@ pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
+          }
+        }
+      }
+    },
+    "Check Now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt suchen"
+          }
+        }
+      }
+    },
+    "Download updates automatically": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates automatisch laden"
+          }
+        }
+      }
+    },
+    "Rigo installs one only when you choose Update and Relaunch.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rigo installiert ein Update erst, wenn du „Aktualisieren und neu starten“ wählst."
           }
         }
       }

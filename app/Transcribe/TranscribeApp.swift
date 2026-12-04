@@ -61,71 +61,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AgentCommand.repair()
         Task.detached(priority: .background) { Pipeline.removeUnusedModels() }
         // Started by an agent, the app may have no one in front of it.
-        if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Task { await announceUpdate() } }
+        if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Updater.shared.start() }
     }
 
-    /// Quitting stops the projects the user closed while they transcribe, so it asks first.
+    /// Quitting stops the projects the user closed while they transcribe, so it asks first. Relaunching for an update
+    /// asked already (`Updater.update`), and replaces the app.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Updater.shared.relaunching != nil {
+            do { try Updater.shared.install() } catch { return .terminateCancel }
+            return .terminateNow
+        }
         let closed = OpenProjects.shared.windows.values.filter { $0.transcriber.windowClosed }
-        guard !closed.isEmpty else { return .terminateNow }
+        return Self.confirmStopping(Array(closed), relaunch: false) ? .terminateNow : .terminateCancel
+    }
+
+    /// Asks whether to stop the projects that transcribe; true when there are none or the user agrees.
+    static func confirmStopping(_ projects: [OpenProjects.Window], relaunch: Bool) -> Bool {
+        guard !projects.isEmpty else { return true }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Quit and stop transcribing?")
-        let names = closed.map(\.name).sorted().formatted(.list(type: .and))
+        alert.messageText = relaunch
+            ? String(localized: "Relaunch and stop transcribing?") : String(localized: "Quit and stop transcribing?")
+        let names = projects.map(\.name).sorted().formatted(.list(type: .and))
         alert.informativeText = String(
             localized: "Still transcribing: \(names). Unfinished transcriptions resume when you reopen the project.")
-        alert.addButton(withTitle: String(localized: "Quit"))
+        alert.addButton(withTitle: relaunch ? String(localized: "Relaunch") : String(localized: "Quit"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         AgentServer.stop()
-    }
-
-    /// Asks GitHub for the latest release and says once when one is newer than this version. Without a connection,
-    /// or while the repository has no public release, it says nothing.
-    private func announceUpdate() async {
-        guard let release = try? await latestRelease() else { return }
-        let latest = release.version
-        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        guard latest.compare(current, options: .numeric) == .orderedDescending,
-            UserDefaults.standard.string(forKey: "announcedVersion") != latest
-        else { return }
-        UserDefaults.standard.set(latest, forKey: "announcedVersion")
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Rigo \(latest) is available.")
-        alert.informativeText = String(localized: "You have version \(current).")
-        alert.addButton(withTitle: String(localized: "Download"))
-        alert.addButton(withTitle: String(localized: "Not Now"))
-        if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.page) }
+        // The projects open in windows open again with the new version, and go on transcribing.
+        Updater.shared.relaunch()
     }
 }
 
-/// The latest release on GitHub: its version and its page; nil while the repository has no public release.
-func latestRelease() async throws -> (version: String, page: URL)? {
-    struct Release: Decodable {
-        let tagName: String
-        let htmlUrl: URL
-    }
-    let (data, response) = try await URLSession.shared.data(
-        from: URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!)
-    switch (response as? HTTPURLResponse)?.statusCode {
-    case 200:
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let release = try decoder.decode(Release.self, from: data)
-        return (String(release.tagName.trimmingPrefix("v")), release.htmlUrl)
-    case 404: return nil
-    case let status:
-        throw URLError(
-            .badServerResponse,
-            userInfo: [
-                NSLocalizedDescriptionKey: "GitHub returned an unexpected response (\(status.map(String.init) ?? "no status"))."
-            ])
-    }
-}
-
+/// Settings, in panes listed in a sidebar as macOS's own settings are.
 struct SettingsView: View {
+    enum Pane: Hashable, CaseIterable {
+        case transcription, agents, updates
+    }
+
+    @State private var pane: Pane? = .transcription
+
+    var body: some View {
+        NavigationSplitView {
+            List(Pane.allCases, id: \.self, selection: $pane) { pane in
+                switch pane {
+                case .transcription: Label("Transcription", systemImage: "waveform")
+                case .agents: Label("AI Agents", systemImage: "terminal")
+                case .updates: Label("Updates", systemImage: "arrow.down.circle")
+                }
+            }
+            // The width alone is not kept in the Settings window: the split view starts at its own default.
+            .frame(minWidth: 200)
+            .navigationSplitViewColumnWidth(200)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            Group {
+                switch pane ?? .transcription {
+                case .transcription: TranscriptionSettings().navigationTitle("Transcription")
+                case .agents: Form { AgentCommandRow() }.navigationTitle("AI Agents")
+                case .updates: UpdateSettings().navigationTitle("Updates")
+                }
+            }
+            .formStyle(.grouped)
+        }
+        .frame(width: 720, height: 460)
+    }
+}
+
+private struct TranscriptionSettings: View {
     @AppStorage(Transcriber.cohereKey) private var cohere = Transcriber.cohereByDefault
     @AppStorage(Transcriber.cleanupKey) private var cleanup = true
     @AppStorage(Transcriber.smoothKey) private var smooth = false
@@ -135,31 +141,66 @@ struct SettingsView: View {
         let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
         let cohereMemory = Int64(4 << 30).formatted(.byteCount(style: .memory))
         Form {
-            Section {
-                Toggle(isOn: $cleanup) {
-                    Text("Remove fillers and repetitions")
-                    Text("German only; \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. “Show original transcript” still shows every word.")
-                }
-                Toggle(isOn: $smooth) {
-                    Text("Smooth the wording with a language model")
-                    Text(
-                        "German only; \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour of recording. Can change the meaning; undo each change in Review."
-                    )
-                }
+            Section("Recognition") {
                 Toggle(isOn: $cohere) {
                     Text("Transcribe unclear passages again with a larger model")
                     Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about \(cohereMemory) of memory.")
                 }
+            }
+            Section {
+                Toggle(isOn: $cleanup) {
+                    Text("Remove fillers and repetitions")
+                    Text("\(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. “Show original transcript” still shows every word.")
+                }
+                Toggle(isOn: $smooth) {
+                    Text("Smooth the wording with a language model")
+                    Text(
+                        "\(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour of recording. Can change the meaning; undo each change in Review."
+                    )
+                }
+            } header: {
+                Text("German transcripts")
             } footer: {
                 Text("Changes apply to new transcriptions.")
             }
+        }
+    }
+}
+
+private struct UpdateSettings: View {
+    @AppStorage(Updater.automaticKey) private var automatic = true
+    private let updater = Updater.shared
+
+    var body: some View {
+        Form {
             Section {
-                AgentCommandRow()
+                if updater.release != nil {
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        UpdateStatus(updater: updater)
+                        UpdateActions(updater: updater)
+                    }
+                } else {
+                    LabeledContent {
+                        if updater.state == .checking || updater.state == .unchecked {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button("Check Now") { Task { await updater.check() } }
+                        }
+                    } label: {
+                        UpdateStatus(updater: updater)
+                    }
+                }
+            }
+            Section {
+                Toggle(isOn: $automatic) {
+                    Text("Download updates automatically")
+                    Text("Rigo installs one only when you choose Update and Relaunch.")
+                }
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 480)
-        .fixedSize(horizontal: false, vertical: true)
+        // Opened while nothing has checked yet, as when an agent started the app.
+        .task { if updater.state == .unchecked { await updater.check() } }
+        .onChange(of: automatic) { updater.automaticChanged() }
     }
 }
 

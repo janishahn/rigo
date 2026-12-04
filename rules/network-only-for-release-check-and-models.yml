@@ -1,7 +1,7 @@
 id: network-only-for-release-check-and-models
 language: swift
 severity: error
-message: The network is used only for the release check and the models' downloads; interviews stay on the Mac.
+message: The network is used only for the release check, the update's download and the models' downloads; interviews stay on the Mac.
 note: >-
   Reading a URL through `Data(contentsOf:)` or `String(contentsOf:)` is not found, as those read files too; Apple's
   speech assets for the second opinion are downloaded by macOS (`AssetInventory` in SecondOpinion.swift).
@@ -14,7 +14,7 @@ rule:
     - kind: user_type
       regex: ^(URLSession|URLRequest|WKWebView|NWConnection)$
 ignores:
-  - app/Transcribe/TranscribeApp.swift
+  - app/Transcribe/Updater.swift
   - app/TranscribeKit/Sources/TranscribeKit/JudgeFiles.swift
   - app/TranscribeKit/Sources/TranscribeKit/ModelFiles.swift
   - vendor/**
