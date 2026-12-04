@@ -54,6 +54,9 @@ commands.
    - `CommandLinePlaces` reads paragraph, word, speaker, laugh, code and fact addresses as `rigo` does, in process, and
      a passage's text and where the guide's questions are asked as it reports them.
    - `ExportProperties` checks the subtitles of randomly edited transcripts.
+   - `CodingMarginLayout` checks the coding margin on random brackets and names: brackets in one lane never share a
+     line, each takes the nearest free lane, a group's lanes do not depend on what is above it, and names never cover
+     each other; and what Code Selection… offers.
 3. **While developing**, by whoever changes the pipeline or the windows: the benchmark's sets the change affects, and
    the UI tests (`TranscribeUITests`, the real pipeline on a synthetic interview). They need the speech models, and
    the UI tests take over the keyboard, so neither CI nor a release runs them again.

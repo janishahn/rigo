@@ -137,6 +137,13 @@ struct TranscriptView: NSViewRepresentable {
         private var seen = 0
         /// The spell checker's language for the transcript; without one, corrections are not applied further on.
         let spellLanguage: String?
+        /// The popover of Code Selection… or of a passage, and that passage.
+        var codingPopover: NSPopover?
+        var codingPassage: UUID?
+        /// Where the passages read and how the coding margin draws them (`TranscriptCoding.swift`).
+        var margin = MarginCache()
+        /// The project's codes as the margin last named them.
+        private var shownCodes: [Code] = []
 
         init(document: ProjectDocument, id: UUID, editor: EditorModel, transcript: Transcript) {
             self.document = document
@@ -160,6 +167,8 @@ struct TranscriptView: NSViewRepresentable {
             ready = false
             let turn = isTurnStart
             textView.gutter = gutterWidth()
+            textView.hasPassages = !transcript.passages.isEmpty
+            closeCoding()
             let text = NSMutableAttributedString()
             let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
             for (p, paragraph) in paragraphs.enumerated() {
@@ -177,6 +186,7 @@ struct TranscriptView: NSViewRepresentable {
             textView.isEditable = !showsOriginal
             updateStarts()
             for p in paragraphs.indices { refresh(paragraph: p) }
+            resetMargin()
             ready = true
             // The caret starts over in the new text; where the user is in the interview stays.
             let word = Place[id].word
@@ -205,6 +215,12 @@ struct TranscriptView: NSViewRepresentable {
             let new = document.project.transcripts[id] ?? new
             let wasOriginal = self.showsOriginal
             self.showsOriginal = showsOriginal
+            // A code renamed, moved or deleted changes the names in the margin.
+            let codes = document.project.codes
+            if codes != shownCodes {
+                shownCodes = codes
+                textView?.needsDisplay = true
+            }
             guard new != transcript || wasOriginal != showsOriginal else { return }
             let old = transcript
             transcript = new
@@ -246,8 +262,12 @@ struct TranscriptView: NSViewRepresentable {
                 restore(place)
             } else {
                 if old.speakerNames != new.speakerNames || old.roles != new.roles { textView?.gutter = gutterWidth() }
+                textView?.hasPassages = !new.passages.isEmpty
                 let shown = !showsOriginal && patch(showing)
                 for p in paragraphs.indices { refresh(paragraph: p) }
+                resetMargin()
+                // The passage's popover stays open while the passage is there.
+                if let codingPassage, !new.passages.contains(where: { $0.id == codingPassage }) { closeCoding() }
                 // The check stays open while its mark is still there.
                 if let checking, checking.paragraph >= marks.count || !marks[checking.paragraph].contains(checking.mark) {
                     closeCheck()
@@ -424,7 +444,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         private func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
-            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96)
+            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96, tail: textView?.codingMarginWidth ?? 0)
         }
 
         /// The margin's width: room for the longest speaker name.
@@ -512,6 +532,7 @@ struct TranscriptView: NSViewRepresentable {
             }
             tokenRanges[p] = ranges
             laughTags[p] = tags
+            forgetLines(ofParagraph: p)
             if showsOriginal {
                 tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
                 // Uncertain words marked together as they read are marked together here too, so that they have the
@@ -676,11 +697,13 @@ struct TranscriptView: NSViewRepresentable {
                 } else {
                     patch(.keep)
                     for p in first...last { refresh(paragraph: p) }
+                    resetMargin()
                 }
                 return
             }
             transcript = shown
             for p in first...last { refresh(paragraph: p) }
+            resetMargin()
             remapPlayhead()
             textView.needsDisplay = true
             // What changed elsewhere since the view last showed the transcript.
@@ -689,7 +712,7 @@ struct TranscriptView: NSViewRepresentable {
 
         /// Makes a change of the transcript in the document, as the user, and shows it.
         @discardableResult
-        private func make(_ change: Change, showing: Showing) -> Bool {
+        func make(_ change: Change, showing: Showing) -> Bool {
             storeEdits()
             do {
                 guard try document.apply(change, to: id, by: .user, undoManager: undoManager) != nil else { return false }
@@ -793,13 +816,7 @@ struct TranscriptView: NSViewRepresentable {
                 }
             }
             if range == nil, let words {
-                for p in paragraphs.indices where paragraphs[p].words.overlaps(words) {
-                    let touched = tokens[p].indices.filter { tokens[p][$0].recognized.overlaps(words) }
-                    guard let first = touched.first, let last = touched.last,
-                        let found = self.range(ofTokens: first..<last + 1, inParagraph: p)
-                    else { continue }
-                    range = range.map { NSUnionRange($0, found) } ?? found
-                }
+                range = self.range(ofWords: words)
                 // The user deleted the words: their paragraph is shown.
                 if range == nil, let p = paragraphs.firstIndex(where: { $0.words.overlaps(words) }) {
                     range = bodyRange(ofParagraph: p)
@@ -1019,7 +1036,7 @@ struct TranscriptView: NSViewRepresentable {
 
         /// The recognized words a change of speaker takes: those of the selected words, or the caret's paragraph; nil
         /// when the selection has only added words or laughter.
-        private func assignable(_ selection: NSRange) -> Range<Int>? {
+        func assignable(_ selection: NSRange) -> Range<Int>? {
             guard selection.length > 0 else { return paragraphs[paragraphIndex(at: selection.location)].words }
             var words: Range<Int>?
             for p in paragraphIndex(at: selection.location)...paragraphIndex(at: NSMaxRange(selection)) {
@@ -1124,6 +1141,9 @@ struct TranscriptView: NSViewRepresentable {
                     menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = choices
                 }
             }
+            menu.addItem(.separator())
+            item("Code Selection…", key: "r", modifiers: .command) { [weak self] in self?.codeSelection() }
+            item("Note…") { [weak self] in self?.editNote() }
             if !showsOriginal, let (p, mark) = mark(at: location) {
                 menu.addItem(.separator())
                 switch mark.kind {
@@ -1369,15 +1389,24 @@ enum Style {
     static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
     /// The space under each line, where the marks go: lines 26 pt apart.
     static let lineGap = 26 - bodyFont.ascender + bodyFont.descender
+    /// The coding margin's names of codes, the one under the pointer's, and notes.
+    static let codeFont = NSFont.systemFont(ofSize: 11)
+    static let pointedCodeFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+    static let noteFont = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 11), toHaveTrait: .italicFontMask)
+    /// The coding margin's lines, 14 pt apart.
+    static let codeLine = (codeFont.ascender - codeFont.descender + codeFont.leading).rounded(.up)
 
     /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 12 pt between
-    /// paragraphs of one turn and 28 pt before a new turn; indented past the margin.
-    static func body(turnStart: Bool, indent: CGFloat) -> [NSAttributedString.Key: Any] {
+    /// paragraphs of one turn and 28 pt before a new turn; indented past the speakers' margin, and kept out of the
+    /// coding margin at the end.
+    static func body(turnStart: Bool, indent: CGFloat, tail: CGFloat) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineGap
         style.paragraphSpacingBefore = turnStart ? 22 : 6
         style.headIndent = indent
         style.firstLineHeadIndent = indent
+        // A negative tail indent is measured from the end of the line.
+        style.tailIndent = -tail
         return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
@@ -1403,6 +1432,8 @@ enum Style {
 /// draws the margin, the marks under words and the playhead behind the current word.
 final class ReadableTextView: NSTextView {
     static let column: CGFloat = 600
+    /// The least room at each side of the column.
+    static let side: CGFloat = 20
     weak var coordinator: TranscriptView.Coordinator?
     /// The margin's width, for the speakers' names and the paragraphs' times.
     var gutter: CGFloat = 96 {
@@ -1410,6 +1441,29 @@ final class ReadableTextView: NSTextView {
             guard gutter != oldValue else { return }
             layoutColumn()
         }
+    }
+    /// Whether the transcript has passages, which the coding margin right of the text shows.
+    var hasPassages = false {
+        didSet {
+            guard hasPassages != oldValue else { return }
+            layoutColumn()
+        }
+    }
+    /// The passage under the pointer in the coding margin, whose words are shaded.
+    var pointedPassage: UUID? {
+        didSet { if pointedPassage != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+    /// The coding margin's brackets and names drawn last, for pointing at and clicking them.
+    var codingTargets: [(rect: NSRect, passage: UUID)] = []
+    /// The width the text's lines were laid out in last, for the coding margin's lines.
+    private var lineWidth: CGFloat = 0
+
+    /// The coding margin's width: none without passages; the brackets and the codes' names where the window has room
+    /// for them beside both margins and the column, and the brackets alone where it has not.
+    var codingMarginWidth: CGFloat {
+        guard hasPassages else { return 0 }
+        return frame.width >= Self.column + gutter + CodingGeometry.withNames + 2 * Self.side
+            ? CodingGeometry.withNames : CodingGeometry.bracketsOnly
     }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
     var playhead: NSRange? {
@@ -1481,17 +1535,25 @@ final class ReadableTextView: NSTextView {
         }
     }
 
-    /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
+    /// Centers the column of the margins and the text; the paragraphs' indents keep the text out of the margins.
     private func layoutColumn() {
-        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: Space.page)
+        let margin = codingMarginWidth
+        let inset = NSSize(width: max(Self.side, (frame.width - Self.column - gutter - margin) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
+        // The lines break elsewhere only when their width changes, not when the column moves.
+        let width = frame.width - 2 * inset.width - gutter - margin
+        if width != lineWidth {
+            lineWidth = width
+            coordinator?.forgetLines()
+        }
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
         storage.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let style = value as? NSParagraphStyle, style.headIndent != gutter else { return }
+            guard let style = value as? NSParagraphStyle, style.headIndent != gutter || style.tailIndent != -margin else { return }
             let new = style.mutableCopy() as! NSMutableParagraphStyle
             new.headIndent = gutter
             new.firstLineHeadIndent = gutter
+            new.tailIndent = -margin
             storage.addAttribute(.paragraphStyle, value: new, range: range)
         }
         storage.endEditing()
@@ -1547,6 +1609,7 @@ final class ReadableTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         hovered = nil
+        pointedPassage = nil
     }
 
     /// Finds the paragraph under a pointer that stays put while the text scrolls under it.
@@ -1568,12 +1631,15 @@ final class ReadableTextView: NSTextView {
         super.mouseMoved(with: event)
         let point = convert(event.locationInWindow, from: nil)
         hover(at: point)
+        pointedPassage = codingTargets.last { $0.rect.contains(point) }?.passage
         var tip: String?
         if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }), let coordinator {
             let p = target.paragraph
             tip = target.isName ? String(localized: "Rename Speaker")
                 : isPlaying && playingParagraph == p ? String(localized: "Pause")
                 : String(localized: "Play \(coordinator.clock(coordinator.paragraphStarts[p]))–\(coordinator.clock(coordinator.paragraphEnd(p)))")
+        } else if let pointedPassage, let coordinator {
+            tip = coordinator.codingTip(pointedPassage)
         } else if let coordinator, let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
             let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p),
             rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
@@ -1600,6 +1666,11 @@ final class ReadableTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        if let target = codingTargets.last(where: { $0.rect.contains(point) }), let coordinator {
+            // The popover comes from where the bracket or name was clicked.
+            coordinator.showPassage(target.passage, at: NSRect(x: target.rect.minX, y: point.y - 4, width: target.rect.width, height: 8))
+            return
+        }
         if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }),
             let coordinator
         {
@@ -1671,8 +1742,10 @@ final class ReadableTextView: NSTextView {
                 NSBezierPath(roundedRect: pill, xRadius: 4, yRadius: 4).fill()
             }
         }
+        if let pointedPassage { shade(pointedPassage, coordinator: coordinator, in: rect) }
         for p in visible { drawMarks(ofParagraph: p, coordinator: coordinator, in: rect) }
         drawMargin(visible, coordinator: coordinator)
+        drawCodingMargin(visible, coordinator: coordinator, in: rect)
     }
 
     /// Wavy underlines for uncertain words, a pencil line under corrections, a dotted one under suggestions.

@@ -30,6 +30,8 @@ struct TranscribeApp: App {
                 FindCommands()
                 Divider()
                 ReviewCommands()
+                Divider()
+                CodingCommands()
             }
             CommandMenu("Playback") {
                 PlaybackCommands()

@@ -25,6 +25,8 @@ final class EditorModel {
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
     var reviewFilter = ReviewFilter.everything
     var reviewShown = false
+    /// The codes Code Selection… gave last, the newest first, while the window is open.
+    private(set) var recentCodes: [UUID] = []
     /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
     /// seconds.
     private(set) var notice: String?
@@ -114,6 +116,10 @@ final class EditorModel {
             try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { self.notice = nil }
         }
+    }
+
+    func remember(_ code: UUID) {
+        recentCodes = [code] + recentCodes.filter { $0 != code }.prefix(2)
     }
 
     static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -268,6 +274,12 @@ struct EditorView: View {
             .fixedSize()
             Spacer()
             smoothing(transcript)
+            if !document.project.guide.isEmpty {
+                QuestionsMenu(guide: document.project.guide, transcript: transcript) { words in
+                    editor.reveal = (id: id, words: words, mark: nil, highlights: false, focuses: true)
+                    editor.transcriptView?.revealPending()
+                }
+            }
         }
         .task(id: id) { german = transcript.language == .german }
         .padding(.horizontal, Space.xl)

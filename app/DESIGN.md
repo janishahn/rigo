@@ -35,7 +35,9 @@ gives the idea in a paragraph; this file holds the rules.
   for nothing else: never for warnings, buttons or progress.
 - **Mark inks** are defined once in `Palette.ink` and used by the transcript and the Review list alike. The Review list
   draws suggestions and words heard differently dotted, uncertain words dashed (SwiftUI draws no wave) and changes
-  solid.
+  solid. The coding margin's brackets are graphite (`Palette.bracket`, the secondary label colour), the one under the
+  pointer in label ink (`Palette.pointedBracket`), with its words shaded in label ink at 0.08 (`Palette.passageShade`).
+  Codes have no colour: colour stays for the speakers and amber.
 - **No shadows.** Surfaces are told apart by their background and by separators.
 - **The update notice** is the one surface that floats over a window: a 320 pt panel of the regular material with a
   separator border, 16 pt from the bottom trailing corner of the active project window (above the player bar), and
@@ -53,7 +55,8 @@ gives the idea in a paragraph; this file holds the rules.
   `.callout` 12, `.subheadline` 11, `.caption` 10, `.title3` 15, `.title2` 17. Choose the style of the size you mean;
   `.system(size:)` is not used for interface text.
 - Fixed sizes appear in two places only: the reading page's `Style` in `TranscriptView.swift` (text 16 pt, speaker
-  names 13 semibold, paragraph times 11 with monospaced digits) and files Rigo writes (the Word export's Arial).
+  names 13 semibold, paragraph times 11 with monospaced digits, the coding margin's names 11, semibold under the
+  pointer, and notes 11 italic, 14 pt apart) and files Rigo writes (the Word export's Arial).
 - Weights: regular; semibold for window and section titles, section labels and speaker names; bold only for a word
   inside a sentence that has to stand out. No other weights.
 - Every number that changes in place, such as a clock, a percent, the time left or a count, uses `.monospacedDigit()`,
@@ -82,8 +85,9 @@ value off the scale that only looks right in one place carries an ignore comment
 
 ## The reading and editing surface
 
-- **Column.** The text is a column 600 pt wide with the speakers' margin to its left, centred in the window, 40 pt
-  below the top and at least 20 pt from the sides. The margin widens for a long speaker name.
+- **Column.** The text is a column 600 pt wide with the speakers' margin to its left and, in a transcript with
+  passages, the coding margin to its right, centred in the window, 40 pt below the top and at least 20 pt from the
+  sides. The margin widens for a long speaker name.
 - **Text.** 16 pt system font in the label colour, lines 26 pt apart; the space under each line is where the marks go.
   A paragraph in the same turn starts 6 pt further down, a new turn 22 pt (`Style.body`).
 - **Margin.** At a turn's start, the speaker's name in their colour, right-aligned to the text and cut off when long;
@@ -107,8 +111,40 @@ value off the scale that only looks right in one place carries an ignore comment
 - **Playhead.** The word being played has a pill behind it in the accent colour at 0.18, 2 pt wider than the word on
   each side, with a 4 pt radius.
 - **Place.** When the text rewraps or is rebuilt (the inspector opens, the window resizes, the original transcript is
-  shown, smoothing finishes, a speaker is renamed), the paragraph at the top of the view stays there, and the caret and
-  selection stay on their words.
+  shown, smoothing finishes, a speaker is renamed, the coding margin appears or loses its names), the paragraph at the
+  top of the view stays there, and the caret and selection stay on their words.
+
+### The coding margin and its popover
+
+- **Brackets.** Each passage is a pencil bracket in the coding margin, 1.5 pt in graphite, from the top of its first
+  line to the bottom of its last, with ends 4 pt long towards the names; its upright wobbles a little, as the speakers'
+  strokes do. The first lane is 16 pt after the end of the lines, the next 7 pt further out. A passage that shares a
+  line with another takes the next free lane; there are four, and the passages of a group beyond them show as
+  "+N more". Lanes are worked out per group of passages that share paragraphs, so they stay as they are while the page
+  scrolls.
+- **Names.** 6 pt right of the lanes a group uses, the names of a bracket's codes in 11 pt and the secondary label
+  colour, on one line cut at the end, the first on the bracket's first baseline: the code's name, and its parent's
+  after " · " only where two codes share a name (`Project.label(of:)`); several codes follow one another with ", ".
+  Under them the note's first two lines in italic. Names that would cover each other stack downwards, 3 pt apart. A
+  passage with a note and no code is a bracket with its note. The margin is 200 pt wide with the names; when the
+  window has no room for both margins and the 600 pt column, the names go and the brackets stay, in 44 pt.
+- **Pointing and clicking.** Pointing at a bracket or its name shades its words lightly, draws both in full ink, the
+  name semibold, and shows each code's path ("Atmosphäre › Isolation") as a tooltip, or a margin note's text. Clicking
+  selects the passage and opens its popover there, growing from the click: its codes, each with its path and a button
+  that removes it, its note, and Remove. The keyboard stays in the text, so Code Selection… adds codes to the passage.
+- **Code Selection…** opens a popover under the selection's last line, or under the word at the caret, without
+  animation; the keyboard goes to its search field. Below the field: Recent, the codes this window gave last (up to
+  three), then Codes, every code whose path has the typed text in the order Codes lists them, each with its parents on
+  a second line and its number of passages, then New Code “typed text”, a new main code, which is left out while the
+  text is empty or a main code has that name. ↑ and ↓ choose, Return codes the selected words, or with nothing selected
+  the turn of the caret; a click codes too. Escape empties the search, then closes. A new code is a step of its own in
+  the Edit menu, before the coding.
+- **Note…** opens the popover of the passage on the selected words, or of the shortest passage at the caret, with the
+  note field taking the keyboard; elsewhere it writes a note on the selected words or the caret's turn, a passage
+  without a code. Return keeps the note and closes; closing the popover keeps what was typed; an empty note removes it.
+- **Questions.** With a guide, a pull-down button at the right of the interview's header lists the guide's questions:
+  the number, the question on one line cut at a word, and at the right the time it is asked. A question not asked is
+  disabled. Choosing one puts the caret at the start of the paragraph that asks it and scrolls there.
 
 ## The waveform
 
@@ -150,6 +186,7 @@ Every shortcut has a menu item, so it can be found in the menu bar and in Help's
 | ⌘E          | Use Selection for Find                        | Edit > Find      |
 | ⌘U, ⇧⌘U     | Next Word to Check, Previous Word to Check    | Edit             |
 | ⌘D          | Add to Dictionary                             | Edit             |
+| ⌘R          | Code Selection…                               | Edit             |
 | ⇧⌘I         | Add Recording…                                | File             |
 | ⇧⌘E         | Export…                                       | File             |
 | ⌘K          | Play, Pause (Esc too, in the transcript)      | Playback         |

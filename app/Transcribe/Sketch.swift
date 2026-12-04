@@ -35,6 +35,12 @@ enum Palette {
         return (0..<count).map { ($0 + first) % speakers.count }
     }
 
+    /// A coded passage's bracket in the coding margin: graphite, as the suggestions' dots; codes have no colour.
+    static let bracket = NSColor.secondaryLabelColor
+    /// The bracket under the pointer, in full ink, and the light pencil shading over its words.
+    static let pointedBracket = NSColor.labelColor
+    static let passageShade = NSColor.labelColor.withAlphaComponent(0.08)
+
     /// A mark's ink, the same in the transcript and the Review list: words to check in amber or graphite, changes in
     /// a light pencil.
     static func ink(_ kind: Mark.Kind) -> NSColor {

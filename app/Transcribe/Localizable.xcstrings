@@ -305,6 +305,16 @@
         }
       }
     },
+    "+%@ more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%@ weitere"
+          }
+        }
+      }
+    },
     ".docx": {
       "shouldTranslate": false
     },
@@ -374,6 +384,16 @@
         }
       }
     },
+    "Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code"
+          }
+        }
+      }
+    },
     "Code Selection (undo name)": {
       "localizations": {
         "de": {
@@ -386,6 +406,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code Selection"
+          }
+        }
+      }
+    },
+    "Code Selection…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl codieren …"
           }
         }
       }
@@ -558,6 +588,16 @@
         }
       }
     },
+    "New Code “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Code „%@“"
+          }
+        }
+      }
+    },
     "New Fact": {
       "localizations": {
         "de": {
@@ -574,6 +614,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Codes"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz"
+          }
+        }
+      }
+    },
+    "Note…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz …"
+          }
+        }
+      }
+    },
+    "Questions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen"
+          }
+        }
+      }
+    },
+    "Recent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendet"
           }
         }
       }
