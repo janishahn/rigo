@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes the app's THIRD-PARTY-NOTICES.md: the repository's, followed by the licence texts that notices.xcfilelist
-# lists, from FluidAudio, the package checkouts and CohereTranscribe. The app's "Notices" build phase runs it.
+# lists, from the package checkouts and CohereTranscribe. The app's "Notices" build phase runs it.
 set -eu
 {
     first=1
@@ -10,7 +10,7 @@ set -eu
             first=0
             continue
         fi
-        printf '\n### %s\n\n~~~~\n' "$(echo "$file" | sed -E 's#.*/(checkouts|vendor|Sources)/##')"
+        printf '\n### %s\n\n~~~~\n' "$(echo "$file" | sed -E 's#.*/(checkouts|Sources)/##')"
         cat "$file"
         printf '\n~~~~\n'
     done <"$SCRIPT_INPUT_FILE_LIST_0"

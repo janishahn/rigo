@@ -39,13 +39,8 @@ jobs:
           path: |
             app/.build/release-cas
             app/.build/release/SourcePackages
-            vendor/FluidAudio
-          key: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-${{ github.sha }}
-          restore-keys: release-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-
-
-      - name: Set up FluidAudio
-        if: ${{ hashFiles('vendor/FluidAudio/Package.swift') == '' }}
-        run: ./vendor/fluidaudio.sh
+          key: release-${{ hashFiles('app/**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: release-${{ hashFiles('app/**/Package.resolved') }}-
 
       - name: Build the app
         run: |
@@ -61,7 +56,6 @@ jobs:
           path: |
             app/.build/release-cas
             app/.build/release/SourcePackages
-            vendor/FluidAudio
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       # A draft counts: its tag is only created when it is published.

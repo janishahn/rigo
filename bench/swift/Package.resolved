@@ -1,0 +1,14 @@
+{
+  "originHash" : "adac4f946e35b57f0299f915942c8a67583ecca3a52be67e738eb25859427c68",
+  "pins" : [
+    {
+      "identity" : "fluidaudio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/janishahn/FluidAudio",
+      "state" : {
+        "revision" : "d62af4da84d52b97db74d6050da47e1b401896ec"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,6 +1,14 @@
 {
-  "originHash" : "feaa61554dfbdd133a2e870b9d77b5e46355e9f7e75bc44b0315cb0712a93f5d",
+  "originHash" : "a4e0a617055f28d8f993dd995025dc2254909685712127774646155449a8456c",
   "pins" : [
+    {
+      "identity" : "fluidaudio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/janishahn/FluidAudio",
+      "state" : {
+        "revision" : "d62af4da84d52b97db74d6050da47e1b401896ec"
+      }
+    },
     {
       "identity" : "mlx-swift",
       "kind" : "remoteSourceControl",

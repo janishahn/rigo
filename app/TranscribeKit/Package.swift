@@ -13,9 +13,12 @@ let package = Package(
         .executable(name: "transcribe", targets: ["transcribe"]),
     ],
     dependencies: [
-        // FluidAudio with vendor/fluidaudio.patch applied; vendor/fluidaudio.sh sets it up. Without its default trait,
-        // which links a text normalizer only its text-to-speech uses.
-        .package(path: "../../vendor/FluidAudio", traits: []),
+        // FluidAudio 0.17.2 with our changes, the fork's `rigo` branch. Without its default trait, which links a text
+        // normalizer only its text-to-speech uses.
+        .package(
+            url: "https://github.com/janishahn/FluidAudio", revision: "d62af4da84d52b97db74d6050da47e1b401896ec",
+            traits: []
+        ),
         // Building its Metal shaders needs Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.31.6"),
         // Gemma 4 for the smoothing (`Gemma`); this release keeps mlx-swift at 0.31, so Cohere runs on the same MLX.

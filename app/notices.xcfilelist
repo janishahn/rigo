@@ -1,9 +1,9 @@
 $(SRCROOT)/../THIRD-PARTY-NOTICES.md
-$(SRCROOT)/../vendor/FluidAudio/LICENSE
-$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/fastcluster-LICENSE.md
-$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/vbx-LICENSE.md
-$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/JapaneseG2P-LICENSE.md
-$(SRCROOT)/../vendor/FluidAudio/ThirdPartyLicenses/KokoroAneSpanishFrenchG2P-LICENSE.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/FluidAudio/LICENSE
+$(BUILD_DIR)/../../SourcePackages/checkouts/FluidAudio/ThirdPartyLicenses/fastcluster-LICENSE.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/FluidAudio/ThirdPartyLicenses/vbx-LICENSE.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/FluidAudio/ThirdPartyLicenses/JapaneseG2P-LICENSE.md
+$(BUILD_DIR)/../../SourcePackages/checkouts/FluidAudio/ThirdPartyLicenses/KokoroAneSpanishFrenchG2P-LICENSE.md
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/LICENSE
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/Source/Cmlx/mlx/LICENSE
 $(BUILD_DIR)/../../SourcePackages/checkouts/mlx-swift/ACKNOWLEDGMENTS.md

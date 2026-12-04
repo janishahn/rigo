@@ -36,7 +36,7 @@ jobs:
         run: xcodebuild -downloadComponent MetalToolchain
 
       # Xcode's compilation cache is keyed on file contents, so it hits although checkout gives every file a new date.
-      # SwiftPM's .build is keyed on dates: FluidAudio comes from the cache with its dates, not a new clone.
+      # SwiftPM's .build is keyed on dates: its package checkouts come from the cache with their dates, not new clones.
       - name: Restore the build cache
         id: cache
         uses: actions/cache/restore@v4
@@ -45,13 +45,8 @@ jobs:
             app/.build/cas
             app/.build/xcode/SourcePackages
             app/TranscribeKit/.build
-            vendor/FluidAudio
-          key: check-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-${{ github.sha }}
-          restore-keys: check-${{ hashFiles('app/**/Package.resolved', 'vendor/fluidaudio.*') }}-
-
-      - name: Set up FluidAudio
-        if: ${{ hashFiles('vendor/FluidAudio/Package.swift') == '' }}
-        run: ./vendor/fluidaudio.sh
+          key: check-${{ hashFiles('app/**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: check-${{ hashFiles('app/**/Package.resolved') }}-
 
       - name: Check
         run: |
@@ -67,5 +62,4 @@ jobs:
             app/.build/cas
             app/.build/xcode/SourcePackages
             app/TranscribeKit/.build
-            vendor/FluidAudio
           key: ${{ steps.cache.outputs.cache-primary-key }}

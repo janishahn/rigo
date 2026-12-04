@@ -5,10 +5,11 @@ licence.
 
 ## Code compiled into the app
 
-- FluidAudio 0.17.2 by the FluidInference Team, Apache License 2.0. Modified by vendor/fluidaudio.patch: it
-  hands each window's encoder output to a callback, gives each parallel window its own decoder and joint, lets
-  Nemotron 3 stop when cancelled and report progress, averages the channels of stereo audio, retries Core ML
-  predictions that fail with a generic error, and leaves out the LuxTTS lexicon. FluidAudio includes:
+- FluidAudio 0.17.2 by the FluidInference Team, Apache License 2.0. Modified on the rigo branch of
+  github.com/janishahn/FluidAudio: it hands each window's encoder output to a callback, gives each parallel window
+  its own decoder and joint, lets Nemotron 3 stop when cancelled and report progress, averages the channels of stereo
+  audio, retries Core ML predictions that fail with a generic error, and leaves out the LuxTTS lexicon. FluidAudio
+  includes:
   - fastcluster, © 2011 Daniel Müllner, © Google Inc., BSD 2-Clause License
   - VBx, Apache License 2.0
   - text frontends ported from Misaki, cutlet, num2kana, ipa-dict and CharsiuG2P (Apache License 2.0, MIT License),
