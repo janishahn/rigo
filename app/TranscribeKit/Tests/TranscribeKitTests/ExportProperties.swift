@@ -75,6 +75,30 @@ import TranscribeKit
             "seed \(seed): the subtitles do not read as the window: \(cues)")
     }
 
+    /// The number Codes cites a paragraph by is its turn's in the export numbered for citation, whose text has the
+    /// paragraph's; a paragraph that reads as nothing has none.
+    @Test(arguments: [Fixture.interview, .old, .smoothed], 0..<20)
+    func citationNumbers(_ fixture: Fixture, seed: Int) throws {
+        var state = try fixture.state()
+        var r = Seeded(state: UInt64(seed) &* 0x9E37_79B9 &+ 11)
+        var seen = Seen()
+        for _ in 0..<20 { try? state.apply(randomChange(state, seen: &seen, using: &r).0) }
+        let t = try #require(state.transcript)
+        let turns = Export.turns(of: t, rules: .dresingPehl(numbers: true))
+        let numbers = t.citationNumbers()
+        #expect(numbers.compactMap { $0 }.last == turns.last?.number, "seed \(seed): \(numbers) for \(turns.count) turns")
+        // Without the laughter tags, which the paragraph's own text does not have.
+        let untagged = { (text: String) in text.replacing(/\([^()]*\)/, with: "").split(separator: " ").joined(separator: " ") }
+        for (p, paragraph) in t.paragraphs.enumerated() {
+            let text = untagged(t.text(of: paragraph))
+            guard let n = numbers[p] else {
+                #expect(text.isEmpty, "seed \(seed): paragraph \(p) has no number")
+                continue
+            }
+            #expect(text.isEmpty || untagged(turns[n - 1].text).contains(text), "seed \(seed): paragraph \(p) is not in turn \(n)")
+        }
+    }
+
     /// 01:02:03,456 in seconds; nil if it is not written so.
     static func seconds(_ time: String) -> Double? {
         guard let m = time.wholeMatch(of: /(\d{2}):(\d{2}):(\d{2}),(\d{3})/) else { return nil }
