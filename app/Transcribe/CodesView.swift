@@ -150,6 +150,9 @@ struct CodeDetail: View {
     @State private var groups: [InterviewPassages] = []
     @State private var example: Item?
     @State private var numbers = CitationNumbers()
+    /// The most the filters take, so a long interview or subcode name cuts their title instead of widening the
+    /// header. A pop-up is as wide as its longest item, so it keeps its width whatever it shows.
+    static let filterWidth: CGFloat = 180
 
     enum SubcodeFilter: Hashable {
         /// The code's passages and its subcodes'.
@@ -261,7 +264,7 @@ struct CodeDetail: View {
                     }
                 }
                 .labelsHidden()
-                .fixedSize()
+                .frame(width: Self.filterWidth, alignment: .leading)
                 if !subcodes.isEmpty {
                     Picker("Subcode", selection: $subcode) {
                         Text("All Subcodes").tag(SubcodeFilter.all)
@@ -272,13 +275,14 @@ struct CodeDetail: View {
                         }
                     }
                     .labelsHidden()
-                    .fixedSize()
+                    .frame(width: Self.filterWidth, alignment: .leading)
                 }
                 Spacer()
                 Text(count == 0 ? String(localized: "No Passages") : String(localized: "\(count) passages in \(shown.count) interviews"))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .lineLimit(1)
             }
             .padding(.top, Space.s)
         }
@@ -339,10 +343,12 @@ struct CodeDetail: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 170)
+                .frame(width: 170, alignment: .trailing)
             }
         }
         .padding(.vertical, Space.s)
+        // The pop-ups end where the header's count does.
+        .padding(.trailing, Space.s)
     }
 
     /// Plays the passage and pauses at its end; pauses it while it plays.

@@ -73,6 +73,8 @@ struct CodingTable: View {
                 Button("Show Codes") { selection = .codes }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // On the paper, as the table is, and Codes' empty state.
+            .background(Color(nsColor: Palette.paper))
         } else {
             let layout = Layout(document.project, group: UUID(uuidString: group))
             VStack(spacing: 0) {
@@ -254,7 +256,7 @@ struct CodingTable: View {
             Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
             // The case summary's and the codes' names move with their columns.
             ScrolledHeadings(scroll: scroll, codes: layout.codes)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
         }
         .frame(height: Self.headerHeight)

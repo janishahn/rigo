@@ -43,6 +43,8 @@ struct CodeOutline: NSViewRepresentable {
         outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         outline.headerView = nil
         outline.style = .sourceList
+        // The source list's own grey is the sidebar's; beside it the outline keeps the control background.
+        outline.backgroundColor = .clear
         outline.allowsMultipleSelection = false
         outline.allowsEmptySelection = true
         outline.registerForDraggedTypes([.code])
