@@ -68,8 +68,11 @@ struct StartView: View {
             HStack {
                 Button("Open Project…") { NSDocumentController.shared.openDocument(nil) }
                     .buttonStyle(.link)
-                Spacer()
+                Spacer(minLength: Space.m)
+                UpdateLine()
             }
+            // As high as with the update's line, so the window keeps its size when the line appears.
+            .frame(height: 22)
             .padding(.top, Space.m)
         }
         .padding(EdgeInsets(top: Space.page, leading: Space.page, bottom: Space.xxl, trailing: Space.page))

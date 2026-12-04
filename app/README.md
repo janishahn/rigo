@@ -10,8 +10,8 @@ for their smoothing if it is turned on, from their authors under their own licen
 Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache 2.0, mmBERT-small MIT and Gemma 4 Apache 2.0
 (`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
-earlier name. Apart from that, the app only asks GitHub for its latest release when it starts, and says once
-when there is a newer version. The channels of a stereo recording are mixed, so that an interview recorded with a
+earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and
+downloads a newer version to offer it. The channels of a stereo recording are mixed, so that an interview recorded with a
 microphone per person, each on its own channel, keeps both voices.
 
 ## Projects
@@ -239,6 +239,13 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
   Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder, which other
   apps share: if no other app uses it, `~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3` can be
   deleted by hand.
+- `Updater.swift` updates the app. A newer release's `Rigo.zip` downloads in the background into
+  `~/Library/Caches/io.github.janishahn.Rigo/Update`, unless Settings › Updates turns that off, and is installed only
+  once its size, SHA-256 (from GitHub's release), signature, bundle identifier and version check out. A notice in the
+  corner of the active window offers it; Update and Relaunch replaces the app in its folder as it quits and opens the
+  new version with the projects that were open. As the app downloads the update itself, macOS does not quarantine it.
+  The app falls back to the release page when it runs from where macOS translocated it or from a folder it cannot
+  write to.
 
 ## Tests
 

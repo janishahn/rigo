@@ -37,6 +37,15 @@ gives the idea in a paragraph; this file holds the rules.
   draws suggestions and words heard differently dotted, uncertain words dashed (SwiftUI draws no wave) and changes
   solid.
 - **No shadows.** Surfaces are told apart by their background and by separators.
+- **The update notice** is the one surface that floats over a window: a 320 pt panel of the regular material with a
+  separator border, 16 pt from the bottom trailing corner of the active project window (above the player bar), and
+  only there, so it never takes the window's place or the keyboard. The start window, whose bottom holds the recent
+  projects, shows it as one line beside Open Project… instead. It names the update, links What’s New and offers Update and
+  Relaunch, or shows the download's progress while that runs for it; Close hides it for that version, and Settings ›
+  Updates still offers it.
+- **Settings** lists its panes in a sidebar, as macOS's own settings do: Transcription, AI Agents and Updates. Each pane
+  is a grouped form; a new setting goes into the pane it belongs to, under a section header when the pane has more
+  than one group.
 
 ## Type
 
@@ -215,6 +224,8 @@ where they quote the windows.
 | Laughter                           | Lachen                                |                                 | a laughter tag in the text |
 | Dictionary; term                   | Wörterbuch; Begriff                   |                                 | an interview's names and words the recognizer gets wrong |
 | Stop                               | Stoppen                               |                                 | ends transcribing for now; the rest resumes when the project opens |
+| Update and Relaunch                | Aktualisieren und neu starten         | Restart, Install                | replaces Rigo with the new version and opens it again; the setting is "Download updates automatically" („Updates automatisch laden“) |
+| What’s New                         | Neuerungen                            | Release Notes                   | the release's page on GitHub, with its changes |
 | Cancel                             | Abbrechen                             |                                 | discards what was started |
 | Remove                             | Entfernen                             |                                 | takes an interview out of the project |
 | Comparing with Apple’s recognizer  | Abgleich mit Apples Erkennung         | Checking words                  | the step where Apple's recognizer listens too |

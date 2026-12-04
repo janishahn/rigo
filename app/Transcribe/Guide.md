@@ -61,10 +61,13 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
+A sidebar lists three panes: Transcription (Transkription) with the first three switches, AI Agents (KI-Agenten) with the command, and Updates.
+
 - "Remove fillers and repetitions" (Füllwörter und Wiederholungen entfernen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
 - "Smooth the wording with a language model" (Formulierungen mit einem Sprachmodell glätten), a switch, off by default: a language model on the Mac smooths German transcripts and leaves out fillers too, also with the cleanup off (below).
 - "Transcribe unclear passages again with a larger model" (Unklare Stellen mit einem größeren Modell noch einmal transkribieren), a switch: Cohere Transcribe.
 - "“rigo” command for AI agents" (Befehl „rigo“ für KI-Agenten) with "Install" (Installieren): it puts `rigo` on the PATH, and the row then reads "Installed" (Installiert) with "Remove" (Entfernen). Install is greyed out while another program has the name `rigo`, and while the app runs from where it was downloaded; the user first moves it to the Applications folder (Programme). When it was installed for another copy of the app, the row names that copy, and Install switches to this one.
+- "Download updates automatically" (Updates automatisch laden), a switch, on by default: a newer version downloads in the background. It is installed only when the user chooses "Update and Relaunch".
 
 ### What only the user can do
 
@@ -74,7 +77,7 @@ These moments need the user; tell them what to expect:
 - The first time the app reads a recording in Documents, Desktop or Downloads, macOS asks whether Rigo may.
 - At the first transcription, macOS asks whether Rigo may send notifications, which it sends when a transcription ends.
 - The first transcription downloads the models, about 870 MB, so it needs a connection. Cohere Transcribe, an option in Settings for unclear passages, downloads another 2.4 GB. The cleanup, on by default, downloads 580 MB with the first German transcript, and the smoothing 5.2 GB the first time it runs. `rigo models` tells which are on this Mac.
-- When a newer version is out, the app says so once, when it starts; `rigo version --check` asks GitHub too. The user downloads the new version and replaces the app.
+- When a newer version is out, the app downloads it in the background, unless "Download updates automatically" (Updates automatisch laden) in Settings is off, and a notice in the corner of its window offers "Update and Relaunch" (Aktualisieren und neu starten): the user installs it there, and the app opens again with the projects that were open. `rigo version --check` asks GitHub too.
 - Removing an interview with a transcript asks first: it cannot be undone.
 - Installing the app for agents in Settings: macOS may ask for the user's password when the folder for commands (/usr/local/bin) is protected.
 - A new project is "Untitled" (Ohne Titel) until the user saves it with File > Save and picks a place. Once saved, a project saves itself shortly after each change, as in other Mac apps.

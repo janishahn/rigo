@@ -542,15 +542,15 @@ enum CLI {
         let version = info["CFBundleShortVersionString"] as? String ?? "?", build = info["CFBundleVersion"] as? String ?? "?"
         // "newer", "latest", or "none" while GitHub has no release; nil without --check.
         var update: String?
-        var latest: (version: String, page: URL)?
+        var latest: Release?
         if invocation.flags.contains("--check") {
             final class Outcome: Sendable {
-                let result = Mutex<Result<(version: String, page: URL)?, any Error>?>(nil)
+                let result = Mutex<Result<Release?, any Error>?>(nil)
             }
             let outcome = Outcome(), done = DispatchSemaphore(value: 0)
             // Off the main thread, which waits.
             Task.detached {
-                let result: Result<(version: String, page: URL)?, any Error>
+                let result: Result<Release?, any Error>
                 do { result = .success(try await latestRelease()) } catch { result = .failure(error) }
                 outcome.result.withLock { $0 = result }
                 done.signal()
@@ -578,7 +578,7 @@ enum CLI {
             print("Rigo \(version) (\(build)), \(Bundle.main.bundlePath)")
             switch update {
             case "newer":
-                print("Rigo \(latest!.version) is out: \(latest!.page). The user downloads it there and replaces the app with it.")
+                print("Rigo \(latest!.version) is out: \(latest!.page). The app offers it to the user, who installs it with Update and Relaunch.")
             case "latest": print("This is the latest version.")
             case "none": print("GitHub has no release of Rigo yet, so none is newer.")
             default: break
