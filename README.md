@@ -57,7 +57,10 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
    Settings › Privacy & Security, scroll down to the message about Rigo and choose Open Anyway. macOS asks again after
    each update.
 3. The first transcription downloads the speech models once, about 870 MB. On Macs with more than 8 GB of memory the
-   second model adds 2.4 GB, and German transcripts add 580 MB for the cleanup; Settings can switch both off.
+   second model adds 2.4 GB, and German transcripts add 580 MB for the cleanup; Settings can switch both off, which
+   deletes their models.
+
+To remove Rigo, delete the app and its models' folder, `~/Library/Application Support/Rigo`.
 
 When Rigo starts, and once a day while it runs, it asks GitHub whether there is a newer version and downloads it; a
 notice in the corner of the window offers Update and Relaunch, which replaces the app and opens it again. Settings ›

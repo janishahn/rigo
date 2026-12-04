@@ -59,7 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentServer.start()
         AgentCommand.repair()
-        Task.detached(priority: .background) { Pipeline.removeUnusedModels() }
+        // A development build shares the folder with the installed app, which may use other commits: one of them
+        // sweeping at each launch would delete the other's models, to download them again.
+        #if !DEBUG
+        Task.detached(priority: .background) { Pipeline.removeOtherModelVersions() }
+        #endif
+        Task { await Transcriber.removeSwitchedOffModels() }
         // Started by an agent, the app may have no one in front of it.
         if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Updater.shared.start() }
     }
@@ -164,6 +169,7 @@ private struct TranscriptionSettings: View {
                 Text("Changes apply to new transcriptions.")
             }
         }
+        .onChange(of: [cohere, cleanup]) { Task { await Transcriber.removeSwitchedOffModels() } }
     }
 }
 

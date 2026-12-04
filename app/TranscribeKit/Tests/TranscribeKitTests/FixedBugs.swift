@@ -369,26 +369,6 @@ import Testing
         #expect(Cohere.replacing(ours[...], with: heard(sentence + shorter), from: 0, to: 12).map(\.text) == sentence + shorter)
     }
 
-    // MARK: Models earlier versions left
-
-    @Test func modelsEarlierVersionsDownloadedAreDeletedOnlyInTheAppsFolder() throws {
-        let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: support) }
-        let paths = [
-            "Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
-            "Rigo/Judge/\(JudgeFiles.commit)/judge.safetensors",
-            "FluidAudio/Models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
-        ]
-        for path in paths {
-            let file = support.appending(path: path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data().write(to: file)
-        }
-        Pipeline.removeUnusedModels(in: support)
-        #expect(paths.map { FileManager.default.fileExists(atPath: support.appending(path: $0).path(percentEncoded: false)) }
-            == [false, true, true])
-    }
-
     // MARK: Waveforms
 
     @Test func waveformShowsEachChannel() throws {

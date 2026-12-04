@@ -397,12 +397,31 @@ public enum Pipeline {
         }
     }
 
-    /// Deletes the models that earlier versions of the app downloaded into its own folder and this one does not use:
-    /// the folders of the commits they used. Parakeet v3, which they had FluidAudio download into its folder, stays:
-    /// other apps share that folder, and nothing tells whose copy it is.
-    public static func removeUnusedModels(in support: URL = .applicationSupportDirectory) {
-        let unused = ["Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"]
-        for folder in unused { try? FileManager.default.removeItem(at: support.appending(path: "Rigo/\(folder)")) }
+    /// The folder of each model in Rigo's folder, with the commit of its files this version uses.
+    private static let modelFolders = [ModelFiles.parakeet, .cohere, .cleanup, .gemma].map { ($0.name, $0.directory.lastPathComponent) }
+        + [("Judge", JudgeFiles.commit)]
+
+    /// Deletes the models' files that other versions of the app downloaded into its own folder and this one does not
+    /// use: in each model's folder, those of every other commit. Parakeet v3, which earlier versions had FluidAudio
+    /// download into its folder, stays: other apps share that folder, and nothing tells whose copy it is.
+    public static func removeOtherModelVersions(in support: URL = .applicationSupportDirectory) {
+        for (name, commit) in modelFolders {
+            let folder = support.appending(path: "Rigo/\(name)")
+            let commits = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            for other in commits where other.lastPathComponent != commit {
+                try? FileManager.default.removeItem(at: other)
+            }
+        }
+    }
+
+    /// Deletes the models of the steps that are off, given whether each is on, with all their files. The smoothing's
+    /// model stays: Smooth uses it whatever its setting says.
+    public static func removeSwitchedOffModels(
+        in support: URL = .applicationSupportDirectory, cohere: Bool, cleanup: Bool
+    ) {
+        for (model, on) in [(ModelFiles.cohere, cohere), (.cleanup, cleanup)] where !on {
+            try? FileManager.default.removeItem(at: support.appending(path: "Rigo/\(model.name)"))
+        }
     }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
