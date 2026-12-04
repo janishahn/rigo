@@ -16,6 +16,8 @@ final class EditorModel {
     /// Whether the transcript keeps the playhead in view; the user scrolling away while it plays stops that.
     var following = true
     weak var transcriptView: TranscriptView.Coordinator?
+    /// Whether the transcript shows the original words, which are read-only.
+    var showsOriginal = false
     var locate: (() -> Void)?
     /// A place in an interview's transcript to show: recognized words, or a mark's address, which the command line
     /// asked for (`project open --at`) or the search found and the view highlights, or where the user left off. Its

@@ -3848,6 +3848,16 @@
         }
       }
     },
+    "Add Code…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code hinzufügen …"
+          }
+        }
+      }
+    },
     "Add Guide…" : {
       "localizations" : {
         "de" : {
@@ -4429,6 +4439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zusammenfassung"
+          }
+        }
+      }
+    },
+    "Set a speaker as Interviewer to match questions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Person als Interviewer festlegen, um Fragen zuzuordnen"
           }
         }
       }

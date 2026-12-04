@@ -70,6 +70,7 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.showsOriginal = showsOriginal
         coordinator.render()
         editor.transcriptView = coordinator
+        editor.showsOriginal = showsOriginal
         // Once the view has its size.
         DispatchQueue.main.async { coordinator.revealPending() }
         NotificationCenter.default.addObserver(
@@ -86,6 +87,7 @@ struct TranscriptView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.undoManager = undoManager
         coordinator.update(transcript, showsOriginal: showsOriginal)
+        if editor.showsOriginal != showsOriginal { editor.showsOriginal = showsOriginal }
         coordinator.textView?.isPlaying = isPlaying
         coordinator.showPlayhead(at: time, following: isPlaying)
     }
@@ -1141,10 +1143,10 @@ struct TranscriptView: NSViewRepresentable {
                     let title = textView.selectedRange().length > 0 ? String(localized: "Speaker of Selection") : String(localized: "Speaker of Paragraph")
                     menu.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = choices
                 }
+                if !menu.items.isEmpty { menu.addItem(.separator()) }
+                item("Code Selection…", key: "r", modifiers: .command) { [weak self] in self?.codeSelection() }
+                item("Note…") { [weak self] in self?.editNote() }
             }
-            menu.addItem(.separator())
-            item("Code Selection…", key: "r", modifiers: .command) { [weak self] in self?.codeSelection() }
-            item("Note…") { [weak self] in self?.editNote() }
             if !showsOriginal, let (p, mark) = mark(at: location) {
                 menu.addItem(.separator())
                 switch mark.kind {
@@ -1452,7 +1454,7 @@ final class ReadableTextView: NSTextView {
         didSet { if pointedPassage != oldValue { setNeedsDisplay(visibleRect) } }
     }
     /// The coding margin's brackets and names drawn last, for pointing at and clicking them.
-    var codingTargets: [(rect: NSRect, passage: UUID)] = []
+    var codingTargets: [(rect: NSRect, target: CodingTarget)] = []
     /// The width the text's lines were laid out in last, for the coding margin's lines.
     private var lineWidth: CGFloat = 0
 
@@ -1620,7 +1622,7 @@ final class ReadableTextView: NSTextView {
         guard let window else { return }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         hover(at: point)
-        pointedPassage = visibleRect.contains(point) ? codingTargets.last { $0.rect.contains(point) }?.passage : nil
+        pointedPassage = visibleRect.contains(point) ? codingTargets.last { $0.rect.contains(point) }?.target.passage : nil
     }
 
     private func hover(at point: NSPoint) {
@@ -1636,15 +1638,16 @@ final class ReadableTextView: NSTextView {
         super.mouseMoved(with: event)
         let point = convert(event.locationInWindow, from: nil)
         hover(at: point)
-        pointedPassage = codingTargets.last { $0.rect.contains(point) }?.passage
+        let coding = codingTargets.last { $0.rect.contains(point) }?.target
+        pointedPassage = coding?.passage
         var tip: String?
         if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }), let coordinator {
             let p = target.paragraph
             tip = target.isName ? String(localized: "Rename Speaker")
                 : isPlaying && playingParagraph == p ? String(localized: "Pause")
                 : String(localized: "Play \(coordinator.clock(coordinator.paragraphStarts[p]))–\(coordinator.clock(coordinator.paragraphEnd(p)))")
-        } else if let pointedPassage, let coordinator {
-            tip = coordinator.codingTip(pointedPassage)
+        } else if let coding, let coordinator {
+            tip = coordinator.codingTip(coding)
         } else if let coordinator, let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
             let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p),
             rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
@@ -1673,7 +1676,11 @@ final class ReadableTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         if let target = codingTargets.last(where: { $0.rect.contains(point) }), let coordinator {
             // The popover comes from where the bracket or name was clicked.
-            coordinator.showPassage(target.passage, at: NSRect(x: target.rect.minX, y: point.y - 4, width: target.rect.width, height: 8))
+            let anchor = NSRect(x: target.rect.minX, y: point.y - 4, width: target.rect.width, height: 8)
+            switch target.target {
+            case .passage(let id): coordinator.showPassage(id, at: anchor)
+            case .overflow(let ids): coordinator.showOverflow(ids, at: anchor)
+            }
             return
         }
         if let target = gutterTargets.first(where: { $0.rect.insetBy(dx: -4, dy: -3).contains(point) }),
@@ -1723,10 +1730,13 @@ final class ReadableTextView: NSTextView {
         super.keyDown(with: event)
     }
 
-    /// Escape plays or pauses: it has nothing else to do in the text, and it is the key transcription tools use.
+    /// Escape closes a popover the text keeps the keyboard for, and otherwise plays or pauses: it has nothing else to do
+    /// in the text, and it is the key transcription tools use.
     override func cancelOperation(_ sender: Any?) {
         if coordinator?.checking != nil {
             coordinator?.closeCheck()
+        } else if coordinator?.codingPopover?.isShown == true {
+            coordinator?.closeCoding()
         } else {
             coordinator?.editor.playPause()
         }
