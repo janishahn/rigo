@@ -22,7 +22,7 @@ struct CodesView: View {
         Group {
             if project.codes.isEmpty && adding == nil {
                 ContentUnavailableView {
-                    Label("No Codes", systemImage: "tag")
+                    Text("No Codes")
                 } actions: {
                     HStack(spacing: Space.s) {
                         guideButton

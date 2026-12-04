@@ -250,6 +250,23 @@ struct CodeOutline: NSViewRepresentable {
             }
         }
 
+        /// Esc leaves the name as it was, and a code being named unmade, whatever the field holds.
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.cancelOperation(_:)), let field = control as? NSTextField, let outline else {
+                return false
+            }
+            let row = outline.row(for: field)
+            field.abortEditing()
+            if (outline.item(atRow: row) as? Node) === pending {
+                view.adding = nil
+            } else if let id = code(at: row) {
+                field.stringValue = rows[id]?.name ?? ""
+            }
+            outline.window?.makeFirstResponder(outline)
+            if needsReload { DispatchQueue.main.async { [weak self] in self?.reload() } }
+            return true
+        }
+
         func controlTextDidEndEditing(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             let cancelled = (notification.userInfo?["NSTextMovement"] as? Int) == NSTextMovement.cancel.rawValue
