@@ -170,6 +170,11 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
   them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U keeps to what it lists. A term
   in the Dictionary tab opens Review on that term. The context menu reverts a correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
+- Code Selection… (⌘R) codes the selected words, or with nothing selected the turn at the caret: type to find a code,
+  ↑ and ↓ to choose, Return to code, or New Code “x” for a new one. Each passage is a pencil bracket in a margin right
+  of the text, with its codes' names and the start of its note; click it to see its codes, write its note or remove
+  it. Note… writes a passage's note, or a note in the margin on words without a code. With a guide, Questions at the
+  right of the header lists where each question is asked and goes there.
 - In an interview of one person, the speaker who asks is called Interviewer and the other Participant ("Befragte
   Person" in German) until they have names. The app assigns these roles only when exactly two speakers have 5 % of the
   words or more and one of them asks 5 questions or more, at least twice as many per word as the other. On the
