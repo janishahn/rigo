@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import SwiftUI
+import Synchronization
 
 /// A release on GitHub: its version, its page, and `Rigo.zip` when the release has it with a SHA-256.
 struct Release: Sendable, Equatable {
@@ -80,6 +81,9 @@ final class Updater {
     private(set) var dismissed = UserDefaults.standard.string(forKey: dismissedKey)
     /// Set by Update and Relaunch: the checked app that replaces this one when it quits.
     @ObservationIgnored private(set) var relaunching: URL?
+    /// The projects open in windows when the user chose Update and Relaunch, which the new version opens.
+    @ObservationIgnored private var projects: [URL] = []
+    @ObservationIgnored private var reviewer: Reviewer?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -129,6 +133,8 @@ final class Updater {
             if known == nil { state = .checkFailed(error.localizedDescription) }
             return
         }
+        // Update and Relaunch may have started a download while GitHub answered.
+        if case .downloading = state { return }
         guard let latest, latest.version.compare(version, options: .numeric) == .orderedDescending else {
             state = .current
             return
@@ -157,8 +163,18 @@ final class Updater {
         }
         switch state {
         case .ready(_, let app):
-            relaunching = app
-            NSApp.terminate(nil)
+            // Unsaved documents are reviewed first, so a quit the user stops there leaves no update to install at
+            // the next Quit; then the quit asks nothing more about them.
+            projects = OpenProjects.shared.windows.values.filter { !$0.transcriber.windowClosed }.compactMap(\.url)
+            reviewer = Reviewer { [self] reviewed in
+                reviewer = nil
+                guard reviewed else { return }
+                relaunching = app
+                NSApp.terminate(nil)
+            }
+            NSDocumentController.shared.reviewUnsavedDocuments(
+                withAlertTitle: nil, cancellable: true, delegate: reviewer,
+                didReviewAllSelector: #selector(Reviewer.documentController(_:didReviewAll:contextInfo:)), contextInfo: nil)
         case .downloading(let release, let progress, relaunches: false):
             state = .downloading(release, progress: progress, relaunches: true)
         case .available, .failed:
@@ -184,11 +200,19 @@ final class Updater {
         relaunching = nil
     }
 
-    /// Replaces this app with the checked one, before the app quits; on failure the notice says why.
+    /// Replaces this app with the checked one, before the app quits; on failure the notice says why. The checked app
+    /// is copied beside this one first, as it can only replace an app on its own disk; on the same disk the copy is a
+    /// clone and takes no time.
     func install() throws {
         guard let app = relaunching, let release else { return }
         do {
-            _ = try FileManager.default.replaceItemAt(Bundle.main.bundleURL, withItemAt: app)
+            let beside = try FileManager.default.url(
+                for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: Bundle.main.bundleURL, create: true)
+            defer { try? FileManager.default.removeItem(at: beside) }
+            let copy = beside.appending(path: app.lastPathComponent)
+            try FileManager.default.copyItem(at: app, to: copy)
+            _ = try FileManager.default.replaceItemAt(Bundle.main.bundleURL, withItemAt: copy)
+            try? FileManager.default.removeItem(at: Self.folder)
         } catch {
             relaunching = nil
             state = .failed(release, error.localizedDescription)
@@ -197,33 +221,37 @@ final class Updater {
         }
     }
 
-    /// Opens the new version, with the projects whose windows were open, once this process has ended.
-    func relaunch(opening projects: [URL]) {
+    /// Opens the new version, with the projects whose windows were open, once this process has ended. Projects that
+    /// are gone are left out, and should opening them fail, the app opens alone.
+    func relaunch() {
         guard relaunching != nil else { return }
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = [
-            "-c", #"pid=$0; app=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open -a "$app" "$@""#,
+            "-c",
+            #"pid=$0; app=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; for f; do shift; [ -e "$f" ] && set -- "$@" "$f"; done; /usr/bin/open -a "$app" "$@" || exec /usr/bin/open -a "$app""#,
             String(getpid()), Bundle.main.bundlePath,
         ] + projects.map(\.path)
         try? process.run()
     }
 
     private func download(_ release: Release, relaunches: Bool) {
+        // A download the user stopped may still be unpacking; it must not finish this one.
+        task?.cancel()
         state = .downloading(release, progress: 0, relaunches: relaunches)
         task = Task {
             do {
                 let app = try await Self.fetch(release) { progress in
                     Task { @MainActor in
-                        guard case .downloading(release, _, let relaunches) = self.state else { return }
+                        guard !Task.isCancelled, case .downloading(release, _, let relaunches) = self.state else { return }
                         self.state = .downloading(release, progress: progress, relaunches: relaunches)
                     }
                 }
-                guard case .downloading(release, _, let relaunches) = state else { return }
+                guard !Task.isCancelled, case .downloading(release, _, let relaunches) = state else { return }
                 state = .ready(release, app: app)
                 if relaunches { update() }
             } catch {
-                guard case .downloading(release, _, let relaunches) = state else { return }
+                guard !Task.isCancelled, case .downloading(release, _, let relaunches) = state else { return }
                 // A background download that fails leaves the update to the user's Update and Relaunch, which tries
                 // again and shows what goes wrong.
                 state = relaunches ? .failed(release, error.localizedDescription) : .available(release)
@@ -233,25 +261,28 @@ final class Updater {
 
     // MARK: Downloading
 
-    /// Where an update is unpacked and checked: `Rigo.app` there is a checked update.
+    /// Where an update is unpacked and checked: `Rigo.app` there is a checked update, and `Rigo.sha256` the SHA-256
+    /// of the `Rigo.zip` it came from.
     private nonisolated static var folder: URL {
         URL.cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? "Rigo")/Update")
     }
 
-    /// The checked app of a release, downloaded earlier.
+    /// The checked app of a release, downloaded earlier from the release's `Rigo.zip` as it is now.
     private nonisolated static func staged(_ release: Release) -> URL? {
         let app = folder.appending(path: "Rigo.app")
+        let digest = try? String(contentsOf: folder.appending(path: "Rigo.sha256"), encoding: .utf8)
         let version = Bundle(url: app)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        return version == release.version ? app : nil
+        return version == release.version && digest != nil && digest == release.archive?.sha256 ? app : nil
     }
 
-    /// Downloads `Rigo.zip`, checks it and unpacks the app into `folder`, replacing what was there.
+    /// Downloads `Rigo.zip`, checks it and unpacks the app into `folder`, replacing what was there. Each download
+    /// works in a folder of its own, so one the user stopped cannot spoil the next.
     private nonisolated static func fetch(_ release: Release, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         guard let archive = release.archive else { throw UpdateError.noArchive }
         let fileManager = FileManager.default
-        try? fileManager.removeItem(at: folder)
-        let work = folder.appending(path: release.version)
+        let work = folder.appending(path: UUID().uuidString)
         try fileManager.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: work) }
         let zip = work.appending(path: "Rigo.zip")
         try await download(archive.url, to: zip, progress: progress)
 
@@ -266,20 +297,20 @@ final class Updater {
         else { throw UpdateError.damaged }
         try await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", unpacked.path])
 
-        let app = folder.appending(path: "Rigo.app")
+        try Task.checkCancellation()
+        let app = folder.appending(path: "Rigo.app"), digestFile = folder.appending(path: "Rigo.sha256")
+        try? fileManager.removeItem(at: digestFile)
+        try? fileManager.removeItem(at: app)
         try fileManager.moveItem(at: unpacked, to: app)
-        try? fileManager.removeItem(at: work)
+        try archive.sha256.write(to: digestFile, atomically: true, encoding: .utf8)
         return app
     }
 
     private nonisolated static func download(
         _ url: URL, to destination: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        final class Box: @unchecked Sendable {
-            var task: URLSessionDownloadTask?
-            var observation: NSKeyValueObservation?
-        }
-        let box = Box()
+        // The task and its progress observation; cancelled, when the cancellation came before the task.
+        let box = Mutex<(task: URLSessionDownloadTask?, observation: NSKeyValueObservation?, cancelled: Bool)>((nil, nil, false))
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 // The file is deleted when the handler returns, so it is moved there.
@@ -291,14 +322,22 @@ final class Updater {
                     }
                     continuation.resume(with: result)
                 }
-                box.task = task
-                box.observation = task.progress.observe(\.fractionCompleted) { reported, _ in progress(reported.fractionCompleted) }
+                let observation = task.progress.observe(\.fractionCompleted) { reported, _ in progress(reported.fractionCompleted) }
+                let cancelled = box.withLock {
+                    $0.task = task
+                    $0.observation = observation
+                    return $0.cancelled
+                }
+                if cancelled { task.cancel() }
                 task.resume()
             }
         } onCancel: {
-            box.task?.cancel()
+            box.withLock {
+                $0.cancelled = true
+                return $0.task
+            }?.cancel()
         }
-        box.observation?.invalidate()
+        box.withLock { $0.observation }?.invalidate()
     }
 
     private nonisolated static func run(_ tool: String, _ arguments: [String]) async throws {
@@ -312,6 +351,19 @@ final class Updater {
             do { try process.run() } catch { continuation.resume(throwing: error) }
         }
         guard status == 0 else { throw UpdateError.damaged }
+    }
+}
+
+/// Hears whether the user reviewed every unsaved document (`NSDocumentController.reviewUnsavedDocuments`) or stopped.
+private final class Reviewer: NSObject {
+    private let reviewed: (Bool) -> Void
+
+    init(reviewed: @escaping (Bool) -> Void) {
+        self.reviewed = reviewed
+    }
+
+    @objc func documentController(_ controller: NSDocumentController, didReviewAll: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        reviewed(didReviewAll)
     }
 }
 

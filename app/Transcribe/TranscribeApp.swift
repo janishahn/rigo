@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AgentServer.stop()
         // The projects open in windows open again with the new version, and go on transcribing.
-        Updater.shared.relaunch(opening: OpenProjects.shared.windows.values.filter { !$0.transcriber.windowClosed }.compactMap(\.url))
+        Updater.shared.relaunch()
     }
 }
 
