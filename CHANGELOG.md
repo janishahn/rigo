@@ -5,6 +5,15 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.3] - 2026-12-05
+
+### Added
+- Rigo updates itself: it downloads a newer release in the background, checks it, and offers Update and Relaunch in a notice in the active window, which replaces the app and opens it again with the projects that were open. "Download updates automatically" in Settings switches the background download off; Update and Relaunch then downloads first.
+
+### Changed
+- Settings lists Transcription, AI Agents and Updates in a sidebar.
+- Rigo deletes the models it no longer uses: older versions of each model at launch, and Cohere's or the cleanup's when its setting is switched off, in Settings or with `rigo settings set`.
+
 ## [0.2] - 2026-12-04
 
 ### Changed
@@ -33,7 +42,8 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 The first public release.
 
-[Unreleased]: https://github.com/janishahn/rigo/compare/v0.2...HEAD
+[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3...HEAD
+[0.3]: https://github.com/janishahn/rigo/compare/v0.2...v0.3
 [0.2]: https://github.com/janishahn/rigo/compare/v0.1.1...v0.2
 [0.1.1]: https://github.com/janishahn/rigo/compare/v0.1...v0.1.1
 [0.1]: https://github.com/janishahn/rigo/releases/tag/v0.1
