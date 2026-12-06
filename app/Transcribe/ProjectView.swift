@@ -2,9 +2,8 @@ import AVFoundation
 import SwiftUI
 import TranscribeKit
 
-/// What the sidebar selects: the project itself, or one interview.
+/// What the sidebar selects: an interview.
 enum SidebarItem: Hashable {
-    case project
     case interview(UUID)
 }
 
@@ -16,7 +15,7 @@ struct ProjectView: View {
     @Environment(\.undoManager) private var undoManager
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
-    @State private var selection: SidebarItem? = .project
+    @State private var selection: SidebarItem?
     @State private var transcriber = Transcriber()
     @State private var editor = EditorModel()
     @State private var showsInspector = false
@@ -25,6 +24,7 @@ struct ProjectView: View {
     @State private var choosing = false
     @State private var exporting = false
     @State private var problem: Problem?
+    @State private var removing: Interview?
     /// The window's entry in `OpenProjects`, for the command line.
     @State private var registration = UUID()
     @State private var hider = WindowHider()
@@ -42,9 +42,11 @@ struct ProjectView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
+            // A project with interviews always shows one, so a click beside the rows keeps the selection.
             Sidebar(
-                document: document, transcriber: transcriber, name: projectName, selection: $selection, query: query,
-                reveal: revealer(focuses: false), add: { choosing = true })
+                document: document, transcriber: transcriber, name: projectName,
+                selection: Binding(get: { selection }, set: { if $0 != nil { selection = $0 } }), query: query,
+                reveal: revealer(focuses: false), add: { choosing = true }, remove: remove, rename: rename)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             // On the detail column: on the whole split view, the inspector sends the window into an endless layout
@@ -66,7 +68,10 @@ struct ProjectView: View {
         .searchable(text: $query, placement: .sidebar, prompt: "Find in Project")
         .searchFocused($searching)
         // The search reads what the view shows.
-        .onChange(of: query) { editor.transcriptView?.storeEdits() }
+        .onChange(of: query) {
+            editor.transcriptView?.storeEdits()
+            editor.transcriptView?.textView?.found = nil
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(action: export) {
@@ -96,6 +101,19 @@ struct ProjectView: View {
             problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }),
             presenting: problem, actions: { _ in }, message: { Text($0.message) }
         )
+        .confirmationDialog(
+            "Remove “\(removing?.title ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { interview in
+            Button("Remove", role: .destructive) { removeNow(interview.id) }
+        } message: { interview in
+            // As it is now: it may finish while this asks.
+            if document.project.transcripts[interview.id] != nil {
+                Text("Deletes its transcript and corrections; the recording file stays.")
+            } else {
+                Text("Deletes its dictionary; the recording file stays.")
+            }
+        }
         .sheet(isPresented: $exporting) {
             if let id = selectedID { ExportSheet(document: document, id: id) }
         }
@@ -129,9 +147,9 @@ struct ProjectView: View {
             // A project is open: the start window has done its job. Not before the next turn: while its file sheet is
             // still closing, the start window stays.
             DispatchQueue.main.async { dismissWindow(id: StartView.id) }
-            // The interview shown last, where the user left off.
+            // The interview shown last, where the user left off, or else the first.
             let shown = document.project.interviews.compactMap { interview in Place[interview.id].shown.map { (interview.id, $0) } }
-            if let last = shown.max(by: { $0.1 < $1.1 }) { selection = .interview(last.0) }
+            selection = (shown.max(by: { $0.1 < $1.1 })?.0 ?? document.project.interviews.first?.id).map { .interview($0) }
             let dropped = document.takeRecordingsToAdd()
             if !dropped.isEmpty { add(dropped) }
             register()
@@ -148,6 +166,10 @@ struct ProjectView: View {
         }
         .onChange(of: document.project.interviews.filter { $0.queued != nil }.count) { _, _ in transcriber.start() }
         .onChange(of: document.project.interviews.map(\.dictionary)) { _, _ in transcriber.dictionaryChanged() }
+        // A project with interviews always shows one, also after the command line adds the first.
+        .onChange(of: document.project.interviews.map(\.id)) { _, ids in
+            if selectedID.map(ids.contains) != true { selection = ids.first.map { .interview($0) } }
+        }
         .onChange(of: selection) { _, new in
             // "Done" is for someone who watched the interview finish: chosen afterwards, it opens its transcript.
             if case .interview(let id) = new, transcriber.finished.contains(id) { transcriber.dismissFinished(id) }
@@ -171,7 +193,9 @@ struct ProjectView: View {
         case .interview(let id):
             if let interview = document.project.interviews.first(where: { $0.id == id }) {
                 if interview.queued != nil || transcriber.finished.contains(id) {
-                    ProgressDetail(document: document, interview: interview, transcriber: transcriber)
+                    ProgressDetail(
+                        document: document, interview: interview, transcriber: transcriber, remove: { remove(interview) },
+                        locate: { locate(interview) })
                         .id(id)
                 } else {
                     EditorView(document: document, id: id, editor: editor, transcriber: transcriber, showsOriginal: showsOriginal)
@@ -192,7 +216,7 @@ struct ProjectView: View {
     }
 
     private var overview: some View {
-        Overview(document: document, name: projectName, add: { choosing = true }, drop: add)
+        Overview(add: { choosing = true }, drop: add)
     }
 
     private var canExport: Bool {
@@ -215,9 +239,8 @@ struct ProjectView: View {
             show: { [hider] in hider.show() },
             close: { [hider] in hider.close() },
             reveal: revealer(focuses: true),
-            remove: { [selection = $selection, transcriber] id in
-                if selection.wrappedValue == .interview(id) { selection.wrappedValue = .project }
-                transcriber.remove(id)
+            remove: { [selection = $selection, document, transcriber] id in
+                Self.remove(id, selection: selection, document: document, transcriber: transcriber)
             })
     }
 
@@ -229,6 +252,58 @@ struct ProjectView: View {
             editor.reveal = (id, words, mark, true, focuses)
             // A transcript already on screen shows it now; one that opens, once it is laid out.
             if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
+        }
+    }
+
+    /// Removes an interview; one with a transcript or a dictionary only after asking.
+    private func remove(_ interview: Interview) {
+        if interview.queued == nil || !interview.dictionary.isEmpty {
+            removing = interview
+        } else {
+            removeNow(interview.id)
+        }
+    }
+
+    private func removeNow(_ id: UUID) {
+        Self.remove(id, selection: $selection, document: document, transcriber: transcriber)
+    }
+
+    /// Removes an interview without asking; when it is shown, its neighbour below, or else above, is shown instead.
+    private static func remove(_ id: UUID, selection: Binding<SidebarItem?>, document: ProjectDocument, transcriber: Transcriber) {
+        if selection.wrappedValue == .interview(id) {
+            let interviews = document.project.interviews
+            let index = interviews.firstIndex { $0.id == id } ?? 0
+            let rest = interviews.filter { $0.id != id }
+            selection.wrappedValue = rest.isEmpty ? nil : .interview(rest[min(index, rest.count - 1)].id)
+        }
+        transcriber.remove(id)
+    }
+
+    /// Shows a transcribed interview with its name in the header ready to type over.
+    private func rename(_ id: UUID) {
+        selection = .interview(id)
+        editor.focusesTitle = true
+    }
+
+    /// Asks where a queued interview's recording is now, and transcribes it from there.
+    private func locate(_ interview: Interview) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audiovisualContent]
+        panel.message = String(localized: "Where is “\(interview.queued?.name ?? interview.title)”?")
+        panel.prompt = String(localized: "Locate")
+        panel.begin { response in
+            // Not when the command line's retry found the recording meanwhile.
+            guard response == .OK, let url = panel.url, transcriber.failures[interview.id] == .unreadable else { return }
+            guard let recording = Recording(reading: url) else {
+                problem = Problem(
+                    // An alert's title that is a sentence, as Add Recording… writes it.
+                    // ast-grep-ignore: title-case
+                    title: String(localized: "Rigo can’t read “\(url.lastPathComponent)”."),
+                    message: String(localized: "Add an audio or video recording that macOS can play, such as M4A, MP3, WAV, MP4 or MOV."))
+                return
+            }
+            document.relocate(interview.id, to: recording, undoManager: undoManager)
+            transcriber.retry(interview.id)
         }
     }
 
@@ -290,7 +365,8 @@ struct Sidebar: View {
     let query: String
     let reveal: @MainActor (UUID, Range<Int>?, String?) -> Void
     let add: () -> Void
-    @State private var removing: Interview?
+    let remove: (Interview) -> Void
+    let rename: (UUID) -> Void
 
     var body: some View {
         if query.count >= Transcript.shortestSearch {
@@ -307,15 +383,17 @@ struct Sidebar: View {
                 Text(summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.vertical, Space.xxs)
-            .tag(SidebarItem.project)
+            .selectionDisabled()
             if !document.project.interviews.isEmpty {
-                Section("Interviews") {
+                Section {
                     ForEach(document.project.interviews) { interview in
                         InterviewRow(
                             document: document, interview: interview, transcriber: transcriber,
                             selected: selection == .interview(interview.id))
                             .tag(SidebarItem.interview(interview.id))
                             .contextMenu {
+                                Button("Rename") { rename(interview.id) }
+                                    .disabled(!renamable(interview))
                                 Button("Remove", role: .destructive) { remove(interview) }
                             }
                     }
@@ -323,23 +401,19 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .onKeyPress(.return) {
+            guard case .interview(let id) = selection, let interview = document.project.interviews.first(where: { $0.id == id }),
+                renamable(interview)
+            else { return .ignored }
+            rename(id)
+            return .handled
+        }
         // The rows scrolled under Add Recording… don't show through its label.
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .onDeleteCommand {
             if case .interview(let id) = selection, let interview = document.project.interviews.first(where: { $0.id == id }) {
                 remove(interview)
             }
-        }
-        .confirmationDialog(
-            "Remove “\(removing?.title ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-            presenting: removing
-        ) { interview in
-            Button("Remove", role: .destructive) {
-                if selection == .interview(interview.id) { selection = .project }
-                transcriber.remove(interview.id)
-            }
-        } message: { _ in
-            Text("Deletes its transcript and corrections; the recording file stays.")
         }
         .safeAreaBar(edge: .bottom) {
             Button(action: add) {
@@ -357,14 +431,9 @@ struct Sidebar: View {
         }
     }
 
-    /// Removes an interview; one with a transcript only after asking.
-    private func remove(_ interview: Interview) {
-        if interview.queued == nil {
-            removing = interview
-        } else {
-            if selection == .interview(interview.id) { selection = .project }
-            transcriber.remove(interview.id)
-        }
+    /// Whether the interview shows its transcript, whose header holds its name.
+    private func renamable(_ interview: Interview) -> Bool {
+        interview.queued == nil && !transcriber.finished.contains(interview.id)
     }
 
     private var summary: String {
@@ -481,82 +550,45 @@ struct InterviewRow: View {
 
 // MARK: - Overview
 
-/// The project with nothing selected: where recordings come in. Empty, it explains itself once.
+/// A project without interviews: where recordings come in.
 struct Overview: View {
-    @ObservedObject var document: ProjectDocument
-    let name: String
     let add: () -> Void
     let drop: ([URL]) -> Void
 
     var body: some View {
-        let empty = document.project.interviews.isEmpty
-        VStack(spacing: Space.l) {
-            if !empty {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(name).font(.largeTitle.weight(.semibold))
-                    Text(summary).font(.title3).foregroundStyle(.secondary).monospacedDigit()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, Space.m)
-            }
-            dropZone(empty: empty)
-        }
-        .frame(maxWidth: empty ? 520 : 680)
-        .padding(Space.page)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: empty ? .center : .top)
-        .background(Color(nsColor: Palette.paper))
-    }
-
-    private func dropZone(empty: Bool) -> some View {
-        DropZone(
-            title: "Drop a recording here",
-            detail: "Or [choose a file…](transcribe:choose)",
-            doodle: empty, choose: add, drop: drop)
-            .frame(height: empty ? 260 : 160)
+        DropZone(title: "Drop a recording here", choose: add, drop: drop)
+            .frame(height: 260)
+            .frame(maxWidth: 520)
+            .padding(Space.page)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: Palette.paper))
     }
 
     /// A made-up conversation for the empty project's illustration.
     static let doodle: [SpeakerSpan] = [(0, 24, 0), (24, 90, 1), (90, 106, 0), (106, 172, 1), (172, 188, 0), (188, 200, 1)]
         .map { SpeakerSpan(start: $0.0, end: $0.1, color: Color(nsColor: Palette.speakers[$0.2])) }
     static let doodleLevels: [Float] = (0..<46).map { Float(0.35 + 0.35 * abs(Sketch.wobble($0 * 7))) }
-
-    private var summary: String {
-        let project = document.project
-        let seconds = project.interviews.reduce(0) { total, interview in
-            total + (interview.queued?.duration ?? project.transcripts[interview.id]?.duration ?? 0)
-        }
-        let played = project.interviews.reduce(0) { $0 + $1.played.total }
-        return String(localized: "\(project.interviews.count) interviews · \(ProgressDetail.total(seconds))")
-            + (played >= 1 ? " · " + String(localized: "\(ProgressDetail.total(played)) played") : "")
-    }
 }
 
-/// Where recordings are dropped, in a hand-drawn outline, with a link that chooses them instead.
+/// Where recordings are dropped, in a hand-drawn outline, with a button that chooses them instead.
 struct DropZone: View {
     let title: LocalizedStringKey
-    /// Markdown whose `transcribe:choose` link calls `choose`.
-    let detail: LocalizedStringKey
-    /// Whether it shows the made-up conversation above the title, where there is room for it.
-    let doodle: Bool
+    /// Whether Return chooses, in a window where nothing else takes it.
+    var isDefault = false
     let choose: () -> Void
     let drop: ([URL]) -> Void
     @State private var targeted = false
 
     var body: some View {
         VStack(spacing: Space.s) {
-            if doodle {
-                PencilWaveform(levels: Overview.doodleLevels, spans: Overview.doodle, duration: 200, progress: 1, height: 28)
-                    .frame(width: 160)
-            }
+            PencilWaveform(levels: Overview.doodleLevels, spans: Overview.doodle, duration: 200, progress: 1, height: 28)
+                .frame(width: 160)
             Text(title)
                 .font(.title2.weight(.semibold))
-            Text(detail)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .environment(\.openURL, OpenURLAction { _ in
-                    choose()
-                    return .handled
-                })
+            Button("Choose Recordings…", action: choose)
+                .controlSize(.large)
+                .keyboardShortcut(isDefault ? .defaultAction : nil)
+                .padding(.top, Space.s)
         }
         .padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -582,6 +614,10 @@ struct ProgressDetail: View {
     @ObservedObject var document: ProjectDocument
     let interview: Interview
     let transcriber: Transcriber
+    /// Removes the interview as the sidebar's Remove does.
+    let remove: () -> Void
+    /// Asks where the missing recording is now.
+    let locate: () -> Void
     @State private var sawDownload = false
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
     @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
@@ -654,6 +690,10 @@ struct ProgressDetail: View {
         }
         .task(id: interview.id) {
             settings = job.map { ($0.cohere, $0.cleanup, $0.smooth) }
+        }
+        // Again once the missing recording was found, not when the queue lets go of it.
+        .task(id: interview.queued?.bookmark) {
+            guard interview.queued != nil || levels == nil else { return }
             let loaded = await Self.levels(of: interview.queued?.bookmark ?? transcript?.recordingBookmark)
             // Another interview may have been chosen while it was read.
             guard !Task.isCancelled else { return }
@@ -850,7 +890,7 @@ struct ProgressDetail: View {
         switch failure {
         case .noSpeech: String(localized: "No speech found in “\(interview.title)”. The recording may be silent or mostly noise.")
         case .download: String(localized: "Couldn’t download the speech models. Check your internet connection and try again.")
-        case .unreadable: String(localized: "The recording isn’t where it was. Remove the interview and add the recording again.")
+        case .unreadable: String(localized: "The recording isn’t where it was.")
         case .failed(let reason): String(localized: "Transcription failed: \(reason)")
         }
     }
@@ -862,14 +902,19 @@ struct ProgressDetail: View {
                 Button("Open Transcript") { transcriber.dismissFinished(interview.id) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-            } else if failure != nil {
-                Button("Try Again") { transcriber.retry(interview.id) }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                Button("Remove") { transcriber.remove(interview.id) }
+            } else if let failure {
+                if failure == .unreadable {
+                    Button("Locate…", action: locate)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Try Again") { transcriber.retry(interview.id) }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+                Button("Remove", action: remove)
             } else if job != nil {
-                Button("Cancel") { transcriber.remove(interview.id) }
-                    .keyboardShortcut(.cancelAction)
+                Button("Remove", action: remove)
             }
         }
         .frame(minHeight: 28)

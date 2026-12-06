@@ -81,7 +81,7 @@ struct SearchResults: View {
                     HStack {
                         Text(interview.title).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text(found.count, format: .number).monospacedDigit()
+                        Text(found.count, format: .number).monospacedDigit().padding(.trailing, Space.row)
                     }
                 }
             }
@@ -91,7 +91,11 @@ struct SearchResults: View {
         .overlay {
             if interviews.isEmpty { ContentUnavailableView.search(text: query) }
         }
-        .onChange(of: query, initial: true) { search() }
+        .onChange(of: query, initial: true) {
+            // A place found again under the new query is chosen anew, which shows it again.
+            selected = nil
+            search()
+        }
         .onChange(of: document.project.transcripts) { search() }
         .onChange(of: selected) { _, id in
             guard let place = found.values.joined().first(where: { $0.id == id }) else { return }

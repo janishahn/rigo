@@ -213,7 +213,7 @@ enum CLI {
         Command(
             name: "interview remove", arguments: ["project", "interview"],
             options: [
-                Option(name: "--force", value: nil, summary: "Also an interview with a transcript, a copy of which goes to the Trash."),
+                Option(name: "--force", value: nil, summary: "Also an interview with a transcript, a copy of which goes to the Trash, or a dictionary."),
                 json,
             ],
             summary: "Removes an interview, as the sidebar's Remove does; one being transcribed or waiting stops.", run: removeInterview),

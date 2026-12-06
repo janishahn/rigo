@@ -189,15 +189,18 @@ final class Updater {
         }
     }
 
-    /// Closes the notice for this version, and stops the download it shows.
+    /// Closes the notice for this version.
     func dismiss() {
         guard let release else { return }
-        if case .downloading(_, _, relaunches: true) = state {
-            task?.cancel()
-            state = .available(release)
-        }
         dismissed = release.version
         UserDefaults.standard.set(release.version, forKey: Self.dismissedKey)
+    }
+
+    /// Stops the download Update and Relaunch started; the notice offers the update again.
+    func cancelDownload() {
+        guard case .downloading(let release, _, relaunches: true) = state else { return }
+        task?.cancel()
+        state = .available(release)
     }
 
     /// Downloads an available update when the setting is switched on, and stops a download in the background when it
@@ -507,10 +510,15 @@ private struct UpdateCloseButton: View {
     let updater: Updater
 
     var body: some View {
-        Button { updater.dismiss() } label: { Image(systemName: "xmark") }
-            .buttonStyle(.accessoryBar)
-            .foregroundStyle(.secondary)
-            .help("Close")
-            .accessibilityLabel("Close")
+        if case .downloading = updater.state {
+            Button("Cancel") { updater.cancelDownload() }
+                .buttonStyle(.accessoryBar)
+        } else {
+            Button { updater.dismiss() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.accessoryBar)
+                .foregroundStyle(.secondary)
+                .help("Close")
+                .accessibilityLabel("Close")
+        }
     }
 }

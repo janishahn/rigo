@@ -334,6 +334,26 @@
         }
       }
     },
+    "Check Others (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere prüfen (%lld)"
+          }
+        }
+      }
+    },
+    "Choose Recordings…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufnahmen auswählen …"
+          }
+        }
+      }
+    },
     "Couldn’t smooth": {
       "localizations": {
         "de": {
@@ -344,12 +364,62 @@
         }
       }
     },
+    "Deletes its dictionary; the recording file stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht sein Wörterbuch; die Aufnahmedatei bleibt."
+          }
+        }
+      }
+    },
+    "Download and Smooth": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laden und glätten"
+          }
+        }
+      }
+    },
     "Downloading the smoothing model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Download des Glättungsmodells"
+          }
+        }
+      }
+    },
+    "Downloads %@ once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt einmalig %@."
+          }
+        }
+      }
+    },
+    "Export %lld Interviews": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Interviews exportieren"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
           }
         }
       }
@@ -380,6 +450,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Modell zum Glätten wird geladen …"
+          }
+        }
+      }
+    },
+    "Names stay in %lld interviews.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Interview bleiben Namen erhalten."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Interviews bleiben Namen erhalten."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Names stay in %lld interview."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Names stay in %lld interviews."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Nobody": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand"
           }
         }
       }
@@ -524,16 +644,6 @@
         }
       }
     },
-    "Or [choose files…](transcribe:choose)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder [Dateien auswählen …](transcribe:choose)"
-          }
-        }
-      }
-    },
     "Accept": {
       "localizations": {
         "de": {
@@ -640,6 +750,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle %lld transkribierten Interviews"
+          }
+        }
+      }
+    },
+    "The recording isn’t where it was.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme ist nicht mehr dort, wo sie war."
           }
         }
       }
@@ -810,6 +930,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Personenänderung"
+          }
+        }
+      }
+    },
+    "Change Speaker Color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbänderung"
           }
         }
       }
@@ -1434,9 +1564,6 @@
         }
       }
     },
-    "Interviews": {
-      "shouldTranslate": false
-    },
     "Transcription failed: %@": {
       "localizations": {
         "de": {
@@ -1627,16 +1754,6 @@
         }
       }
     },
-    "Or [choose a file…](transcribe:choose)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder [eine Datei auswählen …](transcribe:choose)"
-          }
-        }
-      }
-    },
     "Moss": {
       "localizations": {
         "de": {
@@ -1736,16 +1853,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts mehr zu prüfen."
-          }
-        }
-      }
-    },
-    "No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Person ist als Interviewer festgelegt, daher bleiben die Namen. Klicke im Transkript auf einen Namen, um eine festzulegen."
           }
         }
       }
@@ -1903,7 +2010,7 @@
         }
       }
     },
-    "Plain text": {
+    "Plain Text": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -2545,16 +2652,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installieren fehlgeschlagen: %@"
-          }
-        }
-      }
-    },
-    "The recording isn’t where it was. Remove the interview and add the recording again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Aufnahme ist nicht mehr dort, wo sie war. Entferne das Interview und füge die Aufnahme erneut hinzu."
           }
         }
       }

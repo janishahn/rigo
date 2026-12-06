@@ -26,8 +26,9 @@ gives the idea in a paragraph; this file holds the rules.
 
 ## Surfaces and colour
 
-- **Paper.** `Palette.paper`, a warm off-white and a warm near-black in Dark Mode, is behind the transcript and the
-  progress screen. The sidebar, sheets, popovers and Settings keep the system's backgrounds.
+- **Paper.** `Palette.paper`, a warm off-white and a warm near-black in Dark Mode, is behind the transcript, the
+  progress screen and the export sheet's preview of the file. The sidebar, sheets, popovers and Settings keep the
+  system's backgrounds.
 - **`Palette`** (`Sketch.swift`) is the only place with literal colours. It holds the paper, the attention amber, the
   six speaker colours and the mark inks. A new colour role is added there with a comment saying what it is for.
 - **Chrome** uses the system's semantic colours: the label colours for text, `separatorColor` for lines, the accent
@@ -46,8 +47,8 @@ gives the idea in a paragraph; this file holds the rules.
   separator border, 16 pt from the bottom trailing corner of the active project window (above the player bar), and
   only there, so it never takes the window's place or the keyboard. The start window, whose bottom holds the recent
   projects, shows it as one line beside Open Project… instead. It names the update, links What’s New and offers Update and
-  Relaunch, or shows the download's progress while that runs for it; Close hides it for that version, and Settings ›
-  Updates still offers it.
+  Relaunch, or shows the download's progress while that runs for it, with Cancel in Close's place, which stops the
+  download and keeps the notice; at rest Close hides it for that version, and Settings › Updates still offers it.
 - **Settings** is one grouped form, 500 pt wide and as tall as its rows: Transcription, Updates, and the `rigo`
   command. A window or panel is sized to the controls it holds; a sidebar of panes waits until one pane would not fit.
 
@@ -87,7 +88,9 @@ value off the scale that only looks right in one place carries an ignore comment
 ## The reading and editing surface
 
 - **Column.** The text is a column 600 pt wide with the speakers' margin to its left, centred in the window, 40 pt
-  below the top and at least 20 pt from the sides. The margin widens for a long speaker name.
+  below the top and at least 20 pt from the sides. The margin is 148 pt in every interview, room for the default names
+  („Befragte Person 12“), so the text's edge stays put.
+- **Head.** The interview's name, above the page, starts on the text's left edge and follows it as the width changes.
 - **Text.** 16 pt system font in the label colour, lines 26 pt apart; the space under each line is where the marks go.
   A paragraph in the same turn starts 6 pt further down, a new turn 22 pt (`Style.body`).
 - **Margin.** At a turn's start, the speaker's name in their colour, right-aligned to the text and cut off when long;
@@ -111,8 +114,10 @@ value off the scale that only looks right in one place carries an ignore comment
   words leaves a third of its wrong words without a line on the benchmark's public sample.
 - **Playhead.** The word being played has a pill behind it in the accent colour at 0.18, 2 pt wider than the word on
   each side, with a 4 pt radius.
+- **Found text.** The words a Find in Project result points to keep the system's find highlight, with black text,
+  while the result is selected; an edit takes it away.
 - **Place.** When the text rewraps or is rebuilt (the inspector opens, the window resizes, the original transcript is
-  shown, smoothing finishes, a speaker is renamed), the paragraph at the top of the view stays there, and the caret and
+  shown, smoothing finishes), the paragraph at the top of the view stays there, and the caret and
   selection stay on their words. It is put back in the same layout pass, never only after a delay, and once more
   when the width has settled, as TextKit's estimates of the text above can still move it until then.
 

@@ -359,9 +359,9 @@ final class OpenProjects {
         return .success(status(of: window))
     }
 
-    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript only
-    /// with `force`, and after a copy of the transcript went to the Trash, as a file the app opens: the window asks
-    /// the user first, as removing it cannot be undone.
+    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript or a
+    /// dictionary only with `force`, as the window asks the user first, removing it cannot be undone; a transcript
+    /// first goes to the Trash as a copy, a file the app opens.
     func remove(_ interview: String?, in path: String, force: Bool) -> Result<(project: Agent.ProjectStatus, trashed: String?), Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
@@ -369,6 +369,12 @@ final class OpenProjects {
             let found = window.document.project.interviews.first(where: { $0.id == id })
         else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         var trashed: String?
+        if window.document.project.transcripts[id] == nil, !found.dictionary.isEmpty, !force {
+            return .failure(Agent.Failure(message: """
+                “\(found.title)” has a dictionary, and removing it cannot be undone, so the window asks the user first. \
+                With --force the app removes it.
+                """))
+        }
         if let transcript = window.document.project.transcripts[id] {
             guard force else {
                 return .failure(Agent.Failure(message: """

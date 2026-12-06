@@ -267,17 +267,17 @@ command line's places and subtitles.
 After changes to the pipeline or the windows, while developing, two tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview, which it records with macOS's German
-  voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording).
-  It adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
+  voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording). It
+  adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
   corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
-  and pastes, locates the recording when the bookmark is gone, and cancels a 10-minute version and transcribes it
-  again. It also closes a new project's window while it transcribes a 30-minute version: if the project is deleted
-  when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and closed; Stop
-  and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on,
-  gives a word and a paragraph to another speaker, finds a word in the project and goes through its places with ↓,
-  and swaps the roles of interviewer and participant. Run it with
-  `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
-  permission to let the test control the app, and the tests take over the keyboard for about two minutes.
+  and pastes, locates the recording when the bookmark is gone, and removes a 10-minute version while it transcribes and
+  transcribes it again. It also closes a new project's window while it transcribes a 30-minute version: if the project
+  is deleted when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and
+  closed; Stop and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected
+  further on, gives a word and a paragraph to another speaker, finds a word in the project and goes through its places
+  with ↓, and swaps the roles of interviewer and participant. Run it with `xcodebuild -project Transcribe.xcodeproj
+  -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for permission to let the test control the app,
+  and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
   WER must match `parakeet-ultra`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
   `results/*/app`, then run `uv run bench-run parakeet-ultra nemotron3-offline app` and `uv run bench-score`.

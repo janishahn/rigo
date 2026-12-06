@@ -25,7 +25,8 @@ struct Inspector: View {
             // As wide as the inspector: at its own width, the control measures narrower in the inspector than
             // elsewhere, and SwiftUI picks up the narrower width only when the inspector next updates.
             .buttonSizing(.flexible)
-            .padding(Space.m)
+            .padding(.vertical, Space.m)
+            .padding(.horizontal, Space.l)
             switch tab {
             case .review:
                 if let interview = document.project.interviews.first(where: { $0.id == id }),
@@ -58,8 +59,8 @@ struct ReviewPanel: View {
     let dictionary: [String]
     @Bindable var editor: EditorModel
     @Binding var showsOriginal: Bool
-    /// The list shown last, kept while its last check is gone, so the tick draws itself for the check that went here
-    /// and not for a list that was empty when shown.
+    /// The list shown last, kept while the interview's last check is gone, so the tick draws itself for the check that
+    /// went here and not for a list that was empty when shown.
     @State private var before: Listed?
 
     private struct Listed: Equatable {
@@ -73,7 +74,9 @@ struct ReviewPanel: View {
         let filter = editor.reviewFilter
         let shown = items.filter { filter.shows($0.mark, in: transcript) }
         let checks = shown.filter(\.mark.needsCheck).count
-        let listed = Listed(interview: interview.id, filter: filter, checks: checks)
+        // The interview's: a filter can be clear while others wait.
+        let left = items.filter(\.mark.needsCheck).count
+        let listed = Listed(interview: interview.id, filter: filter, checks: left)
         let emptied = before.map { $0.interview == listed.interview && $0.filter == filter && $0.checks > 0 } == true
         let current = editor.checking.flatMap { checking in
             shown.first { $0.paragraph == checking.paragraph && $0.mark == checking.mark }
@@ -133,12 +136,20 @@ struct ReviewPanel: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.vertical, Space.xxs)
+                        // The plain list adds 8 pt of its own: the rows start at Space.l, as the controls above do.
+                        .listRowInsets(.horizontal, Space.s)
                     }
                     // After the marks left, so they stay where they are when it appears.
                     if checks == 0, filter != .corrections, filter != .smoothing {
+                        // The tick is for the interview: a clear filter with others left leads on to them, in the
+                        // place the tick and its lines keep.
                         VStack(spacing: Space.s) {
-                            SketchedCheck(draws: emptied)
-                                .frame(width: 28, height: 28)
+                            if left > 0 {
+                                Color.clear.frame(width: 28, height: 28)
+                            } else {
+                                SketchedCheck(draws: emptied)
+                                    .frame(width: 28, height: 28)
+                            }
                             Group {
                                 if case .term(let term) = filter {
                                     Text("No suggestions left for “\(term)”.")
@@ -156,10 +167,21 @@ struct ReviewPanel: View {
                             }
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
+                            .opacity(left > 0 ? 0 : 1)
+                            .accessibilityHidden(left > 0)
                         }
                         .frame(maxWidth: .infinity)
+                        .overlay {
+                            if left > 0 {
+                                Button("Check Others (\(left))") {
+                                    editor.reviewFilter = .toCheck
+                                    editor.transcriptView?.step(1)
+                                }
+                                .monospacedDigit()
+                            }
+                        }
                         .padding(.vertical, Space.xxl)
-                        .padding(.horizontal, Space.l)
+                        .listRowInsets(.horizontal, Space.s)
                         .listRowSeparator(.hidden)
                     }
                 }
@@ -324,6 +346,7 @@ struct DictionaryPanel: View {
                             .accessibilityLabel("Remove \(term)")
                         }
                         .padding(.vertical, Space.xxs)
+                        .listRowInsets(.horizontal, Space.s)
                     }
                 }
                 .listStyle(.plain)

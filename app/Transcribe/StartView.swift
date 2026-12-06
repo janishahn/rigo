@@ -34,21 +34,19 @@ struct StartView: View {
                     .font(.title2.weight(.semibold))
             }
             .padding(.bottom, Space.xl)
-            DropZone(
-                title: "Drop recordings here",
-                detail: "Or [choose files…](transcribe:choose)",
-                doodle: true, choose: { choosing = true }, drop: start)
+            DropZone(title: "Drop recordings here", isDefault: true, choose: { choosing = true }, drop: start)
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Still transcribing")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, Space.row)
                         .padding(.bottom, Space.xs)
                     ForEach(transcribing, id: \.key) { project in
                         TranscribingRow(project: project.value)
                     }
+                    // The rows' content on the zone's edge, their hover beyond it.
+                    .padding(.horizontal, -Space.row)
                 }
                 .padding(.top, Space.xxl)
             }
@@ -57,11 +55,11 @@ struct StartView: View {
                     Text("Recent projects")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, Space.row)
                         .padding(.bottom, Space.xs)
                     ForEach(recents, id: \.self) { url in
                         RecentRow(url: url) { open(url) }
                     }
+                    .padding(.horizontal, -Space.row)
                 }
                 .padding(.top, Space.xxl)
             }

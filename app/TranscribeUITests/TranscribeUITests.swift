@@ -310,19 +310,19 @@ final class TranscribeUITests: XCTestCase {
     }
 
     @MainActor
-    func testCancelThenTranscribe() throws {
-        // The short recording takes a few seconds, too short to cancel reliably; 30 times it is 10 minutes.
+    func testRemoveThenTranscribe() throws {
+        // The short recording takes a few seconds, too short to remove reliably; 30 times it is 10 minutes.
         let long = try repeated(30)
 
         let app = launch()
         start(with: long, in: app)
-        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
-        // Escape is the Cancel button's shortcut; cancelling removes the interview.
-        app.typeKey(.escape, modifierFlags: [])
-        screenshot("cancelled", of: app)
-        XCTAssert(app.staticTexts["Drop a recording here"].waitForExistence(timeout: 60), "cancel did not return")
+        XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
+        // With no transcript and no dictionary yet, Remove asks nothing.
+        app.buttons["Remove"].click()
+        screenshot("removed", of: app)
+        XCTAssert(app.staticTexts["Drop a recording here"].waitForExistence(timeout: 60), "remove did not return")
         try add(recording, in: app)
-        XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "no transcript after cancelling")
+        XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "no transcript after removing")
     }
 
     /// A project goes on transcribing after its window closes: the window hides, the start window shows the project
@@ -340,7 +340,7 @@ final class TranscribeUITests: XCTestCase {
         let delete = app.sheets.buttons["DontSaveButton"]
 
         start(with: long, in: app)
-        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
+        XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(delete.waitForExistence(timeout: 10), "closing a new project did not ask whether to keep it")
         delete.click()
@@ -348,7 +348,7 @@ final class TranscribeUITests: XCTestCase {
         XCTAssertFalse(still.exists, "the deleted project goes on transcribing")
 
         start(with: long, in: app)
-        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
+        XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
         app.typeKey("w", modifierFlags: .command)
         let name = app.sheets.textFields.firstMatch
         XCTAssert(name.waitForExistence(timeout: 10), "closing a new project did not ask whether to keep it")
@@ -366,7 +366,7 @@ final class TranscribeUITests: XCTestCase {
         // Stop closes it now.
         open(saved, in: app)
         add(long, in: app)
-        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 30))
+        XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(still.waitForExistence(timeout: 10))
         app.buttons["Stop"].click()
@@ -455,10 +455,10 @@ final class TranscribeUITests: XCTestCase {
         return app
     }
 
-    /// Starts a new project with a recording from the start window's "choose files…".
+    /// Starts a new project with a recording from the start window's "Choose Recordings…".
     @MainActor
     private func start(with recording: URL, in app: XCUIApplication) {
-        app.links["choose files…"].click()
+        app.buttons["Choose Recordings…"].click()
         goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "no new project")
