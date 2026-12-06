@@ -113,9 +113,8 @@ value off the scale that only looks right in one place carries an ignore comment
   each side, with a 4 pt radius.
 - **Place.** When the text rewraps or is rebuilt (the inspector opens, the window resizes, the original transcript is
   shown, smoothing finishes, a speaker is renamed), the paragraph at the top of the view stays there, and the caret and
-  selection stay on their words. It is put back in the same layout pass, so the text does not show somewhere else
-  while it rewraps, and once more when the width has settled, as TextKit's estimates of the text above can still move
-  it until then.
+  selection stay on their words. It is put back in the same layout pass, never only after a delay, and once more
+  when the width has settled, as TextKit's estimates of the text above can still move it until then.
 
 ## The waveform
 
