@@ -36,7 +36,7 @@ struct StartView: View {
             .padding(.bottom, Space.xl)
             DropZone(
                 title: "Drop recordings here",
-                detail: "Starts a new project. Or [choose files…](transcribe:choose)",
+                detail: "Or [choose files…](transcribe:choose)",
                 doodle: true, choose: { choosing = true }, drop: start)
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {

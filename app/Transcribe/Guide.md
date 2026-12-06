@@ -33,22 +33,22 @@ The start window shows when the app starts without a project and when the user c
 - **Sidebar, left:** the project's name at the top, which shows its overview, then its interviews (Interviews). Each interview has a line under its name. It shows "Waiting" (Wartet); the step of a transcription under way, with its progress; a problem such as "Recording not found" (Aufnahme nicht gefunden); or the length, the number of speakers and how much of the recording has played in the app, such as "4:14 · 2 speakers · 1:30 played" (1:30 angehört), with hours from an hour on ("1:01:12"), or "all played" (vollständig angehört) once all its speech has. Played says the user heard it, not that they checked it. "Add Recording…" (Aufnahme hinzufügen …) is at the bottom. Above it all is a search field, "Find in Project" (Im Projekt suchen). With two characters or more, the sidebar lists, in place of the interviews, each place where their transcripts have the text, ignoring case, by interview, with its time and speaker. Choosing one shows it in its transcript, briefly highlighted, while the keyboard stays in the list; Play from Caret (⌘↩) plays from there.
 - **Middle:** the project overview, with a field to drop recordings on ("Drop a recording here"; Aufnahme hier ablegen); or, while an interview is transcribed, its steps: Loading models (Laden der Modelle), Transcribing (Transkription), Comparing with Apple’s recognizer (Abgleich mit Apples Erkennung), Transcribing unclear passages again (Neue Transkription unklarer Stellen), Finding speakers (Personenerkennung), Cleaning up (Bereinigung), Done (Fertig); or the transcript.
 - **The transcript:** one paragraph per turn, and a new one after a long pause. Left of each paragraph are its speaker's name in their colour and the time the paragraph starts. In an interview of one person, the speaker who asks is "Interviewer" and the other "Participant" (Befragte Person) until they have names. The app gives these roles only when two speakers talk and one asks clearly more. The speaker's popover opens from their name, here or in the header. It renames them, picks their colour, and has an "Interviewer" box that gives them the role, or takes the roles away. The user edits the text like any text. Below is the player: back and forward 3 seconds, play, the time, the recording's waveform, and the speed.
-- **Toolbar, top right:** Export (Exportieren) and Review (Prüfen; a checklist icon with the number of words to check).
-- **Panel, right,** when open: Review (Prüfen) lists the marks; Dictionary (Wörterbuch) holds the names and terms of the interview, which the app then looks for in the recording.
+- **Toolbar, top right:** Export (Exportieren) and Review (Prüfen; a checklist icon).
+- **Panel, right,** when open beside an interview: Review (Prüfen) lists the words to check; Dictionary (Wörterbuch) holds the names and terms of the interview, which the app then looks for in the recording. The project overview has no panel.
 
 A project opens on the interview the user had open last, and an interview opens with the caret and the playhead where the user left them.
 
 ### Marks
 
-Marks are where the transcript may be wrong, and where the user changed it.
+Marks are where the transcript may be wrong, and where the user or the smoothing changed it. Only the first three kinds are underlined.
 
 - **Uncertain** (`u`), a wavy amber line: the recognizer was unsure of the word. The user says it is right with "Looks Right" (Stimmt), or corrects it.
 - **Heard differently** (`h`, "Anders gehört"), a dotted amber line: Apple's speech recognizer, which listens a second time, heard something else. The user replaces the words with what it heard, or keeps them.
 - **Suggestion** (`s`), a dotted grey line: a dictionary term, or a name that occurs elsewhere in the interview ("Name used elsewhere in this interview"), may be meant here. The user accepts (Übernehmen) or dismisses (Verwerfen) it.
-- **Correction** (`c`), a thin pencil line: words changed by the user or by an accepted dictionary term. The original stays, so a correction can be reverted (Zurücknehmen).
-- **Smoothed** (`r`, "Geglättet"), a fainter pencil line under reworded words: a change the smoothing made (below). Changes of case or punctuation and left-out words have no line; Review lists them all under "Smoothing" (Glättungen), and each can be reverted.
+- **Correction** (`c`), no line: words changed by the user or by an accepted dictionary term. The original stays, so a correction can be reverted (Zurücknehmen).
+- **Smoothed** (`r`, "Geglättet"), no line: a change the smoothing made (below). Review lists them all under "Smoothing" (Glättungen), and each can be reverted.
 
-Every mark but a correction or a smoothing change counts as left to check. With none left, Review says "Nothing left to check." (Nichts mehr zu prüfen.) and how much has played. Review shows all marks, and "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently (Anders gehört), corrections (Korrekturen), the smoothing's changes (Glättungen), which "All marks" leaves out, or one dictionary term's. Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through them. Clicking a mark opens a small popover with its choices; so does the context menu.
+Every mark but a correction or a smoothing change counts as left to check. With none left, Review says "Nothing left to check." (Nichts mehr zu prüfen.) and how much has played. Review shows the words to check, "To Check" (Zu prüfen), and "Show" picks uncertain words (Unsichere Wörter), suggestions (Vorschläge), words heard differently (Anders gehört), corrections (Korrekturen), the smoothing's changes (Glättungen), or one dictionary term's. Its "More" menu (Mehr, ⋯) holds "Show Original Transcript" (Ursprüngliches Transkript zeigen) and "Revert All N Corrections", and with smoothing changes "Revert All N Smoothing Changes". Edit > Next Word to Check (Nächstes Wort prüfen, ⌘U) steps through the words to check. Clicking an underlined word, or a row in Review, opens a small popover with its choices; so does the context menu. In every popover Return says the words are right (Looks Right, Dismiss, Keep), Tab takes the words offered (Accept, Replace), and other keys edit the text.
 
 ### Menus and keys
 
@@ -61,7 +61,7 @@ Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text 
 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 
-A sidebar lists three panes: Transcription (Transkription) with the first three switches, AI Agents (KI-Agenten) with the command, and Updates.
+One pane: Transcription (Transkription) with the first three switches, Updates, and the command.
 
 - "Remove fillers and repetitions" (Füllwörter und Wiederholungen entfernen), a switch, on by default: German transcripts leave out fillers, repeated words and restarted sentences.
 - "Smooth the wording with a language model" (Formulierungen mit einem Sprachmodell glätten), a switch, off by default: a language model on the Mac smooths German transcripts and leaves out fillers too, also with the cleanup off (below).
@@ -132,7 +132,7 @@ A change refuses when its address no longer fits, because the user or another ch
 
 ### Cleaning up a transcript
 
-With the cleanup on (`rigo settings`), the app cleans up German transcripts for reading: it leaves out fillers, repeated words and restarted sentences, and rewords nothing. `transcript show` reads the cleaned-up text, and word numbers skip the words the cleanup left out; "Show original transcript" (Ursprüngliches Transkript zeigen) shows those words to the user.
+With the cleanup on (`rigo settings`), the app cleans up German transcripts for reading: it leaves out fillers, repeated words and restarted sentences, and rewords nothing. `transcript show` reads the cleaned-up text, and word numbers skip the words the cleanup left out; "Show Original Transcript" (Ursprüngliches Transkript zeigen) in Review's "More" menu shows those words to the user.
 
 Researchers differ in how far a transcript should be smoothed beyond that, by rewording colloquial speech into written language. When the user asks you to do it:
 
@@ -147,7 +147,7 @@ Each paragraph you rewrite is a correction, which the user sees, plays along wit
 
 The app can smooth German transcripts itself, with Gemma 4 on the Mac, so nothing leaves it: with the `smooth` setting on, after each new transcription (and after its cleanup when that is on); or for one interview with `rigo smooth` (`--wait` to wait for it), as "Smooth" (Glätten) above its transcript does. When it fails, such as when the download fails, the transcript stays as cleaned up, `rigo smooth --wait` ends with the reason, as it does when the user stops the smoothing, and `status` gives it as the interview's `smoothingFailed` until it is smoothed again. It takes about 20 minutes per hour of recording, and the model downloads once, 5.2 GB. It fixes misrecognized words, punctuation and capitals and smooths spoken sentences, close to what was said. Paragraphs with a correction stay as they are.
 
-Every change is recorded on its own: `review list --kind smoothing` lists each with its address (`r40-42`), the text before and after, its kind (form, omission or wording) and state. A guard holds back changes that may change what was said, with the reason: a content word taken from the paragraph before (`ctx`), another negation (`neg`), number (`num`) or degree word or hedge (`deg`), a new content word (`new`), a changed word with a capital inside, as "KollegInnen" (`case`), a word cut to its start (`cut`), or words marked to check (`marked`) or said to be right (`confirmed`); with each change held back, the others in its sentence are held back too (`sentence`). `transcript show` reads the smoothed text, and with `--words` each word a change wrote has the numbers of the words it replaced, `w24-26` for each of them, which change together; corrections you or the user make go on top of it, and "Show original transcript" shows every spoken word.
+Every change is recorded on its own: `review list --kind smoothing` lists each with its address (`r40-42`), the text before and after, its kind (form, omission or wording) and state. A guard holds back changes that may change what was said, with the reason: a content word taken from the paragraph before (`ctx`), another negation (`neg`), number (`num`) or degree word or hedge (`deg`), a new content word (`new`), a changed word with a capital inside, as "KollegInnen" (`case`), a word cut to its start (`cut`), or words marked to check (`marked`) or said to be right (`confirmed`); with each change held back, the others in its sentence are held back too (`sentence`). `transcript show` reads the smoothed text, and with `--words` each word a change wrote has the numbers of the words it replaced, `w24-26` for each of them, which change together; corrections you or the user make go on top of it, and "Show Original Transcript" shows every spoken word.
 
 ### Undo and history
 

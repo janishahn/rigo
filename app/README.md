@@ -34,9 +34,10 @@ new project and leaves the `.transcript` as it was.
 
 ## Design
 
-The design is a typed page with pencil marks. Uncertain words have a wavy underline, corrections a pencil line, and
-suggestions and words heard differently a dotted one. A stroke down the margin marks each speaker's turn, and the
-recording is a pencil waveform coloured by speaker.
+The design is a typed page with pencil marks, only where a word waits for a decision: uncertain words have a wavy
+underline, and suggestions and words heard differently a dotted one. Corrections and smoothing changes leave the page
+clean; Review lists them. A stroke down the margin marks each speaker's turn, and the recording is a pencil waveform
+coloured by speaker.
 
 ## Second pass with Cohere Transcribe
 
@@ -71,7 +72,7 @@ comes right after Parakeet's, as its words tell Cohere where to transcribe again
 heard something else, or nothing, the words are marked when a score finds them worth a check. The score weighs
 Parakeet's confidence in them, how likely Parakeet finds Apple's words (scoring both against the audio as it scores
 dictionary terms), how many words differ, and whether the system spell checker rejects one of them. Apple's words are
-offered in place of marked words ("Heard differently": Return keeps the words, Tab replaces them). The words keep a
+offered in place of marked words ("Heard differently": Return keeps the words, Tab replaces them, as in every popover). The words keep a
 plain mark instead when Parakeet finds Apple's words far less likely, or when Cohere wrote the words (there Apple's
 words are right about one time in ten). Words that cannot be offered together, as they go on in the next paragraph or
 some of them were changed or confirmed, keep one plain mark for those in a row, not one each: on the public sample the
@@ -127,7 +128,7 @@ and rewords nothing, and it never leaves out a negation, a number in digits, a c
 noun or name), a modal verb unless a "sagen" near it goes too ("muss ich sagen"), a subject pronoun unless the word
 after it goes too ("ich meine") or it ends in punctuation or is said twice ("ich ich"), half of a set phrase ("das
 heißt", "wie gesagt"), or words that wait for a check. The recognized words stay under the cleaned text, so playback
-still follows it, corrections are made to it, and "Show original transcript" shows what was said. On a 28-minute
+still follows it, corrections are made to it, and Show Original Transcript, in Review's menu, shows what was said. On a 28-minute
 interview with a transcript cleaned by hand, the tagger leaves out 168 of 3,112 words and brings the WER against that
 transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, which the cleanup never does. On an M3
 that takes about five seconds. The model downloads with the first German transcript; other languages are not cleaned up
@@ -154,8 +155,8 @@ with each change held back the others in its sentence: the model rewrites a sent
 can say something else.
 
 The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
-and "Show original transcript" shows what was said. Reworded words have a faint pencil line, and their context menu
-and popover take the change back. Review's Smoothing list shows every change with the text it replaced, and takes back
+and Show Original Transcript shows what was said. Reworded words have no line; their context menu takes the change
+back. Review's Smoothing list shows every change with the text it replaced, and takes back
 one or all of them; the command line lists the changes held back too, and applies one. On a 28-minute interview with a
 transcript smoothed by hand, the WER against it goes from 51.9 % (cleaned) to 48.3 %. Blind readers found 2.6 to 5
 changes of meaning per 1,000 words that the guard let through, so the changes are worth a look where the words
@@ -164,10 +165,13 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 ## Editing
 
 - Correct the text in place; the breaks between paragraphs stay as they are.
-- ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover. Return
-  says an uncertain word is right or accepts a suggestion; Delete dismisses a suggestion. The inspector (Review) lists
-  them all, or only one kind or one dictionary term (its Show menu); while it shows, ⌘U keeps to what it lists. A term
-  in the Dictionary tab opens Review on that term. The context menu reverts a correction.
+- ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover; a click
+  on a marked word opens it too. In every popover Return leaves the words as they are (Looks Right, Dismiss, Keep), Tab
+  puts in the words offered (Accept, Replace), and any other key, Delete included, edits the text. The inspector
+  (Review) lists the words to check, or only one kind, the corrections, the smoothing changes or one dictionary term
+  (its Show menu); while it shows, ⌘U keeps to what it lists. Its ⋯ menu shows the original transcript and reverts all
+  corrections or all smoothing changes, each as one change that can be undone. A term in the Dictionary tab opens
+  Review on that term. The context menu reverts a correction.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
 - In an interview of one person, the speaker who asks is called Interviewer and the other Participant ("Befragte
   Person" in German) until they have names. The app assigns these roles only when exactly two speakers have 5 % of the

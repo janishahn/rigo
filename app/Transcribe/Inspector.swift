@@ -71,6 +71,25 @@ struct ReviewPanel: View {
                     Button { editor.transcriptView?.step(1) } label: { KeyLabel("Next", key: "⌘U") }
                         .controlSize(.small)
                 }
+                // Each revert is one change that can be undone, so it acts at once; neither can be asked of the
+                // original transcript.
+                Menu {
+                    Toggle("Show Original Transcript", isOn: $showsOriginal)
+                    let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
+                    Button("Revert All \(corrections) Corrections") { editor.transcriptView?.revertAll() }
+                        .disabled(corrections == 0 || showsOriginal)
+                    let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
+                    if smoothed > 0 {
+                        Button("Revert All \(smoothed) Smoothing Changes") { editor.transcriptView?.revertSmoothing() }
+                            .disabled(showsOriginal)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("More")
             }
             .padding(.horizontal, Space.l)
             List {
@@ -123,46 +142,17 @@ struct ReviewPanel: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            VStack(alignment: .leading, spacing: Space.row) {
-                Toggle("Show original transcript", isOn: $showsOriginal)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                // A line kept for the links below, so the list above keeps its height when one comes or goes.
-                ZStack(alignment: .leading) {
-                    Text(verbatim: " ").font(.caption).hidden()
-                    // Reverting puts back whole paragraphs, typing included, so it is offered only with all corrections in view.
-                    let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
-                    if corrections > 0, !showsOriginal, filter == .everything || filter == .corrections {
-                        Button("Revert All \(corrections) Corrections") {
-                            editor.transcriptView?.revertAll()
-                        }
-                        .buttonStyle(.link)
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                    }
-                    let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
-                    if smoothed > 0, !showsOriginal, filter == .smoothing {
-                        Button("Revert All \(smoothed) Smoothing Changes") {
-                            editor.transcriptView?.revertSmoothing()
-                        }
-                        .buttonStyle(.link)
-                        .foregroundStyle(.secondary)
-                        .font(.caption)
-                    }
-                }
-            }
-            .padding(Space.l)
         }
         .onAppear { editor.reviewShown = true }
         .onDisappear { editor.reviewShown = false }
     }
 
-    /// Every mark, uncertain words, suggestions, words heard differently, corrections, and each dictionary term found
-    /// here, with their numbers.
+    /// The words to check, uncertain words, suggestions, words heard differently, corrections, smoothing changes, and
+    /// each dictionary term found here, with their numbers.
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
-        Text("All Marks (\(count(.everything)))").tag(ReviewFilter.everything)
+        Text("To Check (\(count(.toCheck)))").tag(ReviewFilter.toCheck)
         ForEach([ReviewFilter.uncertain, .allSuggestions, .heard, .corrections, .smoothing], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
@@ -256,12 +246,6 @@ struct DictionaryPanel: View {
                     .disabled(Style.term(term).isEmpty)
             }
             .padding(.horizontal, Space.l)
-            Text("In \(interview.title)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, Space.l)
             if terms.isEmpty {
                 Text("Add names and terms the recognizer gets wrong.")
                     .foregroundStyle(.secondary)
@@ -275,9 +259,8 @@ struct DictionaryPanel: View {
                             let found = found(term, in: transcript, items: items)
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(term)
-                                if let found {
-                                    Text(found).font(.caption).foregroundStyle(.secondary)
-                                }
+                                // A line kept for what the term found, so the row keeps its height when that comes or goes.
+                                Text(found ?? " ").font(.caption).foregroundStyle(.secondary)
                             }
                             if let transcript, items.contains(where: { ReviewFilter.term(term).shows($0.mark, in: transcript) }) {
                                 Button {
@@ -297,7 +280,7 @@ struct DictionaryPanel: View {
                                 Spacer()
                             }
                             Button {
-                                if editor.reviewFilter == .term(term) { editor.reviewFilter = .everything }
+                                if editor.reviewFilter == .term(term) { editor.reviewFilter = .toCheck }
                                 _ = try? document.apply(
                                     .dictionary(add: [], remove: [term]), to: interview.id, by: .user, undoManager: undoManager)
                             } label: {
@@ -333,13 +316,11 @@ struct DictionaryPanel: View {
         editor.transcriptView?.review(paragraph: first.paragraph, mark: first.mark)
     }
 
-    /// What the term found in the open transcript, or when it applies without one.
+    /// What the term found in the open transcript, or that it is being looked for; nil when there is nothing to say.
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
-        guard let transcript else { return String(localized: "Applied during transcription") }
-        guard transcript.judgedTerms.contains(term) else {
-            return checking ? String(localized: "Looking for it…") : String(localized: "Not looked for yet")
-        }
-        return Self.found(term, in: transcript, items: items) ?? String(localized: "No match in this interview")
+        guard let transcript else { return nil }
+        guard transcript.judgedTerms.contains(term) else { return checking ? String(localized: "Looking for it…") : nil }
+        return Self.found(term, in: transcript, items: items)
     }
 
     /// "2 to check · 5 corrected · 1 dismissed", counted from what Review shows; nil without any.

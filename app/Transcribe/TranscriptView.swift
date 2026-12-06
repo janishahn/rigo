@@ -929,17 +929,17 @@ struct TranscriptView: NSViewRepresentable {
             make(.revertSmoothing, showing: .keep)
         }
 
-        /// What the keyboard does while a mark is being checked: Return accepts a suggestion, Delete dismisses it.
-        /// Words heard differently are kept with Return and replaced with Tab: Apple's words are right a third of the
-        /// time.
+        /// What the keyboard does while a mark is being checked. Each key means one thing in every popover: Return
+        /// says the words are right (Looks Right, Dismiss, Keep), Tab puts in the words offered (Accept, Replace).
         func handleCheckKey(_ event: NSEvent) -> Bool {
             guard let checking, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return false }
+            // Every other key, Delete included, edits the text, as it does without a popover.
             switch (event.keyCode, checking.mark.kind) {
             case (36, .uncertain), (76, .uncertain):
                 perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
-            case (36, .suggestion), (76, .suggestion), (48, .heard):
+            case (48, .suggestion), (48, .heard):
                 perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
-            case (51, .suggestion), (36, .heard), (76, .heard):
+            case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
                 perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
                 return false
@@ -953,7 +953,7 @@ struct TranscriptView: NSViewRepresentable {
             guard let textView else { return }
             let selection = textView.selectedRange()
             let here = token(at: selection.location) ?? (0, 0)
-            let filter = editor.reviewShown ? editor.reviewFilter : .everything
+            let filter = editor.reviewShown ? editor.reviewFilter : .toCheck
             let all = marks.enumerated().flatMap { p, list in
                 list.filter { $0.needsCheck && filter.shows($0, in: transcript) }.map { (p, $0) }
             }
@@ -1408,7 +1408,7 @@ final class ReadableTextView: NSTextView {
     var gutter: CGFloat = 96 {
         didSet {
             guard gutter != oldValue else { return }
-            layoutColumn()
+            layoutColumn(width: frame.width)
         }
     }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
@@ -1464,26 +1464,27 @@ final class ReadableTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        // Another width wraps the lines again; the reader goes back to where they were in the text once the width
-        // settles. Not before: opening the inspector passes the view through sizes without height, and scrolling
-        // meanwhile disturbs SwiftUI's layout of the window.
+        // Another width wraps the lines again, and TextKit only estimates where text it has not laid out goes, so the
+        // reader's place is put back in the same pass: no frame shows the text somewhere else. Opening the inspector
+        // passes the view through several widths, so the place is the one before the first of them, until the width
+        // has settled.
         let resized = newSize.width != frame.width
         if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
+        layoutColumn(width: newSize.width)
         super.setFrameSize(newSize)
-        layoutColumn()
         guard resized else { return }
+        coordinator?.restore(widthPlace)
         widthChanges += 1
         let change = widthChanges
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, change == self.widthChanges, let place = self.widthPlace else { return }
+            guard let self, change == self.widthChanges else { return }
             self.widthPlace = nil
-            self.coordinator?.restore(place)
         }
     }
 
     /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
-    private func layoutColumn() {
-        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: Space.page)
+    private func layoutColumn(width: CGFloat) {
+        let inset = NSSize(width: max(20, (width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
@@ -1619,10 +1620,10 @@ final class ReadableTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
-        // A click on a dictionary suggestion, or on words heard differently, offers them.
+        // A click on a word to check opens its popover.
         guard event.clickCount == 1, selectedRange().length == 0, let coordinator,
             let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
-            mark.proposes, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
+            mark.needsCheck, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
                 .contains(where: { $0.contains(point) })
         else { return }
         coordinator.showCheck(paragraph: p, mark: mark, animated: true)
@@ -1675,9 +1676,10 @@ final class ReadableTextView: NSTextView {
         drawMargin(visible, coordinator: coordinator)
     }
 
-    /// Wavy underlines for uncertain words, a pencil line under corrections, a dotted one under suggestions.
+    /// Wavy underlines for uncertain words, dotted ones under suggestions and words heard differently. Corrections
+    /// and smoothing changes ask for nothing, so the page leaves them unmarked; Review lists them.
     private func drawMarks(ofParagraph p: Int, coordinator: TranscriptView.Coordinator, in rect: NSRect) {
-        for mark in coordinator.marks[p] {
+        for mark in coordinator.marks[p] where mark.needsCheck {
             guard let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p) else { continue }
             for (word, baseline) in segments(for: range) where word.intersects(rect.insetBy(dx: 0, dy: -8)) {
                 let y = baseline + 3.5
@@ -1696,26 +1698,13 @@ final class ReadableTextView: NSTextView {
                         up.toggle()
                     }
                     path.lineWidth = 1.25
-                case .correction:
-                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
-                    path.curve(
-                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
-                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
-                    path.lineWidth = 1
-                case .smoothed(let c):
-                    // Reworded places only, in a lighter pencil than the user's corrections; changes of case and
-                    // punctuation have no line.
-                    guard coordinator.transcript.smoothing(c).kind == .wording else { continue }
-                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
-                    path.curve(
-                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
-                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
-                    path.lineWidth = 1
                 case .suggestion, .heard:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.5))
                     path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
                     path.lineWidth = 1.5
                     path.setLineDash([2, 2.5], count: 2, phase: 0)
+                case .correction, .smoothed:
+                    continue
                 }
                 Palette.ink(mark.kind).setStroke()
                 path.lineCapStyle = .round
@@ -1822,8 +1811,9 @@ struct CheckPopover: View {
                 Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(match.text).bold())")
                     .font(.body)
                 HStack {
-                    Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "⌫") }
-                    Button { perform(.accept) } label: { KeyLabel("Accept", key: "↩") }
+                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
+                    Button { perform(.accept) } label: { KeyLabel("Accept", key: "⇥") }
+                    Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "↩") }
                         .buttonStyle(.borderedProminent)
                 }
             case .heard(let a):

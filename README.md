@@ -10,11 +10,10 @@ context so you can confirm or correct it on the spot. Because automatic marks ca
 sidebar also tracks how much of each recording you have listened to. Playback follows the words as you read; a
 correction made once carries forward to the same misheard word later in the interview, and names used elsewhere in the
 recording are suggested where they were misheard. German transcripts are cleaned up for reading: fillers, repeated words
-and restarted sentences are left out, while "Show original transcript" brings back every spoken word.
+and restarted sentences are left out, while Show Original Transcript brings back every spoken word.
 
 ![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
-and time, uncertain words underlined and a corrected paragraph marked, and the player at the bottom draws the
-recording's waveform.](docs/screenshot.png)
+and time with uncertain words underlined, and the player at the bottom draws the recording's waveform.](docs/screenshot.png)
 
 An interview from Christian Günther and Nadine Cremer's appendix to "Virtual Reality in Gedenkstätten"
 ([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it, with its first paragraph corrected
@@ -34,15 +33,15 @@ them in its own guide.
    can switch to another app (Rigo sends a notification when a recording is done) or close the project window;
    transcription keeps running in the background and shows its progress under Still Transcribing in the start window.
 3. **Read along and check the marks.** Press Escape or ⌘K to play and pause, ⌘↩ to play from the caret or Option-click
-   any word to play from there; playback follows the text as it goes. Open Review in the toolbar or step through flagged
-   words with Edit › Next Word to Check (⌘U). Each mark plays in context with a popover to confirm ("Looks Right"),
-   accept a suggestion or type a correction. For names or technical terms, add them in the Dictionary tab (or select a
+   any word to play from there; playback follows the text as it goes. Open Review in the toolbar, step through flagged
+   words with Edit › Next Word to Check (⌘U), or click one. Each mark plays in context with a popover: Return says the
+   words are right, Tab takes a suggestion, and typing corrects them. For names or technical terms, add them in the Dictionary tab (or select a
    word and press ⌘D for Add to Dictionary) so Rigo searches the recording for them.
 4. **Fix speakers and track listening.** Click a speaker's name in the margin to rename them, pick a colour or toggle
    the Interviewer role. When words landed with the wrong speaker, select them and choose Speaker of Selection from
    the context menu; for a whole paragraph, Control-click in it and choose Speaker of Paragraph. The sidebar shows how
-   much of each recording has played (up to "all played"), and "Show original transcript" in the Review panel brings
-   back every spoken word whenever you need the verbatim text.
+   much of each recording has played (up to "all played"), and Show Original Transcript in the Review panel's ⋯ menu
+   brings back every spoken word whenever you need the verbatim text.
 5. **Export.** Click Export in the toolbar (or File › Export…, ⇧⌘E), choose Word, plain text or subtitles, and pick
    Dresing & Pehl or Kuckartz & Rädiker rules or your preferred timestamp placement. When a project holds several
    transcribed interviews, one checkbox exports all of them into a folder at once.
@@ -80,7 +79,7 @@ MLX) transcribes the passage again.
 Words where the models still disagree or confidence is low are marked for review, and Apple's sound classifier marks
 laughter. On German transcripts, a local word tagger (mmBERT-small with a fine-tuned adapter) leaves out fillers,
 repeated words and restarted sentences without adding or rewording anything; the recognized words stay underneath so
-playback and "Show original transcript" keep working. See [`app/README.md`](app/README.md) for the full pipeline
+playback and Show Original Transcript keep working. See [`app/README.md`](app/README.md) for the full pipeline
 details and benchmark measurements.
 
 ## This repository

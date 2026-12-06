@@ -35,14 +35,13 @@ enum Palette {
         return (0..<count).map { ($0 + first) % speakers.count }
     }
 
-    /// A mark's ink, the same in the transcript and the Review list: words to check in amber or graphite, changes in
-    /// a light pencil.
+    /// A mark's ink, the same in the transcript and the Review list: words to check in amber or graphite; changes,
+    /// which only Review underlines, in pencil.
     static func ink(_ kind: Mark.Kind) -> NSColor {
         switch kind {
         case .uncertain, .heard: attention
         case .suggestion: .secondaryLabelColor
-        case .correction: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
-        case .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.16)
+        case .correction, .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
         }
     }
 }
