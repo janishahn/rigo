@@ -52,7 +52,9 @@ struct ProjectView: View {
             detail
                 .overlay(alignment: .bottomTrailing) { UpdateNotice(bottom: showsPlayer ? PlayerBar.height + 1 : 0) }
                 .frame(minWidth: 460)
-                .inspector(isPresented: $showsInspector) {
+                // The project's overview has nothing to review and no dictionary, so the inspector waits for an
+                // interview.
+                .inspector(isPresented: Binding(get: { showsInspector && selectedID != nil }, set: { showsInspector = $0 })) {
                     Inspector(
                         document: document, id: selectedID, editor: editor, transcriber: transcriber, tab: $inspectorTab,
                         showsOriginal: $showsOriginal)
@@ -78,7 +80,7 @@ struct ProjectView: View {
                     Label("Review", systemImage: "checklist")
                 }
                 .help("Review (⌃⌘I)")
-                .badge(reviewCount)
+                .disabled(selectedID == nil)
             }
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.audiovisualContent], allowsMultipleSelection: true) {
@@ -153,8 +155,8 @@ struct ProjectView: View {
                 if editor.transcriptView?.id == id { editor.transcriptView?.revealPending() }
             }
             showsOriginal = false
-            // Terms belong to their interview, so another one starts with every mark shown.
-            editor.reviewFilter = .everything
+            // Terms belong to their interview, so another one starts with the words to check.
+            editor.reviewFilter = .toCheck
             // The window's own undo has only the typing in its fields, which belongs to the views that are gone; each
             // interview's changes have their history in the document.
             undoManager?.removeAllActions()
@@ -191,11 +193,6 @@ struct ProjectView: View {
         Overview(document: document, name: projectName, add: { choosing = true }, drop: add)
     }
 
-    private var reviewCount: Int {
-        guard let id = selectedID, let transcript = document.project.transcripts[id] else { return 0 }
-        return transcript.review.filter(\.mark.needsCheck).count
-    }
-
     private var canExport: Bool {
         selectedID.map { document.project.transcripts[$0] != nil } ?? false
     }
@@ -206,7 +203,11 @@ struct ProjectView: View {
         OpenProjects.shared.windows[registration] = OpenProjects.Window(
             url: fileURL, document: document, transcriber: transcriber,
             view: { [selection = $selection, showsInspector = $showsInspector, tab = $inspectorTab, exporting = $exporting] in
-                (selection.wrappedValue, showsInspector.wrappedValue ? tab.wrappedValue : nil, exporting.wrappedValue)
+                // Only an interview shows the inspector.
+                guard case .interview = selection.wrappedValue, showsInspector.wrappedValue else {
+                    return (selection.wrappedValue, nil, exporting.wrappedValue)
+                }
+                return (selection.wrappedValue, tab.wrappedValue, exporting.wrappedValue)
             },
             storeEdits: { editor.transcriptView?.storeEdits() },
             show: { [hider] in hider.show() },
@@ -339,7 +340,6 @@ struct Sidebar: View {
                 HStack {
                     Label("Add Recording…", systemImage: "plus")
                     Spacer()
-                    Text("⇧⌘I").foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .ignore)

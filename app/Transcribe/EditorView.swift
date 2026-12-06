@@ -22,8 +22,8 @@ final class EditorModel {
     /// transcript view shows it once, when it is on screen, and takes the keyboard unless the search keeps it.
     var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool, focuses: Bool)?
     var addToDictionary: ((String) -> Void)?
-    /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through every mark otherwise.
-    var reviewFilter = ReviewFilter.everything
+    /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through the words to check otherwise.
+    var reviewFilter = ReviewFilter.toCheck
     var reviewShown = false
     /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
     /// seconds.
@@ -49,6 +49,8 @@ final class EditorModel {
 
     /// Plays from the word at the caret.
     func playFromCaret() {
+        // With a word's popover open, its words, as the popover's Play (⌘↩) says.
+        if transcriptView?.playChecked() == true { return }
         guard let caretTime else { return playPause() }
         play(from: caretTime)
     }

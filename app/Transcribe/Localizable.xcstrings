@@ -534,12 +534,12 @@
         }
       }
     },
-    "Starts a new project. Or [choose files…](transcribe:choose)": {
+    "Or [choose files…](transcribe:choose)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Startet ein neues Projekt. Oder [Dateien auswählen …](transcribe:choose)"
+            "value": "Oder [Dateien auswählen …](transcribe:choose)"
           }
         }
       }
@@ -654,12 +654,12 @@
         }
       }
     },
-    "All Marks (%lld)": {
+    "To Check (%lld)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle Markierungen (%lld)"
+            "value": "Zu prüfen (%lld)"
           }
         }
       }
@@ -1384,8 +1384,15 @@
         }
       }
     },
-    "In %@": {
-      "shouldTranslate": false
+    "More": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr"
+          }
+        }
+      }
     },
     "Install": {
       "localizations": {
@@ -1753,16 +1760,6 @@
         }
       }
     },
-    "No match in this interview": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Treffer in diesem Interview"
-          }
-        }
-      }
-    },
     "No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.": {
       "localizations": {
         "de": {
@@ -1829,16 +1826,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für diese Sprache noch nicht verfügbar"
-          }
-        }
-      }
-    },
-    "Not looked for yet": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch nicht gesucht"
           }
         }
       }
@@ -2412,7 +2399,7 @@
         }
       }
     },
-    "Show original transcript": {
+    "Show Original Transcript": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -2672,16 +2659,6 @@
         }
       }
     },
-    "Changes apply to new transcriptions.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen gelten für neue Transkriptionen."
-          }
-        }
-      }
-    },
     "Try Again": {
       "localizations": {
         "de": {
@@ -2788,16 +2765,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auswahl für Suche verwenden"
-          }
-        }
-      }
-    },
-    "Applied during transcription": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wird beim Transkribieren verwendet"
           }
         }
       }
@@ -2954,9 +2921,6 @@
           }
         }
       }
-    },
-    "⇧⌘I": {
-      "shouldTranslate": false
     },
     "Heard Differently (%lld)": {
       "localizations": {
@@ -3234,16 +3198,6 @@
         }
       }
     },
-    "AI Agents": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "KI-Agenten"
-          }
-        }
-      }
-    },
     "Updates": {
       "localizations": {
         "de": {
@@ -3254,42 +3208,22 @@
         }
       }
     },
-    "Recognition": {
+    "%@ download. German only.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erkennung"
+            "value": "%@ Download. Nur Deutsch."
           }
         }
       }
     },
-    "German transcripts": {
+    "%@ download, about %@ per hour. German only; can change the meaning.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deutsche Transkripte"
-          }
-        }
-      }
-    },
-    "%@ download. “Show original transcript” still shows every word.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Download. „Ursprüngliches Transkript zeigen“ zeigt weiter jedes Wort."
-          }
-        }
-      }
-    },
-    "%@ download, about %@ per hour of recording. Can change the meaning; undo each change in Review.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Download, etwa %@ pro Stunde Aufnahme. Kann den Sinn ändern; nimm Änderungen unter „Prüfen“ zurück."
+            "value": "%@ Download, etwa %@ pro Stunde. Nur Deutsch; kann den Sinn ändern."
           }
         }
       }
@@ -3310,16 +3244,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Updates automatisch laden"
-          }
-        }
-      }
-    },
-    "Rigo installs one only when you choose Update and Relaunch.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rigo installiert ein Update erst, wenn du „Aktualisieren und neu starten“ wählst."
           }
         }
       }

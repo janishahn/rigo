@@ -91,7 +91,7 @@ struct TranscriptView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate, NSPopoverDelegate {
         let document: ProjectDocument
         let id: UUID
         let editor: EditorModel
@@ -865,13 +865,15 @@ struct TranscriptView: NSViewRepresentable {
 
         /// Shows the check of a mark; it grows from its words when a click opened it, and appears at once for the keyboard.
         func showCheck(paragraph p: Int, mark: Mark, animated: Bool = false) {
+            // It points at the first line of the words on screen: AppKit doesn't show a popover for one out of view.
             guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p),
-                let anchor = textView.rects(for: range).first
+                let anchor = textView.rects(for: range).first(where: { $0.intersects(textView.visibleRect) })
             else { return }
             closeCheck()
             let popover = NSPopover()
             popover.behavior = .transient
             popover.animates = animated
+            popover.delegate = self
             let content = NSHostingController(
                 rootView: CheckPopover(mark: mark, transcript: transcript, text: tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")) {
                     [weak self] action in self?.perform(action, paragraph: p, mark: mark)
@@ -880,14 +882,28 @@ struct TranscriptView: NSViewRepresentable {
             // Sized before it shows: sized later, it can stay where its first size put it, away from the words.
             popover.contentSize = content.view.fittingSize
             popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
-            // The text keeps the keyboard, so typing corrects the words; Return and Delete act on the popover.
+            // The text keeps the keyboard, so typing corrects the words; Return and Tab act on the popover.
             textView.window?.makeFirstResponder(textView)
             checkPopover = popover
             checking = (p, mark)
         }
 
+        /// Plays the words of the open popover, as its Play button does; false without one.
+        func playChecked() -> Bool {
+            guard let checking else { return false }
+            perform(.play, paragraph: checking.paragraph, mark: checking.mark)
+            return true
+        }
+
         func closeCheck() {
             checkPopover?.close()
+            checkPopover = nil
+            checking = nil
+        }
+
+        /// A click outside closes the popover too: its keys go back to the text.
+        func popoverDidClose(_ notification: Notification) {
+            guard notification.object as? NSPopover === checkPopover else { return }
             checkPopover = nil
             checking = nil
         }
@@ -929,17 +945,21 @@ struct TranscriptView: NSViewRepresentable {
             make(.revertSmoothing, showing: .keep)
         }
 
-        /// What the keyboard does while a mark is being checked: Return accepts a suggestion, Delete dismisses it.
-        /// Words heard differently are kept with Return and replaced with Tab: Apple's words are right a third of the
-        /// time.
+        /// What the keyboard does while a mark is being checked. Each key means one thing in every popover: Return
+        /// says the words are right (Looks Right, Dismiss, Keep), Tab puts in the words offered (Accept, Replace).
         func handleCheckKey(_ event: NSEvent) -> Bool {
-            guard let checking, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return false }
+            // Caps Lock and the keypad's flag leave a key what it is.
+            guard let checking, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return false }
+            // Every other key, Delete included, edits the text, as it does without a popover.
             switch (event.keyCode, checking.mark.kind) {
             case (36, .uncertain), (76, .uncertain):
                 perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
-            case (36, .suggestion), (76, .suggestion), (48, .heard):
+            case (48, .suggestion), (48, .heard):
                 perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
-            case (51, .suggestion), (36, .heard), (76, .heard):
+            case (48, _):
+                // Nothing is offered to take, and a tab in the words is never meant.
+                NSSound.beep()
+            case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
                 perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
                 return false
@@ -953,7 +973,7 @@ struct TranscriptView: NSViewRepresentable {
             guard let textView else { return }
             let selection = textView.selectedRange()
             let here = token(at: selection.location) ?? (0, 0)
-            let filter = editor.reviewShown ? editor.reviewFilter : .everything
+            let filter = editor.reviewShown ? editor.reviewFilter : .toCheck
             let all = marks.enumerated().flatMap { p, list in
                 list.filter { $0.needsCheck && filter.shows($0, in: transcript) }.map { (p, $0) }
             }
@@ -1276,7 +1296,7 @@ struct TranscriptView: NSViewRepresentable {
 
         /// Scrolls the paragraph of a place's word to where it was. The text up to it is laid out first, as TextKit
         /// estimates where text it has not laid out is.
-        func restore(_ place: (word: Int, offset: CGFloat)?) {
+        func restore(_ place: (word: Int, offset: CGFloat)?, settled: Bool = false) {
             guard let place, let textView, !textView.visibleRect.isEmpty,
                 let p = paragraphs.firstIndex(where: { $0.words.contains(place.word) }), p < starts.count
             else { return }
@@ -1284,12 +1304,17 @@ struct TranscriptView: NSViewRepresentable {
             textView.layOut(through: start)
             // Brings the view's height up to the layout, as `center` does, which the scroll below is limited to.
             textView.scrollRangeToVisible(start)
-            guard let top = lines(ofParagraph: p)?.top else { return }
-            let visible = textView.visibleRect
-            textView.scroll(NSPoint(
-                x: visible.minX, y: max(0, min(top - place.offset, textView.bounds.height - visible.height))))
-            // The lines shown move to where the layout now has them, with the margin and marks drawn from it.
-            textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            // The lines shown move to where the layout now has them, with the margin and marks drawn from it. That
+            // layout can move the paragraph, as it replaces estimates above it, so once the width has settled the
+            // scroll is made once more on it. Made twice while the width still changes, it leaves the view drawn from
+            // the start of the text until the next layout.
+            for _ in 0..<(settled ? 2 : 1) {
+                guard let top = lines(ofParagraph: p)?.top else { return }
+                let visible = textView.visibleRect
+                textView.scroll(NSPoint(
+                    x: visible.minX, y: max(0, min(top - place.offset, textView.bounds.height - visible.height))))
+                textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            }
             textView.needsDisplay = true
         }
 
@@ -1408,7 +1433,7 @@ final class ReadableTextView: NSTextView {
     var gutter: CGFloat = 96 {
         didSet {
             guard gutter != oldValue else { return }
-            layoutColumn()
+            layoutColumn(width: frame.width)
         }
     }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
@@ -1427,6 +1452,8 @@ final class ReadableTextView: NSTextView {
     }
     /// The reader's place while the width changes; scrolling drops it.
     var widthPlace: (word: Int, offset: CGFloat)?
+    /// Whether the text was wrapped again since the place was last put back.
+    private var placeWaits = false
     private var widthChanges = 0
     /// The names and times drawn last, for clicks on them.
     private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
@@ -1464,26 +1491,33 @@ final class ReadableTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        // Another width wraps the lines again; the reader goes back to where they were in the text once the width
-        // settles. Not before: opening the inspector passes the view through sizes without height, and scrolling
-        // meanwhile disturbs SwiftUI's layout of the window.
+        // Another width wraps the lines again, and TextKit only estimates where text it has not laid out goes, so the
+        // reader's place is put back in the same pass, and once more when the width has settled, as the layout of the
+        // text above can still move it until then. Opening the inspector passes the view through several widths,
+        // some without height, so the place is the one before the first of them, put back at the first size that
+        // shows text.
         let resized = newSize.width != frame.width
         if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
+        layoutColumn(width: newSize.width)
         super.setFrameSize(newSize)
-        layoutColumn()
-        guard resized else { return }
-        widthChanges += 1
-        let change = widthChanges
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, change == self.widthChanges, let place = self.widthPlace else { return }
-            self.widthPlace = nil
-            self.coordinator?.restore(place)
+        if resized {
+            placeWaits = true
+            widthChanges += 1
+            let change = widthChanges
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, change == self.widthChanges else { return }
+                self.coordinator?.restore(self.widthPlace, settled: true)
+                self.widthPlace = nil
+            }
         }
+        guard placeWaits, !visibleRect.isEmpty else { return }
+        placeWaits = false
+        coordinator?.restore(widthPlace)
     }
 
     /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
-    private func layoutColumn() {
-        let inset = NSSize(width: max(20, (frame.width - Self.column - gutter) / 2), height: Space.page)
+    private func layoutColumn(width: CGFloat) {
+        let inset = NSSize(width: max(20, (width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
         guard let storage = textStorage, storage.length > 0 else { return }
         storage.beginEditing()
@@ -1619,10 +1653,10 @@ final class ReadableTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
-        // A click on a dictionary suggestion, or on words heard differently, offers them.
-        guard event.clickCount == 1, selectedRange().length == 0, let coordinator,
+        // A click on a word to check opens its popover.
+        guard event.clickCount == 1, selectedRange().length == 0, let coordinator, !coordinator.showsOriginal,
             let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
-            mark.proposes, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
+            mark.needsCheck, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
                 .contains(where: { $0.contains(point) })
         else { return }
         coordinator.showCheck(paragraph: p, mark: mark, animated: true)
@@ -1675,9 +1709,10 @@ final class ReadableTextView: NSTextView {
         drawMargin(visible, coordinator: coordinator)
     }
 
-    /// Wavy underlines for uncertain words, a pencil line under corrections, a dotted one under suggestions.
+    /// Wavy underlines for uncertain words, dotted ones under suggestions and words heard differently. Corrections
+    /// and smoothing changes ask for nothing, so the page leaves them unmarked; Review lists them.
     private func drawMarks(ofParagraph p: Int, coordinator: TranscriptView.Coordinator, in rect: NSRect) {
-        for mark in coordinator.marks[p] {
+        for mark in coordinator.marks[p] where mark.needsCheck {
             guard let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p) else { continue }
             for (word, baseline) in segments(for: range) where word.intersects(rect.insetBy(dx: 0, dy: -8)) {
                 let y = baseline + 3.5
@@ -1696,26 +1731,13 @@ final class ReadableTextView: NSTextView {
                         up.toggle()
                     }
                     path.lineWidth = 1.25
-                case .correction:
-                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
-                    path.curve(
-                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
-                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
-                    path.lineWidth = 1
-                case .smoothed(let c):
-                    // Reworded places only, in a lighter pencil than the user's corrections; changes of case and
-                    // punctuation have no line.
-                    guard coordinator.transcript.smoothing(c).kind == .wording else { continue }
-                    path.move(to: NSPoint(x: word.minX, y: y + 0.6))
-                    path.curve(
-                        to: NSPoint(x: word.maxX, y: y + 0.4), controlPoint1: NSPoint(x: word.minX + word.width * 0.25, y: y - 0.3),
-                        controlPoint2: NSPoint(x: word.minX + word.width * 0.75, y: y - 0.5))
-                    path.lineWidth = 1
                 case .suggestion, .heard:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.5))
                     path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
                     path.lineWidth = 1.5
                     path.setLineDash([2, 2.5], count: 2, phase: 0)
+                case .correction, .smoothed:
+                    continue
                 }
                 Palette.ink(mark.kind).setStroke()
                 path.lineCapStyle = .round
@@ -1822,8 +1844,9 @@ struct CheckPopover: View {
                 Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(match.text).bold())")
                     .font(.body)
                 HStack {
-                    Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "⌫") }
-                    Button { perform(.accept) } label: { KeyLabel("Accept", key: "↩") }
+                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
+                    Button { perform(.accept) } label: { KeyLabel("Accept", key: "⇥") }
+                    Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "↩") }
                         .buttonStyle(.borderedProminent)
                 }
             case .heard(let a):

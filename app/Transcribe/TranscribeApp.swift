@@ -101,38 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Settings, in panes listed in a sidebar as macOS's own settings are.
+/// Settings, in one pane: there are few of them.
 struct SettingsView: View {
-    enum Pane: Hashable, CaseIterable {
-        case transcription, agents, updates
-    }
-
-    @State private var pane: Pane? = .transcription
-
     var body: some View {
-        NavigationSplitView {
-            List(Pane.allCases, id: \.self, selection: $pane) { pane in
-                switch pane {
-                case .transcription: Label("Transcription", systemImage: "waveform")
-                case .agents: Label("AI Agents", systemImage: "terminal")
-                case .updates: Label("Updates", systemImage: "arrow.down.circle")
-                }
-            }
-            // The width alone is not kept in the Settings window: the split view starts at its own default.
-            .frame(minWidth: 200)
-            .navigationSplitViewColumnWidth(200)
-            .toolbar(removing: .sidebarToggle)
-        } detail: {
-            Group {
-                switch pane ?? .transcription {
-                case .transcription: TranscriptionSettings().navigationTitle("Transcription")
-                case .agents: Form { AgentCommandRow() }.navigationTitle("AI Agents")
-                case .updates: UpdateSettings().navigationTitle("Updates")
-                }
-            }
-            .formStyle(.grouped)
+        Form {
+            TranscriptionSettings()
+            UpdateSettings()
+            Section { AgentCommandRow() }
         }
-        .frame(width: 720, height: 460)
+        .formStyle(.grouped)
+        .frame(width: 500)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -145,28 +124,20 @@ private struct TranscriptionSettings: View {
         // How long the smoothing takes per hour of recording, and the memory the larger model needs.
         let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
         let cohereMemory = Int64(4 << 30).formatted(.byteCount(style: .memory))
-        Form {
-            Section("Recognition") {
-                Toggle(isOn: $cohere) {
-                    Text("Transcribe unclear passages again with a larger model")
-                    Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about \(cohereMemory) of memory.")
-                }
+        Section("Transcription") {
+            Toggle(isOn: $cohere) {
+                Text("Transcribe unclear passages again with a larger model")
+                Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about \(cohereMemory) of memory.")
             }
-            Section {
-                Toggle(isOn: $cleanup) {
-                    Text("Remove fillers and repetitions")
-                    Text("\(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. “Show original transcript” still shows every word.")
-                }
-                Toggle(isOn: $smooth) {
-                    Text("Smooth the wording with a language model")
-                    Text(
-                        "\(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour of recording. Can change the meaning; undo each change in Review."
-                    )
-                }
-            } header: {
-                Text("German transcripts")
-            } footer: {
-                Text("Changes apply to new transcriptions.")
+            Toggle(isOn: $cleanup) {
+                Text("Remove fillers and repetitions")
+                Text("\(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. German only.")
+            }
+            Toggle(isOn: $smooth) {
+                Text("Smooth the wording with a language model")
+                Text(
+                    "\(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour. German only; can change the meaning."
+                )
             }
         }
         .onChange(of: [cohere, cleanup]) { Task { await Transcriber.removeSwitchedOffModels() } }
@@ -178,31 +149,24 @@ private struct UpdateSettings: View {
     private let updater = Updater.shared
 
     var body: some View {
-        Form {
-            Section {
-                if updater.release != nil {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        UpdateStatus(updater: updater)
-                        UpdateActions(updater: updater)
+        Section("Updates") {
+            if updater.release != nil {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    UpdateStatus(updater: updater)
+                    UpdateActions(updater: updater)
+                }
+            } else {
+                LabeledContent {
+                    if updater.state == .checking || updater.state == .unchecked {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Check Now") { Task { await updater.check() } }
                     }
-                } else {
-                    LabeledContent {
-                        if updater.state == .checking || updater.state == .unchecked {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Button("Check Now") { Task { await updater.check() } }
-                        }
-                    } label: {
-                        UpdateStatus(updater: updater)
-                    }
+                } label: {
+                    UpdateStatus(updater: updater)
                 }
             }
-            Section {
-                Toggle(isOn: $automatic) {
-                    Text("Download updates automatically")
-                    Text("Rigo installs one only when you choose Update and Relaunch.")
-                }
-            }
+            Toggle("Download updates automatically", isOn: $automatic)
         }
         // Opened while nothing has checked yet, as when an agent started the app.
         .task { if updater.state == .unchecked { await updater.check() } }

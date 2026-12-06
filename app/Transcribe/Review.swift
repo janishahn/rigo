@@ -23,7 +23,9 @@ extension Transcript {
 
 /// Which marks Review lists, and ⌘U steps through while Review is on screen.
 enum ReviewFilter: Hashable {
-    /// Every mark but the smoothing's changes, which are many and need no check.
+    /// The marks that wait for a decision: what Review lists first, and what ⌘U steps through without it.
+    case toCheck
+    /// Every mark but the smoothing's changes, which are many and need no check, as `rigo review list` lists them.
     case everything, uncertain, heard, suggestions, names, corrections
     /// The smoothing's applied changes.
     case smoothing
@@ -34,6 +36,7 @@ enum ReviewFilter: Hashable {
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
         switch (self, mark.kind) {
+        case (.toCheck, _): mark.needsCheck
         case (.everything, .smoothed): false
         case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.corrections, .correction), (.smoothing, .smoothed): true
         case (.allSuggestions, .suggestion): true
