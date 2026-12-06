@@ -111,8 +111,13 @@ struct FoundRow: View {
     let duration: TimeInterval
 
     var body: some View {
+        // A long word, such as a link, would fill the two lines and leave the found text out: the row keeps the
+        // whole words of the last 30 characters, or their end when one word is longer.
+        let tail = found.before.suffix(30)
+        let words = found.before.suffix(31).drop { $0 != " " }.drop { $0 == " " }
+        let before = found.before.count <= 30 ? found.before : "…" + String(words.isEmpty ? tail : words)
         VStack(alignment: .leading, spacing: Space.xxs) {
-            Text("\(found.before)\(Text(found.text[found.range]).bold())\(found.after)")
+            Text("\(before)\(Text(found.text[found.range]).bold())\(found.after)")
                 .lineLimit(2)
             Text("\(Style.clock(found.time, duration: duration)) · \(found.speaker)")
                 .font(.caption)

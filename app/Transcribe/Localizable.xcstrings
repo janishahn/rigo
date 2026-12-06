@@ -524,16 +524,6 @@
         }
       }
     },
-    "Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glättet die Formulierungen mit einem Sprachmodell, das den Sinn ändern kann. Nimm Änderungen unter „Prüfen“ > „Glättungen“ zurück; Absätze, die du korrigiert hast, bleiben, wie sie sind."
-          }
-        }
-      }
-    },
     "Or [choose files…](transcribe:choose)": {
       "localizations": {
         "de": {
@@ -1180,16 +1170,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen hier ablegen"
-          }
-        }
-      }
-    },
-    "Select an interview to see its dictionary.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle ein Interview, um sein Wörterbuch zu sehen."
           }
         }
       }
@@ -2554,7 +2534,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vollständig angehört."
+            "value": "Alles angehört."
           }
         }
       }
@@ -2857,7 +2837,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "vollständig angehört"
+            "value": "alles angehört"
           }
         }
       }

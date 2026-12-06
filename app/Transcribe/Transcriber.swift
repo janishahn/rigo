@@ -104,7 +104,9 @@ final class Transcriber {
                 } else if let next = next() {
                     (id, job) = (next.id, Task { await transcribe(next) })
                 } else if let smoothed = toSmooth.first {
+                    // Running from the same turn it leaves the queue, so the interview never looks idle in between.
                     toSmooth.removeFirst()
+                    running = (smoothed, Job(kind: .smoothing))
                     (id, job) = (smoothed, Task { await smooth(smoothed) })
                 } else if let (checked, terms) = nextCheck() {
                     (id, job) = (checked, Task { await check(checked, for: terms) })
@@ -298,11 +300,10 @@ final class Transcriber {
     /// Smooths a transcribed interview (`Smoother`), downloading the model the first time. Its corrected paragraphs
     /// stay as they are.
     private func smooth(_ id: UUID) async {
+        defer { running = nil }
         guard let document, let transcript = document.project.transcripts[id], transcript.smoothing == nil else { return }
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Smoothing a transcript")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        running = (id, Job(kind: .smoothing))
-        defer { running = nil }
         let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
         let reader = Task {
             for await stage in stages { report(stage, for: id) }

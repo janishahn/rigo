@@ -70,6 +70,7 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.showsOriginal = showsOriginal
         coordinator.render()
         editor.transcriptView = coordinator
+        editor.checking = nil
         // Once the view has its size.
         DispatchQueue.main.async { coordinator.revealPending() }
         NotificationCenter.default.addObserver(
@@ -125,7 +126,9 @@ struct TranscriptView: NSViewRepresentable {
         private var ready = false
         /// The popover for the mark being checked, and that mark.
         private var checkPopover: NSPopover?
-        private(set) var checking: (paragraph: Int, mark: Mark)?
+        private(set) var checking: (paragraph: Int, mark: Mark)? {
+            didSet { editor.checking = checking }
+        }
         /// The paragraph the caret is in, by its recognized words, with its corrections of single words as they were
         /// when the caret came in or undo, redo or an agent last changed the transcript: those made since are the
         /// user's. Its words stay the same when a change of speakers splits the paragraph.
@@ -880,7 +883,9 @@ struct TranscriptView: NSViewRepresentable {
                 })
             popover.contentViewController = content
             // Sized before it shows: sized later, it can stay where its first size put it, away from the words.
-            popover.contentSize = content.view.fittingSize
+            // Long words wrap at 360 pt; the view takes the popover's size rather than its one-line ideal.
+            content.sizingOptions = []
+            popover.contentSize = content.sizeThatFits(in: NSSize(width: 360, height: CGFloat.greatestFiniteMagnitude))
             popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
             // The text keeps the keyboard, so typing corrects the words; Return and Tab act on the popover.
             textView.window?.makeFirstResponder(textView)
@@ -896,6 +901,8 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func closeCheck() {
+            // At once, as the keyboard closes it mostly: moving the caret, Escape, Return, undo or ⌘U.
+            checkPopover?.animates = false
             checkPopover?.close()
             checkPopover = nil
             checking = nil

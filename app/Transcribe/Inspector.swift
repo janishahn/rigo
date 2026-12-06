@@ -22,6 +22,9 @@ struct Inspector: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            // As wide as the inspector: at its own width, the control measures narrower in the inspector than
+            // elsewhere, and SwiftUI picks up the narrower width only when the inspector next updates.
+            .buttonSizing(.flexible)
             .padding(Space.m)
             switch tab {
             case .review:
@@ -31,6 +34,9 @@ struct Inspector: View {
                     ReviewPanel(
                         interview: interview, transcript: transcript, dictionary: interview.dictionary, editor: editor,
                         showsOriginal: $showsOriginal)
+                } else if id == nil {
+                    ContentUnavailableView("No Interview Selected", systemImage: "checklist")
+                        .frame(maxHeight: .infinity)
                 } else {
                     ContentUnavailableView("No Transcript Open", systemImage: "checklist")
                         .frame(maxHeight: .infinity)
@@ -52,12 +58,26 @@ struct ReviewPanel: View {
     let dictionary: [String]
     @Bindable var editor: EditorModel
     @Binding var showsOriginal: Bool
+    /// The list shown last, kept while its last check is gone, so the tick draws itself for the check that went here
+    /// and not for a list that was empty when shown.
+    @State private var before: Listed?
+
+    private struct Listed: Equatable {
+        let interview: UUID
+        let filter: ReviewFilter
+        let checks: Int
+    }
 
     var body: some View {
         let items = transcript.review
         let filter = editor.reviewFilter
         let shown = items.filter { filter.shows($0.mark, in: transcript) }
         let checks = shown.filter(\.mark.needsCheck).count
+        let listed = Listed(interview: interview.id, filter: filter, checks: checks)
+        let emptied = before.map { $0.interview == listed.interview && $0.filter == filter && $0.checks > 0 } == true
+        let current = editor.checking.flatMap { checking in
+            shown.first { $0.paragraph == checking.paragraph && $0.mark == checking.mark }
+        }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Picker("Show", selection: $editor.reviewFilter) {
@@ -92,59 +112,68 @@ struct ReviewPanel: View {
                 .help("More")
             }
             .padding(.horizontal, Space.l)
-            List {
-                ForEach(shown) { item in
-                    Button {
-                        editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
-                    } label: {
-                        HStack(alignment: .firstTextBaseline) {
-                            row(item)
-                                .lineLimit(2)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text(Style.clock(item.time, duration: transcript.duration))
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
+            ScrollViewReader { proxy in
+                // Shows the mark being checked; a click on a row opens its check, which selects it.
+                List(selection: .constant(current)) {
+                    // By the whole item: a smoothing change that left words out starts where the next one does.
+                    ForEach(shown, id: \.self) { item in
+                        Button {
+                            editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                row(item)
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text(Style.clock(item.time, duration: transcript.duration))
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .padding(.vertical, Space.xxs)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, Space.xxs)
-                }
-                // After the marks left, so they stay where they are when it appears.
-                if checks == 0, filter != .corrections, filter != .smoothing {
-                    VStack(spacing: Space.s) {
-                        SketchedCheck()
-                            .frame(width: 28, height: 28)
-                        Group {
-                            if case .term(let term) = filter {
-                                Text("No suggestions left for “\(term)”.")
-                            } else {
-                                // Marks find a part of the wrong words only; what played says how much was heard.
-                                let (played, toEnd) = interview.listening(to: transcript)
-                                Text("Nothing left to check.")
-                                if toEnd {
-                                    Text("All played.")
-                                } else if played >= 1 {
-                                    Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
-                                        .monospacedDigit()
+                    // After the marks left, so they stay where they are when it appears.
+                    if checks == 0, filter != .corrections, filter != .smoothing {
+                        VStack(spacing: Space.s) {
+                            SketchedCheck(draws: emptied)
+                                .frame(width: 28, height: 28)
+                            Group {
+                                if case .term(let term) = filter {
+                                    Text("No suggestions left for “\(term)”.")
+                                } else {
+                                    // Marks find a part of the wrong words only; what played says how much was heard.
+                                    let (played, toEnd) = interview.listening(to: transcript)
+                                    Text("Nothing left to check.")
+                                    if toEnd {
+                                        Text("All played.")
+                                    } else if played >= 1 {
+                                        Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+                                            .monospacedDigit()
+                                    }
                                 }
                             }
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.secondary)
                         }
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Space.xxl)
+                        .padding(.horizontal, Space.l)
+                        .listRowSeparator(.hidden)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.xxl)
-                    .padding(.horizontal, Space.l)
-                    .listRowSeparator(.hidden)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                // At once: ⌘U steps here.
+                .onChange(of: current, initial: true) { if let current { proxy.scrollTo(current) } }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
         }
         .onAppear { editor.reviewShown = true }
         .onDisappear { editor.reviewShown = false }
+        .onChange(of: listed, initial: true) { old, new in
+            if new.checks > 0 || old.interview != new.interview || old.filter != new.filter { before = new }
+        }
     }
 
     /// The words to check, uncertain words, suggestions, words heard differently, corrections, smoothing changes, and
@@ -178,7 +207,13 @@ struct ReviewPanel: View {
 
     /// The marked words in their context, marked the way the text marks them.
     private func row(_ item: ReviewItem) -> Text {
-        let before = Text((item.startsParagraph ? "" : "… ") + item.before + (item.before.isEmpty ? "" : " "))
+        // A long word, such as a link, would fill the two lines and leave the marked words out: the row keeps the
+        // whole words of the last 30 characters, or their end when one word is longer.
+        let tail = item.before.suffix(30)
+        let words = item.before.suffix(31).drop { $0 != " " }.drop { $0 == " " }
+        let context = item.before.count <= 30 ? (item.startsParagraph ? "" : "… ") + item.before
+            : words.isEmpty ? "…" + String(tail) : "… " + String(words)
+        let before = Text(context + (item.before.isEmpty ? "" : " "))
             .foregroundStyle(.secondary)
         let after = Text((item.after.isEmpty ? "" : " ") + item.after + (item.endsParagraph ? "" : " …"))
             .foregroundStyle(.secondary)
@@ -223,10 +258,8 @@ struct DictionaryPanel: View {
             if let interview = document.project.interviews.first(where: { $0.id == id }) {
                 terms(of: interview)
             } else {
-                ContentUnavailableView(
-                    "No Interview Selected", systemImage: "character.book.closed",
-                    description: Text("Select an interview to see its dictionary."))
-                .frame(maxHeight: .infinity)
+                ContentUnavailableView("No Interview Selected", systemImage: "character.book.closed")
+                    .frame(maxHeight: .infinity)
             }
         }
     }
@@ -258,7 +291,7 @@ struct DictionaryPanel: View {
                         HStack {
                             let found = found(term, in: transcript, items: items)
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
-                                Text(term)
+                                Text(term).lineLimit(1).truncationMode(.middle)
                                 // A line kept for what the term found, so the row keeps its height when that comes or goes.
                                 Text(found ?? " ").font(.caption).foregroundStyle(.secondary)
                             }

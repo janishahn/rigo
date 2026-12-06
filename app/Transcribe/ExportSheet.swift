@@ -37,7 +37,7 @@ struct ExportSheet: View {
                 .scrollDisabled(true)
                 .frame(width: 180, height: 250)
                 VStack(alignment: .leading, spacing: Space.m) {
-                    // Subtitles carry their own times and follow no rules. The options stay laid out, so the sheet keeps
+                    // Subtitles carry their own times and follow no rules: the options stay, disabled, so the sheet keeps
                     // its height.
                     let subtitles = format == .subtitles
                     Group {
@@ -82,16 +82,16 @@ struct ExportSheet: View {
                         }
                         .pickerStyle(.radioGroup)
                         .horizontalRadioGroupLayout()
-                        if ruleSet != .none, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
-                            Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        let noInterviewer = !subtitles && ruleSet != .none
+                            && document.project.transcripts[id]?.roles.contains(.interviewer) == false
+                        Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .opacity(noInterviewer ? 1 : 0)
+                            .accessibilityHidden(!noInterviewer)
                     }
-                    .opacity(subtitles ? 0 : 1)
                     .disabled(subtitles)
-                    .accessibilityHidden(subtitles)
                     if transcribed.count > 1 {
                         Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
                     }

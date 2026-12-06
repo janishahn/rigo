@@ -25,6 +25,8 @@ final class EditorModel {
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through the words to check otherwise.
     var reviewFilter = ReviewFilter.toCheck
     var reviewShown = false
+    /// The mark whose check is open, which Review shows selected.
+    var checking: (paragraph: Int, mark: Mark)?
     /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
     /// seconds.
     private(set) var notice: String?
@@ -171,16 +173,20 @@ struct EditorView: View {
                                     .background(.regularMaterial, in: Capsule())
                                     .transition(.opacity)
                             }
-                            if !editor.following, editor.player?.isPlaying == true {
-                                Button {
-                                    editor.transcriptView?.followPlayhead()
-                                } label: {
-                                    Label("Follow Playback", systemImage: "arrow.down")
-                                }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
-                                .controlSize(.small)
+                            // Laid out while hidden too, so the note above keeps its place when it appears.
+                            let follows = !editor.following && editor.player?.isPlaying == true
+                            Button {
+                                editor.transcriptView?.followPlayhead()
+                            } label: {
+                                Label("Follow Playback", systemImage: "arrow.down")
                             }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
+                            .opacity(follows ? 1 : 0)
+                            .allowsHitTesting(follows)
+                            .disabled(!follows)
+                            .accessibilityHidden(!follows)
                         }
                         .padding(.bottom, Space.m)
                         .animation(.easeOut(duration: 0.2), value: editor.notice)
@@ -236,6 +242,7 @@ struct EditorView: View {
                                 .fill(Color(nsColor: Palette.speakers[transcript.colorIndex(of: speaker)]))
                                 .frame(width: 8, height: 8)
                             Text(transcript.speakerName(speaker))
+                                .lineLimit(1)
                         }
                     }
                     .buttonStyle(.accessoryBar)
@@ -249,8 +256,8 @@ struct EditorView: View {
                     }
                 }
             }
-            .fixedSize()
-            Spacer()
+            // Takes the room left by the name and Smooth; long speaker names end in an ellipsis when it runs out.
+            .frame(maxWidth: .infinity, alignment: .leading)
             smoothing(transcript)
         }
         .task(id: id) { german = transcript.language == .german }
@@ -265,8 +272,19 @@ struct EditorView: View {
         if transcript.smoothing == nil, german {
             HStack(spacing: Space.s) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
-                    // The text grows to the left as it changes; the spinner after it stays put.
-                    Text(smoothingStep(job))
+                    // As wide as the step's widest form below an hour left, so the speakers keep their room while
+                    // it counts; an hour or more ends in an ellipsis. The time left is reserved once it is shown.
+                    let widest: Pipeline.Stage = switch job.stage {
+                    case .downloadingSmoothing: .downloadingSmoothing(0.88)
+                    case .smoothing(.some): .smoothing(0.88)
+                    default: job.stage
+                    }
+                    Text(smoothingStep(widest, secondsLeft: job.secondsLeft.map { _ in 59 * 60 }))
+                        .hidden()
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .trailing) {
+                            Text(smoothingStep(job.stage, secondsLeft: job.secondsLeft)).lineLimit(1)
+                        }
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     if let fraction = job.stage.fraction {
                         ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
@@ -286,20 +304,19 @@ struct EditorView: View {
                     }
                     Button("Smooth") { transcriber.smooth(id) }
                         .buttonStyle(.accessoryBar)
-                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.")
                 }
             }
             .fixedSize()
         }
     }
 
-    private func smoothingStep(_ job: Transcriber.Job) -> String {
-        switch job.stage {
+    private func smoothingStep(_ stage: Pipeline.Stage, secondsLeft: Double?) -> String {
+        switch stage {
         case .downloadingSmoothing(let fraction):
             return String(localized: "Downloading the model") + " · "
                 + String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
         case .smoothing(let fraction?):
-            let left = job.secondsLeft.map { " · " + String(localized: "about \(ProgressDetail.remaining($0)) left") } ?? ""
+            let left = secondsLeft.map { " · " + String(localized: "about \(ProgressDetail.remaining($0)) left") } ?? ""
             return String(localized: "Smoothing") + " · " + ProgressDetail.percent(fraction) + left
         default:
             return String(localized: "Loading the smoothing model…")
@@ -465,7 +482,6 @@ struct WaveformScrubber: View {
     let progress: Double
     let seek: (Double) -> Void
     @State private var dragged: Double?
-    @State private var hover: CGFloat?
 
     var body: some View {
         GeometryReader { geometry in
@@ -488,10 +504,6 @@ struct WaveformScrubber: View {
                         seek(min(max($0.location.x / geometry.size.width, 0), 1))
                         dragged = nil
                     })
-            .onContinuousHover { phase in
-                if case .active(let point) = phase { hover = point.x } else { hover = nil }
-            }
-            .help(hover.map { Style.clock(duration * Double($0 / max(geometry.size.width, 1)), duration: duration) } ?? "")
         }
         .frame(height: 32)
         .accessibilityElement()

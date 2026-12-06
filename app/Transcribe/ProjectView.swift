@@ -48,10 +48,12 @@ struct ProjectView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             // On the detail column: on the whole split view, the inspector sends the window into an endless layout
-            // loop when it opens in a narrow window.
+            // loop when it opens in a narrow window. There SwiftUI counts the sidebar's width once more into the window's
+            // minimum, so 360 here keeps the detail at least 600 wide (the header with seven speakers fits), and a window
+            // of the default width keeps its width when the inspector opens.
             detail
                 .overlay(alignment: .bottomTrailing) { UpdateNotice(bottom: showsPlayer ? PlayerBar.height + 1 : 0) }
-                .frame(minWidth: 460)
+                .frame(minWidth: 360)
                 // The project's overview has nothing to review and no dictionary, so the inspector waits for an
                 // interview.
                 .inspector(isPresented: Binding(get: { showsInspector && selectedID != nil }, set: { showsInspector = $0 })) {
@@ -309,7 +311,9 @@ struct Sidebar: View {
             if !document.project.interviews.isEmpty {
                 Section("Interviews") {
                     ForEach(document.project.interviews) { interview in
-                        InterviewRow(document: document, interview: interview, transcriber: transcriber)
+                        InterviewRow(
+                            document: document, interview: interview, transcriber: transcriber,
+                            selected: selection == .interview(interview.id))
                             .tag(SidebarItem.interview(interview.id))
                             .contextMenu {
                                 Button("Remove", role: .destructive) { remove(interview) }
@@ -319,6 +323,8 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        // The rows scrolled under Add Recording… don't show through its label.
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .onDeleteCommand {
             if case .interview(let id) = selection, let interview = document.project.interviews.first(where: { $0.id == id }) {
                 remove(interview)
@@ -335,7 +341,7 @@ struct Sidebar: View {
         } message: { _ in
             Text("Deletes its transcript and corrections; the recording file stays.")
         }
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             Button(action: add) {
                 HStack {
                     Label("Add Recording…", systemImage: "plus")
@@ -376,6 +382,8 @@ struct InterviewRow: View {
     @ObservedObject var document: ProjectDocument
     let interview: Interview
     let transcriber: Transcriber
+    /// Whether the sidebar has the row selected: red does not read on its selection's background.
+    var selected = false
     /// Increased on a selected row, whose background is the accent colour.
     @Environment(\.backgroundProminence) private var prominence
 
@@ -394,11 +402,15 @@ struct InterviewRow: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(state.isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .foregroundStyle(state.isProblem && !selected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             .monospacedDigit()
             .lineLimit(1)
-            // Kept while a job runs, also through its steps that report no progress, so the row keeps its height.
-            if state.fraction != nil || transcriber.job(interview.id).map({ $0.kind != .laughter }) == true {
+            // Kept from when the interview waits to be transcribed or smoothed until it is, also through steps that
+            // report no progress, so the row keeps its height. Not for a dictionary check, whose line has the percent,
+            // nor for one that failed, which waits for Try Again.
+            if (interview.queued != nil && transcriber.failures[interview.id] == nil) || transcriber.toSmooth.contains(interview.id)
+                || transcriber.job(interview.id)?.kind == .smoothing
+            {
                 // Drawn rather than a ProgressView, which eases to each new value: it lagged the percent beside it and
                 // refilled from empty at each step. The height is a mini bar's.
                 Capsule()
@@ -411,7 +423,8 @@ struct InterviewRow: View {
                     }
                     .frame(height: 6)
                     .frame(height: 12)
-                    .opacity(state.fraction == nil ? 0 : 1)
+                    // Hidden also while a dictionary check runs in a slot kept for smoothing.
+                    .opacity(state.fraction == nil || transcriber.job(interview.id)?.kind == .dictionaryCheck ? 0 : 1)
                     // The percent beside the step says it.
                     .accessibilityHidden(true)
             }
@@ -575,6 +588,8 @@ struct ProgressDetail: View {
     @State private var levels: [Float]?
     /// The height the title, waveform, steps and buttons need, so the window cannot cut off the buttons.
     @State private var contentHeight: CGFloat = 0
+    /// The steps done when the page last updated, nil before it shows: only a step done since draws its tick.
+    @State private var wereDone: Set<Step>?
 
     /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
     /// of the cleanup model.
@@ -629,6 +644,7 @@ struct ProgressDetail: View {
         // Without the top padding that grows with the window, so the window can shrink to fit but never grows by itself.
         .frame(minHeight: contentHeight + 2 * Space.page)
         .background(Color(nsColor: Palette.paper))
+        .onChange(of: Set(Step.allCases.filter { state($0) == .done }), initial: true) { _, done in wereDone = done }
         .onChange(of: job?.stage, initial: true) { _, stage in
             if let job { settings = (job.cohere, job.cleanup, job.smooth) }
             switch stage {
@@ -669,7 +685,9 @@ struct ProgressDetail: View {
         if let failure {
             switch failure {
             case .download: return .download
-            case .noSpeech, .failed, .unreadable: return .transcribe
+            // The recording is looked for before any step starts.
+            case .unreadable: return nil
+            case .noSpeech, .failed: return .transcribe
             }
         }
         switch job?.stage {
@@ -780,14 +798,14 @@ struct ProgressDetail: View {
             Group {
                 switch state {
                 case _ where skipped: Color.clear
-                case .done: SketchedCheck()
+                case .done: SketchedCheck(draws: wereDone.map { !$0.contains(step) } ?? false)
                 case .now:
                     if let fraction = job?.stage.fraction {
                         SketchedRing(fraction: fraction)
                     } else {
                         SketchedCircle()
                     }
-                case .failed: SketchedCross()
+                case .failed: SketchedCross(draws: wereDone != nil)
                 case .todo: Color.clear
                 }
             }
@@ -841,7 +859,7 @@ struct ProgressDetail: View {
     private var actions: some View {
         HStack(spacing: Space.s) {
             if transcriber.finished.contains(interview.id) {
-                Button { transcriber.dismissFinished(interview.id) } label: { KeyLabel("Open Transcript", key: "↩") }
+                Button("Open Transcript") { transcriber.dismissFinished(interview.id) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             } else if failure != nil {
@@ -850,7 +868,7 @@ struct ProgressDetail: View {
                     .keyboardShortcut(.defaultAction)
                 Button("Remove") { transcriber.remove(interview.id) }
             } else if job != nil {
-                Button { transcriber.remove(interview.id) } label: { KeyLabel("Cancel", key: "Esc") }
+                Button("Cancel") { transcriber.remove(interview.id) }
                     .keyboardShortcut(.cancelAction)
             }
         }

@@ -157,11 +157,15 @@ private struct UpdateSettings: View {
                 }
             } else {
                 LabeledContent {
-                    if updater.state == .checking || updater.state == .unchecked {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Check Now") { Task { await updater.check() } }
-                    }
+                    // The button keeps its place while the check runs, so the row keeps its height.
+                    let checking = updater.state == .checking || updater.state == .unchecked
+                    Button("Check Now") { Task { await updater.check() } }
+                        .opacity(checking ? 0 : 1)
+                        .disabled(checking)
+                        .accessibilityHidden(checking)
+                        .overlay(alignment: .trailing) {
+                            if checking { ProgressView().controlSize(.small) }
+                        }
                 } label: {
                     UpdateStatus(updater: updater)
                 }

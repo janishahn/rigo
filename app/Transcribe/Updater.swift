@@ -480,7 +480,6 @@ struct UpdateNotice: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
             .padding(Space.l)
             .padding(.bottom, bottom)
-            .transition(.opacity)
         }
     }
 }

@@ -208,7 +208,9 @@ struct RecordingProgress: View {
         .accessibilityHidden(true)
         .onChange(of: phase) { old, new in
             // The speakers' colours wipe in from the left when the transcription finishes here.
-            guard case .done = new, old != new, !reduceMotion else { return }
+            guard case .done = new, !reduceMotion else { return }
+            // Not again when the speakers change later.
+            if case .done = old { return }
             wiped = 0
             withAnimation(.easeOut(duration: 0.6)) { wiped = 1 }
         }
@@ -222,7 +224,8 @@ struct MinuteTicks: View {
     var body: some View {
         Canvas { context, size in
             guard duration > 0 else { return }
-            let step = [15.0, 30, 60, 120, 300, 600, 900, 1800, 3600].first { duration / $0 <= 7 } ?? 3600
+            let step = [15.0, 30, 60, 120, 300, 600, 900, 1800, 3600].first { duration / $0 <= 7 }
+                ?? (duration / 7 / 3600).rounded(.up) * 3600
             var t = step
             while t < duration - step * 0.3 {
                 let x = size.width * t / duration
@@ -301,10 +304,16 @@ struct PencilWaveform: View {
     }
 }
 
-/// A tick that draws itself when it appears.
+/// A tick that draws itself when it appears, unless `draws` is false: for what was done before it was shown.
 struct SketchedCheck: View {
-    var color = Color.secondary
-    @State private var drawn: CGFloat = 0
+    let color: Color
+    @State private var drawn: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(color: Color = .secondary, draws: Bool = true) {
+        self.color = color
+        _drawn = State(initialValue: draws ? 0 : 1)
+    }
 
     /// The tick of a 16 pt box, drawn in two pen movements.
     struct Tick: Shape {
@@ -321,15 +330,20 @@ struct SketchedCheck: View {
 
     var body: some View {
         Tick()
-            .trim(from: 0, to: drawn)
+            .trim(from: 0, to: reduceMotion ? 1 : drawn)
             .stroke(color, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
             .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
     }
 }
 
-/// A cross that draws itself when it appears, for a step that failed.
+/// A cross that draws itself when it appears, for a step that failed, unless `draws` is false.
 struct SketchedCross: View {
-    @State private var drawn: CGFloat = 0
+    @State private var drawn: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(draws: Bool = true) {
+        _drawn = State(initialValue: draws ? 0 : 1)
+    }
 
     struct Cross: Shape {
         func path(in rect: CGRect) -> Path {
@@ -346,7 +360,7 @@ struct SketchedCross: View {
 
     var body: some View {
         Cross()
-            .trim(from: 0, to: drawn)
+            .trim(from: 0, to: reduceMotion ? 1 : drawn)
             .stroke(Color(nsColor: .systemRed), style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
             .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
     }
