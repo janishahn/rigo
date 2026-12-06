@@ -49,6 +49,8 @@ final class EditorModel {
 
     /// Plays from the word at the caret.
     func playFromCaret() {
+        // With a word's popover open, its words, as the popover's Play (⌘↩) says.
+        if transcriptView?.playChecked() == true { return }
         guard let caretTime else { return playPause() }
         play(from: caretTime)
     }

@@ -880,10 +880,17 @@ struct TranscriptView: NSViewRepresentable {
             // Sized before it shows: sized later, it can stay where its first size put it, away from the words.
             popover.contentSize = content.view.fittingSize
             popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
-            // The text keeps the keyboard, so typing corrects the words; Return and Delete act on the popover.
+            // The text keeps the keyboard, so typing corrects the words; Return and Tab act on the popover.
             textView.window?.makeFirstResponder(textView)
             checkPopover = popover
             checking = (p, mark)
+        }
+
+        /// Plays the words of the open popover, as its Play button does; false without one.
+        func playChecked() -> Bool {
+            guard let checking else { return false }
+            perform(.play, paragraph: checking.paragraph, mark: checking.mark)
+            return true
         }
 
         func closeCheck() {
@@ -932,7 +939,8 @@ struct TranscriptView: NSViewRepresentable {
         /// What the keyboard does while a mark is being checked. Each key means one thing in every popover: Return
         /// says the words are right (Looks Right, Dismiss, Keep), Tab puts in the words offered (Accept, Replace).
         func handleCheckKey(_ event: NSEvent) -> Bool {
-            guard let checking, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else { return false }
+            // Caps Lock and the keypad's flag leave a key what it is.
+            guard let checking, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return false }
             // Every other key, Delete included, edits the text, as it does without a popover.
             switch (event.keyCode, checking.mark.kind) {
             case (36, .uncertain), (76, .uncertain):
@@ -1427,6 +1435,8 @@ final class ReadableTextView: NSTextView {
     }
     /// The reader's place while the width changes; scrolling drops it.
     var widthPlace: (word: Int, offset: CGFloat)?
+    /// Whether the text was wrapped again since the place was last put back.
+    private var placeWaits = false
     private var widthChanges = 0
     /// The names and times drawn last, for clicks on them.
     private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
@@ -1466,20 +1476,24 @@ final class ReadableTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         // Another width wraps the lines again, and TextKit only estimates where text it has not laid out goes, so the
         // reader's place is put back in the same pass: no frame shows the text somewhere else. Opening the inspector
-        // passes the view through several widths, so the place is the one before the first of them, until the width
-        // has settled.
+        // passes the view through several widths, some without height, so the place is the one before the first of
+        // them, put back at the first size that shows text, until the width has settled.
         let resized = newSize.width != frame.width
         if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
         layoutColumn(width: newSize.width)
         super.setFrameSize(newSize)
-        guard resized else { return }
-        coordinator?.restore(widthPlace)
-        widthChanges += 1
-        let change = widthChanges
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, change == self.widthChanges else { return }
-            self.widthPlace = nil
+        if resized {
+            placeWaits = true
+            widthChanges += 1
+            let change = widthChanges
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                guard let self, change == self.widthChanges else { return }
+                self.widthPlace = nil
+            }
         }
+        guard placeWaits, !visibleRect.isEmpty else { return }
+        placeWaits = false
+        coordinator?.restore(widthPlace)
     }
 
     /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
@@ -1621,7 +1635,7 @@ final class ReadableTextView: NSTextView {
         }
         super.mouseDown(with: event)
         // A click on a word to check opens its popover.
-        guard event.clickCount == 1, selectedRange().length == 0, let coordinator,
+        guard event.clickCount == 1, selectedRange().length == 0, let coordinator, !coordinator.showsOriginal,
             let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
             mark.needsCheck, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
                 .contains(where: { $0.contains(point) })
