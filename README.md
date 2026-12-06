@@ -13,7 +13,8 @@ recording are suggested where they were misheard. German transcripts are cleaned
 and restarted sentences are left out, while Show Original Transcript brings back every spoken word.
 
 ![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
-and time with uncertain words underlined, and the player at the bottom draws the recording's waveform.](docs/screenshot.png)
+and time with uncertain words underlined, and the player at the bottom draws the recording's
+waveform.](docs/screenshot.png)
 
 An interview from Christian Günther and Nadine Cremer's appendix to "Virtual Reality in Gedenkstätten"
 ([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it, with its first paragraph corrected
@@ -35,8 +36,8 @@ them in its own guide.
 3. **Read along and check the marks.** Press Escape or ⌘K to play and pause, ⌘↩ to play from the caret or Option-click
    any word to play from there; playback follows the text as it goes. Open Review in the toolbar, step through flagged
    words with Edit › Next Word to Check (⌘U), or click one. Each mark plays in context with a popover: Return says the
-   words are right, Tab takes a suggestion, and typing corrects them. For names or technical terms, add them in the Dictionary tab (or select a
-   word and press ⌘D for Add to Dictionary) so Rigo searches the recording for them.
+   words are right, Tab takes a suggestion, and typing corrects them. For names or technical terms, add them in the
+   Dictionary tab (or select a word and press ⌘D for Add to Dictionary) so Rigo searches the recording for them.
 4. **Fix speakers and track listening.** Click a speaker's name in the margin to rename them, pick a colour or toggle
    the Interviewer role. When words landed with the wrong speaker, select them and choose Speaker of Selection from
    the context menu; for a whole paragraph, Control-click in it and choose Speaker of Paragraph. The sidebar shows how
