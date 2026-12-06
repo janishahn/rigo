@@ -5,6 +5,18 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Changed
+- The transcript underlines only the words that wait for a check: uncertain words, words heard differently and suggestions. Corrections and smoothing changes are no longer underlined; Review lists them under their filters, and they can be reverted there, in the context menu or with undo.
+- Review opens on To Check, and a click on a marked word opens its popover. Show Original Transcript, Revert All Corrections and Revert All Smoothing Changes move into Review's ⋯ menu, the count on the toolbar's Review button is gone, and the project overview shows no inspector.
+- Each key means one thing in every popover: Return leaves the words as they are (Looks Right, Dismiss, Keep), Tab takes the words offered (Accept, Replace), ⌘↩ plays them and Escape closes the popover. Other keys, Delete included, edit the text.
+- Settings is one pane: Transcription, Updates and the command for AI agents.
+
+### Fixed
+- Opening the inspector no longer scrambles the transcript for half a second, and opening or closing it or resizing the window ends on the reader's place, also far into a long interview.
+- A popover closed by a click elsewhere no longer takes Return, Tab or ⌘↩, and a click on the second line of a marked passage opens its popover when the first line is scrolled away.
+
 ## [0.3] - 2026-12-05
 
 ### Added
@@ -42,7 +54,8 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 The first public release.
 
-[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3...HEAD
+[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/janishahn/rigo/compare/v0.3...v0.3.1
 [0.3]: https://github.com/janishahn/rigo/compare/v0.2...v0.3
 [0.2]: https://github.com/janishahn/rigo/compare/v0.1.1...v0.2
 [0.1.1]: https://github.com/janishahn/rigo/compare/v0.1...v0.1.1
