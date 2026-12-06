@@ -91,7 +91,7 @@ struct TranscriptView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate, NSPopoverDelegate {
         let document: ProjectDocument
         let id: UUID
         let editor: EditorModel
@@ -865,13 +865,15 @@ struct TranscriptView: NSViewRepresentable {
 
         /// Shows the check of a mark; it grows from its words when a click opened it, and appears at once for the keyboard.
         func showCheck(paragraph p: Int, mark: Mark, animated: Bool = false) {
+            // It points at the first line of the words on screen: AppKit doesn't show a popover for one out of view.
             guard let textView, let range = shownRange(ofTokens: mark.tokens, inParagraph: p),
-                let anchor = textView.rects(for: range).first
+                let anchor = textView.rects(for: range).first(where: { $0.intersects(textView.visibleRect) })
             else { return }
             closeCheck()
             let popover = NSPopover()
             popover.behavior = .transient
             popover.animates = animated
+            popover.delegate = self
             let content = NSHostingController(
                 rootView: CheckPopover(mark: mark, transcript: transcript, text: tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")) {
                     [weak self] action in self?.perform(action, paragraph: p, mark: mark)
@@ -895,6 +897,13 @@ struct TranscriptView: NSViewRepresentable {
 
         func closeCheck() {
             checkPopover?.close()
+            checkPopover = nil
+            checking = nil
+        }
+
+        /// A click outside closes the popover too: its keys go back to the text.
+        func popoverDidClose(_ notification: Notification) {
+            guard notification.object as? NSPopover === checkPopover else { return }
             checkPopover = nil
             checking = nil
         }
