@@ -956,6 +956,9 @@ struct TranscriptView: NSViewRepresentable {
                 perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
             case (48, .suggestion), (48, .heard):
                 perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
+            case (48, _):
+                // Nothing is offered to take, and a tab in the words is never meant.
+                NSSound.beep()
             case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
                 perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
@@ -1293,7 +1296,7 @@ struct TranscriptView: NSViewRepresentable {
 
         /// Scrolls the paragraph of a place's word to where it was. The text up to it is laid out first, as TextKit
         /// estimates where text it has not laid out is.
-        func restore(_ place: (word: Int, offset: CGFloat)?) {
+        func restore(_ place: (word: Int, offset: CGFloat)?, settled: Bool = false) {
             guard let place, let textView, !textView.visibleRect.isEmpty,
                 let p = paragraphs.firstIndex(where: { $0.words.contains(place.word) }), p < starts.count
             else { return }
@@ -1301,12 +1304,17 @@ struct TranscriptView: NSViewRepresentable {
             textView.layOut(through: start)
             // Brings the view's height up to the layout, as `center` does, which the scroll below is limited to.
             textView.scrollRangeToVisible(start)
-            guard let top = lines(ofParagraph: p)?.top else { return }
-            let visible = textView.visibleRect
-            textView.scroll(NSPoint(
-                x: visible.minX, y: max(0, min(top - place.offset, textView.bounds.height - visible.height))))
-            // The lines shown move to where the layout now has them, with the margin and marks drawn from it.
-            textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            // The lines shown move to where the layout now has them, with the margin and marks drawn from it. That
+            // layout can move the paragraph, as it replaces estimates above it, so once the width has settled the
+            // scroll is made once more on it. Made twice while the width still changes, it leaves the view drawn from
+            // the start of the text until the next layout.
+            for _ in 0..<(settled ? 2 : 1) {
+                guard let top = lines(ofParagraph: p)?.top else { return }
+                let visible = textView.visibleRect
+                textView.scroll(NSPoint(
+                    x: visible.minX, y: max(0, min(top - place.offset, textView.bounds.height - visible.height))))
+                textView.textLayoutManager?.textViewportLayoutController.layoutViewport()
+            }
             textView.needsDisplay = true
         }
 
@@ -1484,9 +1492,10 @@ final class ReadableTextView: NSTextView {
 
     override func setFrameSize(_ newSize: NSSize) {
         // Another width wraps the lines again, and TextKit only estimates where text it has not laid out goes, so the
-        // reader's place is put back in the same pass: no frame shows the text somewhere else. Opening the inspector
-        // passes the view through several widths, some without height, so the place is the one before the first of
-        // them, put back at the first size that shows text, until the width has settled.
+        // reader's place is put back in the same pass, and once more when the width has settled, as the layout of the
+        // text above can still move it until then. Opening the inspector passes the view through several widths,
+        // some without height, so the place is the one before the first of them, put back at the first size that
+        // shows text.
         let resized = newSize.width != frame.width
         if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
         layoutColumn(width: newSize.width)
@@ -1497,6 +1506,7 @@ final class ReadableTextView: NSTextView {
             let change = widthChanges
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, change == self.widthChanges else { return }
+                self.coordinator?.restore(self.widthPlace, settled: true)
                 self.widthPlace = nil
             }
         }
