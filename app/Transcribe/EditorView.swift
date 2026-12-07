@@ -494,6 +494,8 @@ struct PlayerBar: View {
         }
         .monospacedDigit()
         .foregroundStyle(.secondary)
+        // On one line in a narrow window: the waveform gives way.
+        .fixedSize()
         WaveformScrubber(
             levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
             progress: transcript.duration > 0 ? player.time / transcript.duration : 0, dragged: $dragged

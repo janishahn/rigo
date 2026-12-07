@@ -224,12 +224,12 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "%@ download, about %@ of memory.": {
+    "Downloads %@ and needs about %@ of memory.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download, etwa %@ Arbeitsspeicher."
+            "value": "Lädt %@ herunter und braucht etwa %@ Arbeitsspeicher."
           }
         }
       }
@@ -1663,16 +1663,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Person"
-          }
-        }
-      }
-    },
-    "Next": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weiter"
           }
         }
       }
@@ -3118,22 +3108,22 @@
         }
       }
     },
-    "%@ download. German only.": {
+    "Downloads %@. Works only on German transcripts.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download. Nur Deutsch."
+            "value": "Lädt %@ herunter. Wirkt nur auf deutsche Transkripte."
           }
         }
       }
     },
-    "%@ download, about %@ per hour. German only; can change the meaning.": {
+    "Downloads %@ and takes about %@ per hour of recording. Works only on German transcripts and can change the meaning.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download, etwa %@ pro Stunde. Nur Deutsch; kann den Sinn ändern."
+            "value": "Lädt %@ herunter und braucht etwa %@ pro Stunde Aufnahme. Wirkt nur auf deutsche Transkripte und kann den Sinn ändern."
           }
         }
       }

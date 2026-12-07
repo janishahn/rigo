@@ -57,7 +57,7 @@ Every mark but a correction or a smoothing change counts as left to check. With 
 - Playback (Wiedergabe): Play or Pause (⌘K), Play from Caret (⌘↩), back and forward 3 seconds (⌘J, ⌘L), Slower and Faster.
 - View: the sidebar, and the panel on the right (⌃⌘I).
 
-Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text or subtitles); for Word and text, the transcription rules (Regeln: none, Dresing & Pehl, Kuckartz & Rädiker) and, without rules, which paragraphs get their time (each, each turn's first, or none); and whether to export all transcribed interviews. Rules lay each turn out as one paragraph opened by I: or B: (P: in English) instead of names. Dresing & Pehl's rules also number the turns to cite them by, and Kuckartz & Rädiker's put the time at each turn's end, [0:09:46-6]; either addition can be switched off. A speaker without a role keeps their name, so without an interviewer the speakers keep theirs.
+Export (⇧⌘E) opens a sheet with these choices: the format (Word, plain text or subtitles); for Word and text, the transcription rules (Regeln: none, Dresing & Pehl, Kuckartz & Rädiker) and, without rules, which paragraphs get their time (each, each turn's first, or none); under rules, who interviews (Interviewer), as the speaker's popover sets it; and whether to export all transcribed interviews. Rules lay each turn out as one paragraph opened by I: or B: (P: in English) instead of names. Dresing & Pehl's rules also number the turns to cite them by, and Kuckartz & Rädiker's put the time at each turn's end, [0:09:46-6]; either addition can be switched off. A speaker without a role keeps their name, so without an interviewer the speakers keep theirs.
 
 ### Settings (Einstellungen; Rigo > Settings…, ⌘,)
 

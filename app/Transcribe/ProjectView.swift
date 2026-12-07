@@ -32,6 +32,10 @@ struct ProjectView: View {
     @State private var query = ""
     @FocusState private var searching: Bool
 
+    /// The widest the sidebar and the inspector can be dragged.
+    static let sidebarMax: CGFloat = 320
+    static let inspectorMax: CGFloat = 380
+
     var projectName: String {
         fileURL.map { $0.deletingPathExtension().lastPathComponent } ?? String(localized: "Untitled")
     }
@@ -47,24 +51,27 @@ struct ProjectView: View {
                 document: document, transcriber: transcriber, name: projectName,
                 selection: Binding(get: { selection }, set: { if $0 != nil { selection = $0 } }), query: query,
                 reveal: revealer(focuses: false), add: { choosing = true }, remove: remove, rename: rename)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: Self.sidebarMax)
         } detail: {
-            // On the detail column: on the whole split view, the inspector sends the window into an endless layout
-            // loop when it opens in a narrow window. There SwiftUI counts the sidebar's width once more into the window's
-            // minimum, so 360 here keeps the detail at least 600 wide (the header with seven speakers fits), and a window
-            // of the default width keeps its width when the inspector opens.
+            // The inspector on the detail column: on the whole split view, it sends the window into an endless layout
+            // loop. The detail lies under the sidebar and the inspector, and SwiftUI adds their widths to its minimum,
+            // so a minimum of its own would grow with them and with what it shows (a header's speakers, the smoothing's
+            // progress) and widen the window. It has none, and the window's minimum below is the most they add.
             detail
                 .overlay(alignment: .bottomTrailing) { UpdateNotice(bottom: showsPlayer ? PlayerBar.height + 1 : 0) }
-                .frame(minWidth: 360)
+                .frame(minWidth: 0, maxWidth: .infinity)
                 // The project's overview has nothing to review and no dictionary, so the inspector waits for an
                 // interview.
                 .inspector(isPresented: Binding(get: { showsInspector && selectedID != nil }, set: { showsInspector = $0 })) {
                     Inspector(
                         document: document, id: selectedID, editor: editor, transcriber: transcriber, tab: $inspectorTab,
                         showsOriginal: $showsOriginal)
-                        .inspectorColumnWidth(min: 260, ideal: 290, max: 380)
+                        .inspectorColumnWidth(min: 260, ideal: 290, max: Self.inspectorMax)
                 }
         }
+        // The sidebar counts twice, as the detail lies under it: the window then never needs more than it has, and only
+        // the user resizes it.
+        .frame(minWidth: 2 * Self.sidebarMax + Self.inspectorMax)
         .searchable(text: $query, placement: .sidebar, prompt: "Find in Project")
         .searchFocused($searching)
         // The search reads what the view shows.
@@ -571,8 +578,9 @@ struct Overview: View {
     let drop: ([URL]) -> Void
 
     var body: some View {
+        // Lower in a short window, which it never makes taller.
         DropZone(title: "Drop a recording here", detail: "Or [choose a file…](transcribe:choose)", choose: add, drop: drop)
-            .frame(height: 260)
+            .frame(maxHeight: 260)
             .frame(maxWidth: 520)
             .padding(Space.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -640,7 +648,7 @@ struct ProgressDetail: View {
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
     @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
-    /// The height the title, waveform, steps and buttons need, so the window cannot cut off the buttons.
+    /// The height the title, waveform, steps and buttons need, so a short window keeps the buttons in view.
     @State private var contentHeight: CGFloat = 0
     /// The steps done when the page last updated, nil before it shows: only a step done since draws its tick.
     @State private var wereDone: Set<Step>?
@@ -660,52 +668,54 @@ struct ProgressDetail: View {
         let transcript = document.project.transcripts[interview.id]
         let duration = interview.queued?.duration ?? transcript?.duration ?? 0
         GeometryReader { proxy in
-            VStack(alignment: .leading, spacing: 0) {
-                Text(interview.title)
-                    .font(.title2.weight(.semibold))
-                // The recording's length at the end of the waveform below.
-                HStack(spacing: Space.m) {
-                    Text(interview.queued?.name ?? transcript?.recording ?? "")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 0)
-                    Text(Self.length(duration))
-                        .monospacedDigit()
-                        .fixedSize()
-                }
-                .foregroundStyle(.secondary)
-                .padding(.top, Space.xxs)
-                .padding(.bottom, Space.xxl)
-                // Updated every second, so the time left counts down between reports.
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    VStack(alignment: .leading, spacing: 0) {
-                        VStack(alignment: .leading, spacing: Space.s) {
-                            RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
-                            status()
-                        }
-                        VStack(alignment: .leading, spacing: Space.m) {
-                            ForEach(steps, id: \.self) { step in
-                                row(step)
-                            }
-                        }
-                        .padding(.top, Space.xxl)
+            // Scrolls in a window too short for it, which the page never makes taller.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(interview.title)
+                        .font(.title2.weight(.semibold))
+                    // The recording's length at the end of the waveform below.
+                    HStack(spacing: Space.m) {
+                        Text(interview.queued?.name ?? transcript?.recording ?? "")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text(Self.length(duration))
+                            .monospacedDigit()
+                            .fixedSize()
                     }
+                    .foregroundStyle(.secondary)
+                    .padding(.top, Space.xxs)
+                    .padding(.bottom, Space.xxl)
+                    // Updated every second, so the time left counts down between reports.
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        VStack(alignment: .leading, spacing: 0) {
+                            VStack(alignment: .leading, spacing: Space.s) {
+                                RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
+                                status()
+                            }
+                            VStack(alignment: .leading, spacing: Space.m) {
+                                ForEach(steps, id: \.self) { step in
+                                    row(step)
+                                }
+                            }
+                            .padding(.top, Space.xxl)
+                        }
+                    }
+                    actions
+                        .padding(.top, Space.xxl)
                 }
-                actions
-                    .padding(.top, Space.xxl)
+                .frame(maxWidth: 640, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                .padding(.horizontal, Space.page)
+                // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
+                // is read in the same pass, so the first frame is in place. In a short window less, so the buttons stay in it.
+                .padding(.top, max(Space.page, min(proxy.size.height * 0.22, proxy.size.height - contentHeight - Space.page)))
+                .padding(.bottom, Space.page)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
-            .frame(maxWidth: 640, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-            .padding(.horizontal, Space.page)
-            // At a fixed height from the top, so steps and messages appearing below do not move the waveform. The height
-            // is read in the same pass, so the first frame is in place. In a short window less, so the buttons stay in it.
-            .padding(.top, max(Space.page, min(proxy.size.height * 0.22, proxy.size.height - contentHeight - Space.page)))
-            .padding(.bottom, Space.page)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        // Without the top padding that grows with the window, so the window can shrink to fit but never grows by itself.
-        .frame(minHeight: contentHeight + 2 * Space.page)
         .background(Color(nsColor: Palette.paper))
         .onChange(of: Set(Step.allCases.filter { state($0) == .done }), initial: true) { _, done in wereDone = done }
         .onChange(of: job?.stage, initial: true) { _, stage in

@@ -25,6 +25,8 @@ struct Inspector: View {
             // As wide as the inspector: at its own width, the control measures narrower in the inspector than
             // elsewhere, and SwiftUI picks up the narrower width only when the inspector next updates.
             .buttonSizing(.flexible)
+            // Large controls are capsules, as the window's toolbar buttons and search field are.
+            .controlSize(.large)
             .padding(.vertical, Space.m)
             .padding(.horizontal, Space.l)
             switch tab {
@@ -83,17 +85,15 @@ struct ReviewPanel: View {
         }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
+                // As wide as the row leaves it, and as large as the tabs above; a long term's name ends in an ellipsis.
                 Picker("Show", selection: $editor.reviewFilter) {
                     options(items)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .monospacedDigit()
-                Spacer()
-                if checks > 0 {
-                    Button { editor.transcriptView?.step(1) } label: { KeyLabel("Next", key: "⌘U") }
-                        .controlSize(.small)
-                }
+                .buttonSizing(.flexible)
+                .controlSize(.large)
                 // Each revert is one change that can be undone, so it acts at once; neither can be asked of the
                 // original transcript.
                 Menu {
@@ -299,6 +299,8 @@ struct DictionaryPanel: View {
                 Button("Add", action: add)
                     .disabled(Style.term(term).isEmpty)
             }
+            // As large as the tabs above.
+            .controlSize(.large)
             .padding(.horizontal, Space.l)
             if terms.isEmpty {
                 Text("Add names and terms the recognizer gets wrong.")

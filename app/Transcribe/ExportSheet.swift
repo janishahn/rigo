@@ -15,14 +15,6 @@ struct ExportSheet: View {
     @AppStorage("exportNumbers") private var numbers = true
     @AppStorage("exportTurnTimes") private var turnTimes = true
     @State private var all = false
-    /// Nobody interviewed when the sheet opened, so the rules ask who does; the row stays once someone is chosen.
-    @State private var asksInterviewer: Bool
-
-    init(document: ProjectDocument, id: UUID) {
-        _document = ObservedObject(wrappedValue: document)
-        self.id = id
-        _asksInterviewer = State(initialValue: document.project.transcripts[id].map { Self.interviewer(in: $0) == nil } ?? false)
-    }
 
     /// The speaker who interviews, of those who speak now: a role stays with a speaker whose words all went to others.
     private static func interviewer(in transcript: Transcript) -> Int? {
@@ -38,7 +30,6 @@ struct ExportSheet: View {
         // Subtitles carry their own times and follow no rules: the options stay, disabled, so the sheet keeps its height.
         let subtitles = format == .subtitles
         let ruled = ruleSet != .none && !subtitles
-        let asks = (asksInterviewer || project.transcripts[id].map { Self.interviewer(in: $0) == nil } == true) && ruled && !all
         // Of the interviews written, those whose files keep a name under the rules.
         let named = all && ruled ? transcribed.count(where: { project.transcripts[$0.id].map(Export.keepsNames) == true }) : 0
         VStack(alignment: .leading, spacing: Space.l) {
@@ -47,14 +38,13 @@ struct ExportSheet: View {
             }
             .font(.headline)
             .lineLimit(1)
+            // Pop-up buttons, as wide as their longest choice, so no choice is cut off in either language.
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
                 GridRow {
-                    // As wide as the labels below, so the choices stay put when the rows below change.
+                    // As wide as the labels below, so the choices stay put when the rules change the third row.
                     ZStack(alignment: .leading) {
-                        Text("Rules").hidden()
                         Text("Timestamps").hidden()
                         Text("Turns").hidden()
-                        Text("Interviewer").hidden()
                         Text("Format")
                     }
                     .foregroundStyle(.secondary)
@@ -64,6 +54,7 @@ struct ExportSheet: View {
                         }
                     }
                     .labelsHidden()
+                    .fixedSize()
                 }
                 GridRow {
                     Text("Rules").foregroundStyle(.secondary)
@@ -73,54 +64,45 @@ struct ExportSheet: View {
                         Text("Kuckartz & Rädiker").tag(RuleSet.kuckartz)
                     }
                     .labelsHidden()
+                    .fixedSize()
                     .disabled(subtitles)
                 }
-                switch ruleSet {
-                case .none:
-                    GridRow {
-                        Text("Timestamps").foregroundStyle(.secondary)
+                GridRow {
+                    (ruleSet == .dresingPehl ? Text("Turns") : Text("Timestamps")).foregroundStyle(.secondary)
+                    // Each rule set's option in the place of the pop-up, which keeps its height, so the sheet keeps its
+                    // height when the rules change.
+                    ZStack(alignment: .leading) {
                         Picker("Timestamps", selection: $timestamps) {
                             Text("Paragraph").tag(Export.Timestamps.paragraph)
                             Text("Turn").tag(Export.Timestamps.turn)
                             Text("None").tag(Export.Timestamps.none)
                         }
                         .labelsHidden()
+                        .fixedSize()
                         .disabled(subtitles)
-                    }
-                case .dresingPehl:
-                    GridRow {
-                        Text("Turns").foregroundStyle(.secondary)
-                        Toggle("Numbered for citation", isOn: $numbers).disabled(subtitles)
-                    }
-                case .kuckartz:
-                    GridRow {
-                        Text("Timestamps").foregroundStyle(.secondary)
-                        Toggle("At the end of each turn", isOn: $turnTimes).disabled(subtitles)
+                        .opacity(ruleSet == .none ? 1 : 0)
+                        .allowsHitTesting(ruleSet == .none)
+                        .accessibilityHidden(ruleSet != .none)
+                        switch ruleSet {
+                        case .none: EmptyView()
+                        case .dresingPehl: Toggle("Numbered for citation", isOn: $numbers).disabled(subtitles)
+                        case .kuckartz: Toggle("At the end of each turn", isOn: $turnTimes).disabled(subtitles)
+                        }
                     }
                 }
-                // One row for who interviews in this interview, or, for all of them, in how many names stay.
-                GridRow {
-                    Text("Interviewer").foregroundStyle(.secondary).opacity(asks ? 1 : 0).accessibilityHidden(!asks)
-                    ZStack(alignment: .leading) {
-                        if let transcript = project.transcripts[id] {
-                            Picker("Interviewer", selection: Binding(
-                                get: { Self.interviewer(in: transcript) }, set: setInterviewer))
-                            {
-                                Text("Nobody").tag(Int?.none)
-                                // Who speaks now: a speaker whose words all went to others is not offered.
-                                ForEach(Set(transcript.speakers).sorted(), id: \.self) { Text(transcript.speakerName($0)).tag(Int?.some($0)) }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .fixedSize()
-                            .opacity(asks ? 1 : 0)
-                            .disabled(!asks)
-                            .accessibilityHidden(!asks)
+                // Who interviews in the interview the preview shows, which the rules' labels follow; not for all of
+                // them, as it changes this one only.
+                if let transcript = project.transcripts[id] {
+                    GridRow {
+                        Text("Interviewer").foregroundStyle(.secondary)
+                        Picker("Interviewer", selection: Binding(get: { Self.interviewer(in: transcript) }, set: setInterviewer)) {
+                            Text("Nobody").tag(Int?.none)
+                            // Who speaks now: a speaker whose words all went to others is not offered.
+                            ForEach(Set(transcript.speakers).sorted(), id: \.self) { Text(transcript.speakerName($0)).tag(Int?.some($0)) }
                         }
-                        Text("Names stay in \(named) interviews.")
-                            .foregroundStyle(.secondary)
-                            .opacity(named > 0 ? 1 : 0)
-                            .accessibilityHidden(named == 0)
+                        .labelsHidden()
+                        .fixedSize()
+                        .disabled(!ruled || all)
                     }
                 }
                 if transcribed.count > 1 {
@@ -130,16 +112,14 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .pickerStyle(.radioGroup)
-            .horizontalRadioGroupLayout()
+            .pickerStyle(.menu)
             VStack(alignment: .leading, spacing: Space.xs) {
-                // For all of them, which one the preview shows.
+                // The file the preview shows, also when all of them are exported.
                 Text(interview.map { Self.fileName(of: $0, as: format) } ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .opacity(all ? 1 : 0)
-                    .accessibilityHidden(!all)
+                    .truncationMode(.middle)
                 ScrollView {
                     Text(preview)
                         .font(format == .word ? .body : .system(.body, design: .monospaced))
@@ -153,6 +133,11 @@ struct ExportSheet: View {
                 .accessibilityLabel("Preview")
             }
             HStack {
+                // What exporting does to the files of interviews nobody interviews in, beside the button that does it.
+                if named > 0 {
+                    Text("Names stay in \(named) interviews.")
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

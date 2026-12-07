@@ -49,6 +49,10 @@ gives the idea in a paragraph; this file holds the rules.
   projects, shows it as one line beside Open Project… instead. It names the update, links What’s New and offers Update and
   Relaunch, or shows the download's progress while that runs for it, with Cancel in Close's place, which stops the
   download and keeps the notice; at rest Close hides it for that version, and Settings › Updates still offers it.
+- **Window size** is the user's: nothing else resizes a window. A project window's minimum width is one constant
+  (`ProjectView`), the widest sidebar twice, as the detail lies under it and SwiftUI counts it once more, and the
+  widest inspector. The detail sets no minimum of its own: what it shows truncates, gives way or scrolls (the progress
+  page in a short window), so no state, column drag or content can need more than the window has.
 - **Settings** is one grouped form, 500 pt wide and as tall as its rows: Transcription, Updates, and the `rigo`
   command. A window or panel is sized to the controls it holds; a sidebar of panes waits until one pane would not fit.
 
