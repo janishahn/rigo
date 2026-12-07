@@ -148,21 +148,18 @@ extension Transcript {
     }
 }
 
-/// A recording on its way to a transcript: its waveform in pencil, inked as far as it is transcribed; underlined by
-/// a second pen as far as each later step has got; in the speakers' colours once it is done. Minute marks below.
+/// A recording on its way to a transcript: its waveform in faint pencil as far as it has been read, inked as far as
+/// the words are, and in the speakers' colours once they are known, wiping in from the left. Minute marks below.
 struct RecordingProgress: View {
-    enum Phase: Equatable {
-        case waiting
-        case transcribing(Double)
-        /// A step after the transcription, as far as it has got.
-        case underlining(Double)
-        case done([SpeakerSpan])
-    }
-
-    /// The recording's loudness, nil while it is read.
+    /// The recording's loudness, nil while the window reads it.
     let levels: [Float]?
     let duration: TimeInterval
-    let phase: Phase
+    /// How much of the recording the transcription has read.
+    let read: Double
+    /// How far the words are.
+    let inked: Double
+    /// Who speaks when, once the speakers are known.
+    let spans: [SpeakerSpan]
     @State private var wiped: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -171,49 +168,158 @@ struct RecordingProgress: View {
     var body: some View {
         // Nothing while the recording is read: a flat placeholder would be drawn at full height.
         let levels = levels ?? []
-        let ink = Color.primary.opacity(0.8)
         VStack(spacing: Space.xs) {
             ZStack(alignment: .topLeading) {
-                switch phase {
-                case .done(let spans):
-                    PencilWaveform(levels: levels, duration: duration, progress: 1, ink: ink, height: Self.height)
-                        .opacity(1 - wiped)
-                    PencilWaveform(levels: levels, spans: spans, duration: duration, progress: 1, height: Self.height)
+                PencilWaveform(
+                    levels: levels, duration: duration, progress: inked, ink: Color.primary.opacity(0.8), height: Self.height,
+                    read: read)
+                    .opacity(spans.isEmpty ? 1 : 1 - wiped)
+                if !spans.isEmpty {
+                    PencilWaveform(levels: levels, spans: spans, duration: duration, progress: 1, height: Self.height, read: read)
                         .mask(alignment: .leading) {
                             GeometryReader { size in Rectangle().frame(width: size.size.width * wiped) }
                         }
-                case .transcribing(let fraction):
-                    PencilWaveform(levels: levels, duration: duration, progress: fraction, ink: ink, height: Self.height)
-                    Canvas { context, size in
-                        let x = size.width * CGFloat(fraction)
-                        let pen = Sketch.stroke(through: [CGPoint(x: x + 0.3, y: 1), CGPoint(x: x - 0.3, y: size.height - 1)], seed: 4, bend: 0.3)
-                        context.stroke(pen, with: .color(.accentColor), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    }
-                    .frame(height: Self.height)
-                case .underlining(let fraction):
-                    PencilWaveform(levels: levels, duration: duration, progress: 1, ink: ink, height: Self.height)
-                    Canvas { context, size in
-                        guard fraction > 0 else { return }
-                        let pen = Sketch.line(from: 0, to: max(1, size.width * CGFloat(fraction)), middle: size.height - 1.5, seed: 7)
-                        context.stroke(pen, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    }
-                    .frame(height: Self.height + 6)
-                case .waiting:
-                    PencilWaveform(levels: levels, duration: duration, progress: 0, ink: ink, height: Self.height)
                 }
             }
-            .frame(height: Self.height + 6, alignment: .top)
+            .frame(height: Self.height)
             MinuteTicks(duration: duration)
         }
         .accessibilityHidden(true)
-        .onChange(of: phase) { old, new in
-            // The speakers' colours wipe in from the left when the transcription finishes here.
-            guard case .done = new, !reduceMotion else { return }
-            // Not again when the speakers change later.
-            if case .done = old { return }
+        .onChange(of: spans.isEmpty) { _, empty in
+            // The speakers' colours wipe in from the left when they become known here, not on a page opened after.
+            guard !empty, !reduceMotion else { return }
             wiped = 0
             withAnimation(.easeOut(duration: 0.6)) { wiped = 1 }
         }
+    }
+}
+
+/// The transcript to be, as a small page: a line for each stretch of the recording, as long as there is speech in it,
+/// in paragraphs that break where the recording is quietest. The lines are drawn as far as the words are; the stroke
+/// beside each paragraph takes the colour of whoever speaks most in it once the speakers are known, wiping in from
+/// the top; the words to check are dotted under their lines.
+struct PageOutline: View {
+    /// The recording's loudness, nil while the window reads it.
+    let levels: [Float]?
+    let duration: TimeInterval
+    let inked: Double
+    let spans: [SpeakerSpan]
+    /// The times and kinds of the words to check, once they are known.
+    let marks: [(time: TimeInterval, kind: Mark.Kind)]?
+    @State private var wiped: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let lines = 14
+    static let paragraphs = 6
+    static let lineHeight: CGFloat = 4
+    static let pitch: CGFloat = 9
+    static let paragraphGap: CGFloat = 7
+    static let inset: CGFloat = 14
+    static let barWidth: CGFloat = 2.5
+    static let height = inset * 2 + CGFloat(lines - 1) * pitch + lineHeight + CGFloat(paragraphs - 1) * paragraphGap
+
+    /// Each line's length as a share of the width, from how much of its stretch is loud, and the first line of each
+    /// paragraph: the start, and the boundaries between lines where the recording is quietest.
+    static func layout(_ levels: [Float]) -> (lengths: [CGFloat], starts: [Int]) {
+        // Nothing until the recording's loudness is known.
+        guard levels.count >= lines else { return (Array(repeating: 0, count: lines), [0]) }
+        let bound = { (i: Int) in levels.count * i / lines }
+        let lengths = (0..<lines).map { i -> CGFloat in
+            let part = levels[bound(i)..<bound(i + 1)]
+            let loud = part.filter { $0 > 0.1 }.count
+            // No line where nobody speaks.
+            return loud == 0 ? 0 : 0.4 + 0.55 * CGFloat(loud) / CGFloat(part.count)
+        }
+        let reach = max(1, levels.count / (lines * 4))
+        let quiet = (1..<lines).map { b in
+            let part = levels[max(0, bound(b) - reach)..<min(levels.count, bound(b) + reach)]
+            return (b, part.reduce(0, +) / Float(part.count))
+        }
+        // At least two lines in each paragraph, so a few quiet boundaries close together do not make one-line ones.
+        var starts = [0]
+        for (b, _) in quiet.sorted(by: { $0.1 < $1.1 })
+        where starts.count < paragraphs && b <= lines - 2 && starts.allSatisfy({ abs($0 - b) >= 2 }) {
+            starts.append(b)
+        }
+        return (lengths, starts.sorted())
+    }
+
+    var body: some View {
+        let (lengths, starts) = Self.layout(levels ?? [])
+        let ends = starts.dropFirst() + [Self.lines]
+        let top = { (line: Int) in
+            Self.inset + CGFloat(line) * Self.pitch + CGFloat(starts.filter { $0 <= line }.count - 1) * Self.paragraphGap
+        }
+        let drawn = { (line: Int) in min(1, max(0, inked * Double(Self.lines) - Double(line))) }
+        GeometryReader { size in
+            let left = Self.inset + Self.barWidth + Space.s
+            let room = max(0, size.size.width - left - Self.inset)
+            let length = { (line: Int) in room * lengths[line] }
+            let paragraphs = Array(zip(starts, ends))
+            let bars = { (styles: [AnyShapeStyle]) in
+                ZStack(alignment: .topLeading) {
+                    ForEach(paragraphs.indices, id: \.self) { p in
+                        let (start, end) = paragraphs[p]
+                        Capsule()
+                            .fill(styles[p])
+                            .frame(width: Self.barWidth, height: top(end - 1) - top(start) + Self.lineHeight)
+                            .padding(.leading, Self.inset)
+                            .padding(.top, top(start))
+                            .opacity(drawn(start) > 0 && lengths[start..<end].contains { $0 > 0 } ? 1 : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            ZStack(alignment: .topLeading) {
+                bars(paragraphs.map { _ in AnyShapeStyle(.quaternary) })
+                    .opacity(spans.isEmpty ? 1 : 1 - wiped)
+                if !spans.isEmpty {
+                    bars(paragraphs.map { color(from: $0.0, to: $0.1).map { AnyShapeStyle($0.opacity(0.6)) } ?? AnyShapeStyle(.quaternary) })
+                        .mask(alignment: .top) { Rectangle().frame(height: Self.height * wiped) }
+                }
+                ForEach(0..<Self.lines, id: \.self) { line in
+                    Capsule()
+                        .fill(.tertiary)
+                        .frame(width: length(line) * drawn(line), height: Self.lineHeight)
+                        .offset(x: left, y: top(line))
+                }
+                Canvas { context, _ in
+                    guard duration > 0 else { return }
+                    for (time, kind) in marks ?? [] {
+                        let at = min(Double(Self.lines) - 0.001, max(0, time / duration * Double(Self.lines)))
+                        let line = Int(at)
+                        guard lengths[line] > 0 else { continue }
+                        let x = left + length(line) * (at - Double(line))
+                        let y = top(line) + Self.lineHeight + 2
+                        context.stroke(
+                            Path { $0.move(to: CGPoint(x: x, y: y)); $0.addLine(to: CGPoint(x: x + 8, y: y)) },
+                            with: .color(Color(nsColor: Palette.ink(kind))),
+                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [0.1, 2.5]))
+                    }
+                }
+                .opacity(marks == nil ? 0 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: marks == nil)
+            }
+        }
+        .frame(height: Self.height)
+        .background(.quinary, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+        .onChange(of: spans.isEmpty) { _, empty in
+            guard !empty, !reduceMotion else { return }
+            wiped = 0
+            withAnimation(.easeOut(duration: 0.6)) { wiped = 1 }
+        }
+    }
+
+    /// The colour of whoever speaks most in the lines from `start` to `end`, all their turns there counted; nil where
+    /// nobody speaks.
+    private func color(from start: Int, to end: Int) -> Color? {
+        let from = duration * Double(start) / Double(Self.lines), to = duration * Double(end) / Double(Self.lines)
+        var speaking: [Color: TimeInterval] = [:]
+        for span in spans where min(span.end, to) > max(span.start, from) {
+            speaking[span.color, default: 0] += min(span.end, to) - max(span.start, from)
+        }
+        return speaking.max { $0.value < $1.value }?.key
     }
 }
 
@@ -242,7 +348,7 @@ struct MinuteTicks: View {
 }
 
 /// A recording's loudness as pencil strokes, each in the colour of whoever speaks there, or `ink` outside every
-/// speaker's turn. The part before `progress` is drawn in full, the rest faintly.
+/// speaker's turn. The part before `progress` is drawn in full, the rest faintly, and nothing after `read`.
 struct PencilWaveform: View {
     let levels: [Float]
     var spans: [SpeakerSpan] = []
@@ -250,6 +356,8 @@ struct PencilWaveform: View {
     let progress: Double
     var ink = Color(nsColor: .tertiaryLabelColor)
     var height: CGFloat = 32
+    /// How much of the recording has been read: no strokes after it.
+    var read = 1.0
     @Environment(\.colorScheme) private var colorScheme
 
     static let pitch: CGFloat = 3.5
@@ -259,6 +367,7 @@ struct PencilWaveform: View {
             let strokes = Self.strokes(levels: levels, spans: spans, duration: duration, size: size, ink: ink)
             let x = size.width * CGFloat(progress)
             let later = colorScheme == .dark ? 0.45 : 0.38
+            context.clip(to: Path(CGRect(x: -2, y: 0, width: size.width * CGFloat(read) + 2, height: size.height)))
             for (clip, opacity) in [(CGRect(x: x, y: 0, width: size.width, height: size.height), later),
                                     (CGRect(x: -2, y: 0, width: x + 2, height: size.height), 1.0)] {
                 var layer = context
@@ -304,109 +413,22 @@ struct PencilWaveform: View {
     }
 }
 
-/// A tick that draws itself when it appears, unless `draws` is false: for what was done before it was shown.
-struct SketchedCheck: View {
-    let color: Color
-    @State private var drawn: CGFloat
+/// A symbol that draws itself when it appears, unless `draws` is false: for what was done before it was shown. With
+/// Reduce Motion it stands still.
+struct DrawnSymbol: View {
+    let name: String
+    @State private var drawn: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(color: Color = .secondary, draws: Bool = true) {
-        self.color = color
-        _drawn = State(initialValue: draws ? 0 : 1)
-    }
-
-    /// The tick of a 16 pt box, drawn in two pen movements.
-    struct Tick: Shape {
-        func path(in rect: CGRect) -> Path {
-            let s = rect.width / 16
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
-            return Path { path in
-                path.move(to: p(3, 9))
-                path.addCurve(to: p(6.5, 12.8), control1: p(4.5, 10), control2: p(5.5, 11.5))
-                path.addCurve(to: p(13, 3.4), control1: p(8, 8.8), control2: p(10.5, 5.8))
-            }
-        }
+    init(name: String, draws: Bool = true) {
+        self.name = name
+        _drawn = State(initialValue: !draws)
     }
 
     var body: some View {
-        Tick()
-            .trim(from: 0, to: reduceMotion ? 1 : drawn)
-            .stroke(color, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-            .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
-    }
-}
-
-/// A cross that draws itself when it appears, for a step that failed, unless `draws` is false.
-struct SketchedCross: View {
-    @State private var drawn: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    init(draws: Bool = true) {
-        _drawn = State(initialValue: draws ? 0 : 1)
-    }
-
-    struct Cross: Shape {
-        func path(in rect: CGRect) -> Path {
-            let s = rect.width / 16
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
-            return Path { path in
-                path.move(to: p(4, 4))
-                path.addCurve(to: p(12, 12.2), control1: p(6.8, 6.6), control2: p(9.4, 9.4))
-                path.move(to: p(12, 4.2))
-                path.addCurve(to: p(4, 12), control1: p(9.3, 6.8), control2: p(6.7, 9.5))
-            }
-        }
-    }
-
-    var body: some View {
-        Cross()
-            .trim(from: 0, to: reduceMotion ? 1 : drawn)
-            .stroke(Color(nsColor: .systemRed), style: StrokeStyle(lineWidth: 1.75, lineCap: .round))
-            .onAppear { withAnimation(.easeOut(duration: 0.24)) { drawn = 1 } }
-    }
-}
-
-/// A pencil circle going round, for the step in progress.
-struct SketchedCircle: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        // Turned by the clock, not by an animation, which would also animate the circle's first layout.
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let turn = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.1) / 1.1
-            Canvas { context, size in
-                context.stroke(
-                    Self.circle(in: size).trimmedPath(from: 0, to: 0.72), with: .color(.accentColor),
-                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            }
-            .rotationEffect(.degrees(turn * 360))
-        }
-    }
-
-    /// A circle drawn by hand, from the top clockwise.
-    static func circle(in size: CGSize) -> Path {
-        let r = min(size.width, size.height) / 2 - 1.5
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        let points = (0...24).map { k -> CGPoint in
-            let a = Double(k) / 24 * 2 * .pi - .pi / 2
-            let rr = r * (1 + Sketch.wobble(k % 24) * 0.05)
-            return CGPoint(x: center.x + rr * cos(a), y: center.y + rr * sin(a))
-        }
-        return Sketch.stroke(through: points, seed: 11, bend: 0.4)
-    }
-}
-
-/// The hand-drawn circle of a step that tells its progress, inked clockwise as far as it has got.
-struct SketchedRing: View {
-    let fraction: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let circle = SketchedCircle.circle(in: size)
-            let style = StrokeStyle(lineWidth: 2, lineCap: .round)
-            context.stroke(circle, with: .color(Color(nsColor: .quaternaryLabelColor)), style: style)
-            context.stroke(circle.trimmedPath(from: 0, to: max(0.02, min(1, fraction))), with: .color(.accentColor), style: style)
-        }
+        Image(systemName: name)
+            .symbolEffect(.drawOn, isActive: !drawn && !reduceMotion)
+            .task { drawn = true }
     }
 }
 

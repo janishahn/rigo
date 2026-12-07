@@ -147,7 +147,9 @@ struct ReviewPanel: View {
                             if left > 0 {
                                 Color.clear.frame(width: 28, height: 28)
                             } else {
-                                SketchedCheck(draws: emptied)
+                                DrawnSymbol(name: "checkmark.circle", draws: emptied)
+                                    .font(.title)
+                                    .foregroundStyle(.secondary)
                                     .frame(width: 28, height: 28)
                             }
                             Group {

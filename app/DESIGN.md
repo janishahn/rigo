@@ -132,19 +132,33 @@ value off the scale that only looks right in one place carries an ignore comment
 ## The waveform
 
 The recording is drawn as pencil strokes, one every 3.5 pt, each as high as the recording is loud there. While it is
-transcribed, the part done is in full ink and the rest faint. When it is done the strokes take the speakers' colours,
-the same as in the margin, wiping in from the left. Ticks below give at most seven times, on the clock. Until the recording has
-been read there is no waveform: its place stays empty at its full height, and no placeholder shape stands in for it.
+transcribed, the strokes appear faint as far as the transcription has read the recording, and the part the words have
+reached is in full ink. Once the speakers are known the strokes take their colours, the same as in the margin, wiping
+in from the left. Ticks below give at most seven times, on the clock. Until the recording has been read there is no
+waveform: its place stays empty at its full height, and no placeholder shape stands in for it.
 
 ## Progress, long-running and error states
 
-- **The progress screen** shows the interview's title, its file with its length at the end of the line, the waveform, a status line and the list of
-  steps. A step that reports how far it is has a pencil ring inked that far; one that cannot tell has a turning circle;
-  a finished step a drawn tick; a failed one a red cross. Each step is one line: what the running step reports goes in
-  the status line, and a skipped step's reason beside its title, so the steps and the button stay where they are.
-- **The status line** gives the percent, rounded down so it never says 100 % before the step is done, or a download's
-  percent of its size, and the time left at the line's end. The time left appears once a fifth of the step is done, as
-  earlier estimates come out up to twice too long.
+- **The progress screen** shows the interview's title, its file with its length at the end of the line, one picture,
+  a status line, and beside the picture's page the list of steps. The picture is built in layers, each following its
+  step's real progress, one motion at a time: the waveform's strokes appear as the recording is read; the words ink
+  them and, at the same time, fill a small page of lines, one for each stretch of the recording, as long as there is
+  speech in it, in paragraphs broken where it is quietest; the speakers' colours wipe over both; and the words to
+  check appear once, dotted under their lines, when the words and speakers are done. A later step never draws the
+  picture again from the start.
+- **The steps** are Recognizing words (Parakeet, Apple's recognizer and Cohere), Finding speakers, which runs beside
+  the words, and Removing fillers when the cleanup is on. A running step has a small system progress indicator with its
+  percent at the row's end, a finished one a `checkmark` that draws itself, a failed one a red `xmark`, and a waiting
+  one nothing in the same place. Each step is one line, a skipped step's reason beside its title, so the steps and the
+  button stay where they are.
+- **Downloads** are not steps. The speech models download first and alone, and the other models one after the other
+  while the recording is transcribed; the model downloading and how much of it is done show on one quiet line with a
+  thin bar above the picture. The line keeps its place for the whole transcription when a model was missing at its
+  start, and takes none otherwise.
+- **The status line** says only what the steps and the download line don't: the model a step loads, or the time left
+  at the line's end, and nothing before there is an estimate; a percent is rounded down so it never says 100 % before
+  the step is done. The time left appears once a fifth of the step is done, as earlier estimates come out up to twice
+  too long.
 - **The sidebar row** has the interview's name and one line under it: waiting, the step under way with its percent at
   the line's end, a problem, or once transcribed, the recording's length. A transcribed interview's words left to check
   are counted at the row's end, as Mail counts unread messages, and nothing shows when none are left. It is the one
@@ -223,7 +237,8 @@ that weren't there.
 - **German.** German has no Title Case: buttons and menu items keep normal German capitals („Aufnahme hinzufügen …“).
   The user is „du“. "…" follows a no-break space (U+00A0), as macOS writes it: „Exportieren …“, „Wird gesucht …“.
   Quotes are „…“. Undo names are nouns, as macOS composes „%@ widerrufen“: „Umbenennung widerrufen“, „Rücknahme der
-  Korrektur widerrufen“. Step names are nouns too: „Transkription“, „Abgleich mit Apples Erkennung“.
+  Korrektur widerrufen“. Step names are what the step does, as an infinitive: „Wörter erkennen“, „Personen
+  unterscheiden“.
 - **Punctuation.** Curly quotes and apostrophes (“x”, can’t), the ellipsis character "…" (U+2026), an en dash in ranges
   ("0:04–0:20"). No "·" between facts (above).
 - **Both languages.** Every string the windows show has its German in `Localizable.xcstrings` in the same change.
@@ -251,7 +266,7 @@ where they quote the windows.
 | Heard differently: Replace, Keep   | Anders gehört: Ersetzen, Behalten     | second opinion (in the windows) | Apple's recognizer heard other words; Replace takes them |
 | clear match, likely match          | eindeutiger, wahrscheinlicher Treffer | likely (alone)                  | how sure a dictionary match is |
 | Correction: Revert                 | Korrektur: zurücknehmen               | wiederherstellen, Zurück zu, Revert to Original | the user's change of words; its undo name is Revert Correction |
-| Cleanup                            | Bereinigen; Bereinigung (the step)    |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“) |
+| Cleanup                            | Bereinigen; Bereinigung               |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“), the step "Removing fillers" („Füllwörter entfernen“) |
 | Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model's rewording; the setting is "Smooth the wording with a language model" („Formulierungen mit einem Sprachmodell glätten“) |
 | Laughter                           | Lachen                                |                                 | a laughter tag in the text |
 | Dictionary; term                   | Wörterbuch; Begriff                   |                                 | an interview's names and words the recognizer gets wrong |
@@ -260,9 +275,9 @@ where they quote the windows.
 | What’s New                         | Neuerungen                            | Release Notes                   | the release's page on GitHub, with its changes |
 | Cancel                             | Abbrechen                             |                                 | discards what was started |
 | Remove                             | Entfernen                             |                                 | takes an interview out of the project |
-| Comparing with Apple’s recognizer  | Abgleich mit Apples Erkennung         | Checking words                  | the step where Apple's recognizer listens too |
+| Recognizing words                  | Wörter erkennen                       | Checking words                  | the step that recognizes the words, with Apple's recognizer listening too and Cohere transcribing again |
 | Looking for dictionary terms       | Suche nach Wörterbuchbegriffen        | Checking the dictionary         | the step that matches the dictionary; a term's row says "Looking for it…" („Wird gesucht …“) meanwhile |
-| Finding speakers, Finding laughter | Personenerkennung, Lacherkennung      | Telling speakers apart          | the steps that tell the speakers apart and find laughter |
+| Finding speakers, Finding laughter | Personen unterscheiden, Lacherkennung | Telling speakers apart          | the steps that tell the speakers apart and find laughter |
 
 Pipeline steps never say "check": that word belongs to the words waiting for the user.
 
@@ -291,8 +306,8 @@ words to check as fields of their own: a change to the row updates `app/Transcri
 - Keyboard actions do not animate: stepping with ⌘U, skipping, undo and find jump straight to their result, and the
   popover they open appears without animation. Continuous updates, such as progress, the playhead and the time left,
   change without animation too.
-- With Reduce Motion on, nothing moves that is not needed to follow: the wipe, the drawn ticks and the turning circle
-  stand still.
+- With Reduce Motion on, nothing moves that is not needed to follow: the wipe, the drawn ticks and the words to check
+  appearing stand still.
 - No layout shift between states: reserve the space a state needs, keep a placeholder at opacity 0, use monospaced
   digits, and give readouts that change, such as the player's time and speed, a fixed width.
 
@@ -303,7 +318,7 @@ words to check as fields of their own: a change to the row updates `app/Transcri
   and dots, the graphite dots) reach 3:1.
 - Icon-only buttons have `.help` and an accessibility label naming the action.
 - Colour is never the only signal: the kinds of mark differ by their line as well as their ink, a popover names its
-  kind, and a step's state shows by its tick, cross, ring or circle.
+  kind, and a step's state shows by its checkmark, cross or progress indicator.
 
 ## Screenshots
 

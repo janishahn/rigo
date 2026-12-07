@@ -864,16 +864,6 @@
         }
       }
     },
-    "Comparing with Apple’s recognizer": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abgleich mit Apples Erkennung"
-          }
-        }
-      }
-    },
     "Looking for it…": {
       "localizations": {
         "de": {
@@ -910,16 +900,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Füllwörter und Wiederholungen entfernen"
-          }
-        }
-      }
-    },
-    "Cleaning up": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereinigung"
           }
         }
       }
@@ -1500,16 +1480,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lacherkennung"
-          }
-        }
-      }
-    },
-    "Loading Cohere Transcribe": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laden von Cohere Transcribe"
           }
         }
       }
@@ -2471,7 +2441,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personenerkennung"
+            "value": "Personen unterscheiden"
           }
         }
       }
@@ -2542,26 +2512,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkribiert."
-          }
-        }
-      }
-    },
-    "Transcribing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkription"
-          }
-        }
-      }
-    },
-    "Transcribing unclear passages again": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Transkription unklarer Stellen"
           }
         }
       }
@@ -2775,26 +2725,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "noch etwa %@"
-          }
-        }
-      }
-    },
-    "estimating the time left…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restzeit wird geschätzt …"
-          }
-        }
-      }
-    },
-    "finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "wird abgeschlossen …"
           }
         }
       }
@@ -3144,6 +3074,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Updates automatisch laden"
+          }
+        }
+      }
+    },
+    "Recognizing words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter erkennen"
+          }
+        }
+      }
+    },
+    "Removing fillers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füllwörter entfernen"
+          }
+        }
+      }
+    },
+    "Downloading Cohere Transcribe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download von Cohere Transcribe"
           }
         }
       }
