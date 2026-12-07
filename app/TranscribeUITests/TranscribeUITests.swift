@@ -455,10 +455,10 @@ final class TranscribeUITests: XCTestCase {
         return app
     }
 
-    /// Starts a new project with a recording from the start window's "Choose Recordings…".
+    /// Starts a new project with a recording from the start window's "choose files…".
     @MainActor
     private func start(with recording: URL, in app: XCUIApplication) {
-        app.buttons["Choose Recordings…"].click()
+        app.links["choose files…"].click()
         goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "no new project")

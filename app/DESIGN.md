@@ -90,7 +90,6 @@ value off the scale that only looks right in one place carries an ignore comment
 - **Column.** The text is a column 600 pt wide with the speakers' margin to its left, centred in the window, 40 pt
   below the top and at least 20 pt from the sides. The margin is 148 pt in every interview, room for the default names
   („Befragte Person 12“), so the text's edge stays put.
-- **Head.** The interview's name, above the page, starts on the text's left edge and follows it as the width changes.
 - **Text.** 16 pt system font in the label colour, lines 26 pt apart; the space under each line is where the marks go.
   A paragraph in the same turn starts 6 pt further down, a new turn 22 pt (`Style.body`).
 - **Margin.** At a turn's start, the speaker's name in their colour, right-aligned to the text and cut off when long;
@@ -120,6 +119,11 @@ value off the scale that only looks right in one place carries an ignore comment
   shown, smoothing finishes), the paragraph at the top of the view stays there, and the caret and
   selection stay on their words. It is put back in the same layout pass, never only after a delay, and once more
   when the width has settled, as TextKit's estimates of the text above can still move it until then.
+- **Where the user left off.** An interview opens with the caret where the user left it, and a short pencil stroke in
+  graphite (the secondary label colour), 8 pt long and 1.5 pt wide, sits in the margin at the middle of that line,
+  between the turn's stroke and the text, clear of the name, the time and its play button. It only helps the eye find
+  the line: it is not a mark, answers no click, and does not move. It goes once the user moves on: plays, moves the
+  caret, edits, or the transcript changes. Scrolling keeps it; the search's and the command line's places have none.
 
 ## The waveform
 
@@ -130,13 +134,18 @@ been read there is no waveform: its place stays empty at its full height, and no
 
 ## Progress, long-running and error states
 
-- **The progress screen** shows the interview's title, its length and file, the waveform, a status line and the list of
+- **The progress screen** shows the interview's title, its file with its length at the end of the line, the waveform, a status line and the list of
   steps. A step that reports how far it is has a pencil ring inked that far; one that cannot tell has a turning circle;
   a finished step a drawn tick; a failed one a red cross. Each step is one line: what the running step reports goes in
   the status line, and a skipped step's reason beside its title, so the steps and the button stay where they are.
-- **The status line** joins its parts with " · ": the percent, rounded down so it never says 100 % before the step is
-  done, then the time left. The time left appears once a fifth of the step is done, as earlier estimates come out up
-  to twice too long.
+- **The status line** gives the percent, rounded down so it never says 100 % before the step is done, or a download's
+  percent of its size, and the time left at the line's end. The time left appears once a fifth of the step is done, as
+  earlier estimates come out up to twice too long.
+- **The sidebar row** has the interview's name and one line under it: waiting, the step under way with its percent at
+  the line's end, a problem, or once transcribed, the recording's length. A transcribed interview's words left to check
+  are counted at the row's end, as Mail counts unread messages, and nothing shows when none are left. It is the one
+  place that counts them for every interview; Review's menu counts the open interview's as its To Check filter's
+  label. How much has played counts for nothing here: most users read and play only what they are unsure of.
 - **States stay distinct**: waiting in the queue, running, done, failed, and stopped (resumes when the project opens
   again). Each has its own words and look, in the sidebar row and on the progress screen alike; a waiting interview
   never shows a running step's indicator.
@@ -196,6 +205,11 @@ Beyond labels and data, the windows carry only:
 Everything else is left out: sublines that explain a screen, helper text under fields, tooltips on text buttons that
 repeat the label, and reassurance. A placeholder is a name or a real example ("Wieczorek"), never an instruction.
 
+One label says one thing. Don't join two facts with "·", or with a comma or slash standing in for it. Give the second
+fact its own place (a value at the end of a row, a line or a tooltip line of its own, a glyph), connect the parts with
+real words ("from", "in", "on"), or drop it when the window already shows it. Restructuring a label must not add words
+that weren't there.
+
 - **Case.** Title Case, as the macOS guidelines set it, for buttons, menu items (a toggle in a menu is one), pop-up
   button items, window and toolbar titles, and an empty state's title ("No Transcript Open", as the system's own empty
   states write it); a tooltip that names an action writes it as its menu item does, without the "…". Sentence case for section headers,
@@ -207,7 +221,7 @@ repeat the label, and reassurance. A placeholder is a name or a real example ("W
   Quotes are „…“. Undo names are nouns, as macOS composes „%@ widerrufen“: „Umbenennung widerrufen“, „Rücknahme der
   Korrektur widerrufen“. Step names are nouns too: „Transkription“, „Abgleich mit Apples Erkennung“.
 - **Punctuation.** Curly quotes and apostrophes (“x”, can’t), the ellipsis character "…" (U+2026), an en dash in ranges
-  ("0:04–0:20"), and " · " between the parts of a status line.
+  ("0:04–0:20"). No "·" between facts (above).
 - **Both languages.** Every string the windows show has its German in `Localizable.xcstrings` in the same change.
 
 ## Glossary
@@ -255,7 +269,7 @@ write it: a typed number follows the app's language while Foundation follows the
 
 | Form                     | Where                                         | English                        | German                          | API |
 | ------------------------ | --------------------------------------------- | ------------------------------ | ------------------------------- | --- |
-| Clock                    | anything about one recording: times, lengths, played, ranges | 3:31, 1:01:12, 0:20 played, Play 0:04–0:20 | 3:31, 1:01:12, 0:20 angehört | `Style.clock`: `Duration` `.time`, hours from 1 h, seconds cut off |
+| Clock                    | anything about one recording: times, lengths, played, ranges | 3:31, 1:01:12, 0:20 of 3:31 played, Play 0:04–0:20 | 3:31, 1:01:12, 0:20 von 3:31 angehört | `Style.clock`: `Duration` `.time`, hours from 1 h, seconds cut off |
 | Sum                      | totals over interviews                        | 3 min 32 sec, 1 hr 1 min       | 3 Min. 32 Sek., 1 Std. 1 Min.   | `Duration.UnitsFormatStyle`, `.condensedAbbreviated`, cut off; minutes and seconds below 10 min |
 | Time left                | progress                                      | about 45 sec left, about 1 hr 5 min left | noch etwa 45 Sek., noch etwa 1 Std. 5 Min. | `Duration.UnitsFormatStyle`, at most 2 units |
 | Percent                  | progress                                      | 43%                            | 43 %                            | `.percent`, no decimals, rounded down |
@@ -263,8 +277,8 @@ write it: a typed number follows the app's language while Foundation follows the
 | Size                     | downloads, in Settings and progress           | 2.4 GB, 580 MB                 | 2,4 GB, 580 MB                  | `ByteCountFormatter` (`.file`) from one constant per model |
 
 The clock cuts seconds off, as players and exported timestamps do, and is never rounded. Confidence is not shown. The
-sidebar's line about an interview is also what `rigo status` prints, and `rigo wait` splits it on " · ": a change to
-that line keeps the separator and updates `app/Transcribe/Guide.md`.
+sidebar's line about an interview is also what `rigo status` and `rigo wait` report, with the step's percent and the
+words to check as fields of their own: a change to the row updates `app/Transcribe/Guide.md`.
 
 ## Motion and transitions
 
@@ -322,21 +336,22 @@ For a change to the windows, check each affected window in light and dark, Engli
 2. Numbers follow the Number forms and come from Foundation.
 3. Title Case and sentence case are where Copy puts them; German has no Title Case and a no-break space before "…".
 4. No text beyond what Copy allows: no explainer sublines, no repeated labels, no reassurance.
-5. Colours come from `Palette` or the system, spacing from `Space`, type from the text styles.
-6. Text and marks meet the contrast targets in Accessibility, in light and dark.
-7. Nothing shifts between states: rows, lines and readouts keep their size.
-8. No fake data: no placeholder waveform, no percent or time left before there is one.
-9. Icon-only buttons have `.help` and an accessibility label.
-10. Every shortcut has a menu item, and an action has one name everywhere.
-11. English and German are in sync in `Localizable.xcstrings`.
-12. `./check` passes, ast-grep included, and the Screenshots were looked at.
+5. One label says one thing: no "·" between facts, and no comma or slash standing in for it.
+6. Colours come from `Palette` or the system, spacing from `Space`, type from the text styles.
+7. Text and marks meet the contrast targets in Accessibility, in light and dark.
+8. Nothing shifts between states: rows, lines and readouts keep their size.
+9. No fake data: no placeholder waveform, no percent or time left before there is one.
+10. Icon-only buttons have `.help` and an accessibility label.
+11. Every shortcut has a menu item, and an action has one name everywhere.
+12. English and German are in sync in `Localizable.xcstrings`.
+13. `./check` passes, ast-grep included, and the Screenshots were looked at.
 
 ## Enforcement
 
 `./check` runs `ast-grep scan --error` over `rules/`, so a design rule's hit fails the check like any other. The design
 rules are `title-case` (Title Case on buttons, menus, menu items, pop-up items and toolbar labels), `spacing-scale`
 (padding and stack spacing from `Space`), `palette-colors` (literal colours and shadows only in `Palette`),
-`fixed-font-size` (fixed sizes only in `Style` and written files) and `icon-only-button-help` (`.help` on icon-only
-buttons). Each rule's message says what to do instead, and `rule-tests/` holds its examples. An exception says why in a
+`fixed-font-size` (fixed sizes only in `Style` and written files), `icon-only-button-help` (`.help` on icon-only
+buttons) and `no-dot-separator` (no "·" in a string). Each rule's message says what to do instead, and `rule-tests/` holds its examples. An exception says why in a
 comment and has `// ast-grep-ignore: <rule>` on the line above it. What the rules cannot see, such as the Glossary, the
 Number forms and layout shift, is up to the reviewer, with the checklist above.

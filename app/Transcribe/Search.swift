@@ -123,11 +123,17 @@ struct FoundRow: View {
         VStack(alignment: .leading, spacing: Space.xxs) {
             Text("\(before)\(Text(found.text[found.range]).bold())\(found.after)")
                 .lineLimit(2)
-            Text("\(Style.clock(found.time, duration: duration)) · \(found.speaker)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
+            // The time at the line's end, as a list row puts a date.
+            HStack(spacing: Space.s) {
+                Text(found.speaker)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(Style.clock(found.time, duration: duration))
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .padding(.vertical, Space.xxs)
     }

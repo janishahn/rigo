@@ -7,7 +7,7 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 7
+    static let protocolVersion = 8
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
@@ -179,6 +179,10 @@ enum Agent {
         var state: String
         /// The line under its name in the sidebar, as the user reads it.
         var sidebar: String
+        /// The percent at the end of that line, while a step that reports its progress runs.
+        var percent: String?
+        /// The number at the row's end: the words left to check, once it has a transcript.
+        var toCheck: Int?
         /// Why its last smoothing failed, until it is smoothed again.
         var smoothingFailed: String?
     }
@@ -259,7 +263,8 @@ final class OpenProjects {
                 : window.transcriber.job(interview.id) != nil || window.transcriber.toSmooth.contains(interview.id) ? "working"
                 : interview.queued != nil ? "waiting" : "transcribed"
             return Agent.InterviewStatus(
-                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line,
+                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line, percent: row.percent,
+                toCheck: row.toCheck,
                 smoothingFailed: window.transcriber.smoothingFailures[interview.id])
         }
         var shows = "overview"

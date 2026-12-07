@@ -210,8 +210,9 @@ struct TranscriptView: NSViewRepresentable {
             guard new != transcript || wasOriginal != showsOriginal else { return }
             let old = transcript
             transcript = new
-            // The found text may have moved or gone.
+            // The found text may have moved or gone; the user moved on from where they stopped.
             textView?.found = nil
+            textView?.leftOff = nil
             let last = document.edits.last.flatMap { $0.id == id && $0.count > seen ? $0 : nil }
             if let last { seen = last.count }
             let showing = showing ?? (last?.origin == .undo || last?.origin == .redo ? .change : .keep)
@@ -698,6 +699,8 @@ struct TranscriptView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             textView?.found = nil
+            // An edit is moving on, also one that leaves the caret where it was, as Forward Delete does.
+            textView?.leftOff = nil
             // The margin finds the paragraphs by where they start, before the typing is stored.
             updateStarts()
             textView?.needsDisplay = true
@@ -705,6 +708,10 @@ struct TranscriptView: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard ready, let textView else { return }
+            // The caret leaving where the user stopped is moving on.
+            if let leftOff = textView.leftOff, textView.selectedRange() != NSRange(location: leftOff.location, length: 0) {
+                textView.leftOff = nil
+            }
             // The caret going elsewhere than where the text changed ends the step that typing adds to.
             let location = textView.selectedRange().location
             if typed.map({ $0.location <= location && location <= NSMaxRange($0) }) != true {
@@ -806,6 +813,8 @@ struct TranscriptView: NSViewRepresentable {
             if editor.player?.isPlaying == true { editor.following = false }
             if pending.focuses, !editor.focusesTitle { textView.window?.makeFirstResponder(textView) }
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
+            // Only the place where the user left off is ticked: the search and the command line highlight theirs.
+            textView.leftOff = pending.highlights ? nil : range
             center(range)
             if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
             // What the project search found stays marked while its result is chosen, as the list keeps the keyboard.
@@ -1467,7 +1476,15 @@ final class ReadableTextView: NSTextView {
         didSet { if playingParagraph != oldValue { setNeedsDisplay(visibleRect) } }
     }
     var isPlaying = false {
-        didSet { if isPlaying != oldValue { setNeedsDisplay(visibleRect) } }
+        didSet {
+            if isPlaying != oldValue { setNeedsDisplay(visibleRect) }
+            if isPlaying { leftOff = nil }
+        }
+    }
+    /// The words where the user left off, where the caret was put back as the interview opened: a short pencil stroke
+    /// in the margin finds their line until the user moves on.
+    var leftOff: NSRange? {
+        didSet { if leftOff != oldValue { setNeedsDisplay(visibleRect) } }
     }
     /// The text the project search found, in the system's find highlight while its result is chosen; the text stays
     /// black on it, as the highlight is light in both appearances.
@@ -1566,13 +1583,10 @@ final class ReadableTextView: NSTextView {
         coordinator?.restore(widthPlace)
     }
 
-    /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin. The header
-    /// starts the interview's name where the text starts.
+    /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
     private func layoutColumn(width: CGFloat) {
         let inset = NSSize(width: max(20, (width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
-        let leading = inset.width + (textContainer?.lineFragmentPadding ?? 0) + gutter
-        if let editor = coordinator?.editor, editor.textLeading != leading { editor.textLeading = leading }
     }
 
     /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click, but
@@ -1668,9 +1682,11 @@ final class ReadableTextView: NSTextView {
                 tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)”")
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
-                tip = term != nil ? String(localized: "\(what) · from the dictionary") : what
+                // Each on a line of its own.
+                tip = term != nil ? what + "\n" + String(localized: "From the dictionary") : what
             case .smoothed(let c):
-                tip = String(localized: "Smoothed · was: \(coordinator.transcript.smoothing(c).before)")
+                tip = String(localized: "Smoothed") + "\n"
+                    + String(localized: "Was: \(coordinator.transcript.smoothing(c).before)")
             }
         }
         if toolTip != tip { toolTip = tip }
@@ -1751,6 +1767,21 @@ final class ReadableTextView: NSTextView {
         }
         for p in visible { drawMarks(ofParagraph: p, coordinator: coordinator, in: rect) }
         drawMargin(visible, coordinator: coordinator)
+        drawLeftOff()
+    }
+
+    /// Where the user left off: a short graphite stroke between the turn's stroke and the text, at the middle of the
+    /// line's lowercase letters, free of the name, the time and its play button.
+    private func drawLeftOff() {
+        guard let leftOff, let line = segments(for: leftOff).first else { return }
+        let x = textContainerOrigin.x + gutter, y = line.baseline - Style.bodyFont.xHeight / 2
+        let stroke = NSBezierPath()
+        stroke.move(to: NSPoint(x: x - 7, y: y + 0.4))
+        stroke.line(to: NSPoint(x: x + 1, y: y - 0.4))
+        stroke.lineWidth = 1.5
+        stroke.lineCapStyle = .round
+        NSColor.secondaryLabelColor.setStroke()
+        stroke.stroke()
     }
 
     /// Wavy underlines for uncertain words, dotted ones under suggestions and words heard differently. Corrections
@@ -1879,9 +1910,9 @@ struct CheckPopover: View {
                     if match.source == .name {
                         Text("Name used elsewhere in this interview")
                     } else if (match.margin ?? .infinity) > Judge.auto {
-                        Text("Dictionary · clear match")
+                        Text("Clear match from the dictionary")
                     } else {
-                        Text("Dictionary · likely match")
+                        Text("Likely match from the dictionary")
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)

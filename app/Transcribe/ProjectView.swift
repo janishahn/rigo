@@ -442,11 +442,12 @@ struct Sidebar: View {
         let seconds = interviews.reduce(0) { total, interview in
             total + (interview.queued?.duration ?? document.project.transcripts[interview.id]?.duration ?? 0)
         }
-        return String(localized: "\(interviews.count) interviews · \(ProgressDetail.total(seconds))")
+        return String(localized: "\(ProgressDetail.total(seconds)) in \(interviews.count) interviews")
     }
 }
 
-/// An interview in the sidebar: its name, and a line that says where it is.
+/// An interview in the sidebar: its name, a line that says where it is with its step's percent at the end, and the
+/// number of words left to check.
 struct InterviewRow: View {
     @ObservedObject var document: ProjectDocument
     let interview: Interview
@@ -461,12 +462,13 @@ struct InterviewRow: View {
             Text(interview.title)
                 .lineLimit(1)
                 .truncationMode(.middle)
-            // A long step's name is cut at its end; its percent stays in view.
-            HStack(spacing: 0) {
+            // A long step's name is cut at its end; its percent stays in view at the row's end.
+            HStack(spacing: Space.s) {
                 Text(state.text)
                     .truncationMode(.tail)
-                if let fraction = state.fraction {
-                    Text(verbatim: " · " + ProgressDetail.percent(fraction))
+                if let percent {
+                    Spacer(minLength: 0)
+                    Text(percent)
                         .fixedSize()
                 }
             }
@@ -499,13 +501,32 @@ struct InterviewRow: View {
             }
         }
         .padding(.vertical, Space.xxs)
+        // As Mail counts unread messages: nothing when none are left.
+        .badge(toCheck ?? 0)
     }
 
-    /// The line under the interview's name, also what `rigo status` reports for it: where it is, and the step's percent.
-    var line: String {
-        let state = state
-        return state.fraction.map { state.text + " · " + ProgressDetail.percent($0) } ?? state.text
+    /// The line under the interview's name, also what `rigo status` reports for it: where it is.
+    var line: String { state.text }
+
+    /// How far the step under way has got, at the end of the line.
+    var percent: String? { state.fraction.map(ProgressDetail.percent) }
+
+    /// The words left to check in the interview's transcript, as Review counts them; nil before it has one.
+    var toCheck: Int? {
+        guard interview.queued == nil, let transcript = document.project.transcripts[interview.id] else { return nil }
+        let revision = document.project.revisions[interview.id] ?? 0
+        if let counted = Self.counted[ObjectIdentifier(document)]?[interview.id], counted.revision == revision {
+            return counted.count
+        }
+        let count = transcript.review.filter(\.mark.needsCheck).count
+        Self.counted[ObjectIdentifier(document), default: [:]][interview.id] = (revision, count)
+        return count
     }
+
+    /// The words to check of each document's transcripts as last counted, by the transcript's revision: Review's list
+    /// takes long to build, and the rows are drawn again on every change in the project and every step of progress. By
+    /// document, as a copy of a project has the same interviews.
+    private static var counted: [ObjectIdentifier: [UUID: (revision: Int, count: Int)]] = [:]
 
     /// Where the interview is, and how far its step has got: never all the way while it runs.
     var state: (text: String, isProblem: Bool, fraction: Double?) {
@@ -538,13 +559,7 @@ struct InterviewRow: View {
         }
         if interview.queued != nil { return (String(localized: "Waiting"), false, nil) }
         guard let transcript = document.project.transcripts[interview.id] else { return ("", false, nil) }
-        return (Self.summary(of: interview, transcript), false, nil)
-    }
-
-    /// The line under a transcribed interview's name: its length, speakers, and how much has played.
-    nonisolated static func summary(of interview: Interview, _ transcript: Transcript) -> String {
-        String(localized: "\(ProgressDetail.length(transcript.duration)) · \(transcript.speakerCount) speakers")
-            + (ProgressDetail.listening(interview, transcript).map { " · " + $0 } ?? "")
+        return (ProgressDetail.length(transcript.duration), false, nil)
     }
 }
 
@@ -556,7 +571,7 @@ struct Overview: View {
     let drop: ([URL]) -> Void
 
     var body: some View {
-        DropZone(title: "Drop a recording here", choose: add, drop: drop)
+        DropZone(title: "Drop a recording here", detail: "Or [choose a file…](transcribe:choose)", choose: add, drop: drop)
             .frame(height: 260)
             .frame(maxWidth: 520)
             .padding(Space.page)
@@ -570,11 +585,11 @@ struct Overview: View {
     static let doodleLevels: [Float] = (0..<46).map { Float(0.35 + 0.35 * abs(Sketch.wobble($0 * 7))) }
 }
 
-/// Where recordings are dropped, in a hand-drawn outline, with a button that chooses them instead.
+/// Where recordings are dropped, in a hand-drawn outline, with a link that chooses them instead.
 struct DropZone: View {
     let title: LocalizedStringKey
-    /// Whether Return chooses, in a window where nothing else takes it.
-    var isDefault = false
+    /// Markdown whose `transcribe:choose` link calls `choose`.
+    let detail: LocalizedStringKey
     let choose: () -> Void
     let drop: ([URL]) -> Void
     @State private var targeted = false
@@ -585,10 +600,13 @@ struct DropZone: View {
                 .frame(width: 160)
             Text(title)
                 .font(.title2.weight(.semibold))
-            Button("Choose Recordings…", action: choose)
-                .controlSize(.large)
-                .keyboardShortcut(isDefault ? .defaultAction : nil)
-                .padding(.top, Space.s)
+            Text(detail)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .environment(\.openURL, OpenURLAction { _ in
+                    choose()
+                    return .handled
+                })
         }
         .padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -645,16 +663,25 @@ struct ProgressDetail: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(interview.title)
                     .font(.title2.weight(.semibold))
-                Text("\(Self.length(duration)) · \(interview.queued?.name ?? transcript?.recording ?? "")")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, Space.xxs)
-                    .padding(.bottom, Space.xxl)
+                // The recording's length at the end of the waveform below.
+                HStack(spacing: Space.m) {
+                    Text(interview.queued?.name ?? transcript?.recording ?? "")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text(Self.length(duration))
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                .foregroundStyle(.secondary)
+                .padding(.top, Space.xxs)
+                .padding(.bottom, Space.xxl)
                 // Updated every second, so the time left counts down between reports.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     VStack(alignment: .leading, spacing: 0) {
                         VStack(alignment: .leading, spacing: Space.s) {
                             RecordingProgress(levels: levels, duration: duration, phase: phase(transcript))
-                            status(transcript)
+                            status()
                         }
                         VStack(alignment: .leading, spacing: Space.m) {
                             ForEach(steps, id: \.self) { step in
@@ -765,62 +792,64 @@ struct ProgressDetail: View {
         }
     }
 
-    /// Under the waveform: how the transcription ended, why it stopped, how far the step under way has got, or what it
-    /// waits for. A blank line meanwhile, so the steps below stay where they are.
-    private func status(_ transcript: Transcript?) -> some View {
-        let text = statusText(transcript) ?? " "
-        return Text(text)
-            .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
-            .monospacedDigit()
-            // One line while it changes, so the steps below never move; a failure's message in full.
-            .lineLimit(failure == nil ? 1 : nil)
-            // With the step it is about, which the screen shows by the step's place in the list.
-            .accessibilityLabel(failure == nil ? current.map { title($0) + ", " + text } ?? text : text)
+    /// Under the waveform: why the transcription stopped, how far the step under way has got with the time it has left
+    /// at the line's end, or what it waits for. A blank line meanwhile, so the steps below stay where they are.
+    private func status() -> some View {
+        let (text, left) = statusText() ?? (" ", nil)
+        return HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Text(text)
+                // One line while it changes, so the steps below never move; a failure's message in full.
+                .lineLimit(failure == nil ? 1 : nil)
+            if let left {
+                Spacer(minLength: 0)
+                Text(left)
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(failure == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
+        .monospacedDigit()
+        // With the step it is about, which the screen shows by the step's place in the list.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([failure == nil ? current.map(title) : nil, text, left].compactMap { $0 }.joined(separator: ", "))
     }
 
-    private func statusText(_ transcript: Transcript?) -> String? {
-        if transcriber.finished.contains(interview.id), let transcript {
-            let checks = transcript.review.filter(\.mark.needsCheck).count
-            let speakers = transcript.speakerCount
-            return String(localized: "Done · \(speakers) speakers") + " · "
-                + (checks == 0 ? String(localized: "nothing to check") : String(localized: "\(checks) words to check"))
-        }
-        if let failure { return message(failure) }
+    /// The status line's text, and the time left that goes at its end.
+    private func statusText() -> (String, String?)? {
+        if let failure { return (message(failure), nil) }
         guard job == nil else { return caption() }
+        guard !transcriber.finished.contains(interview.id) else { return nil }
         if let running = transcriber.running.flatMap({ running in document.project.interviews.first { $0.id == running.id } }) {
-            return String(localized: "Waiting · starts after \(running.title)")
+            return (String(localized: "Waiting for “\(running.title)”"), nil)
         }
-        return String(localized: "Waiting")
+        return (String(localized: "Waiting"), nil)
     }
 
-    /// The step under way: how far it has got and how long it will take, in the same form for every step, such
-    /// as "37 % · about 2 min left"; or the model it loads before it can tell.
-    private func caption() -> String? {
+    /// The step under way: how far it has got, with how long it will take, in the same form for every step, such as
+    /// "37 %" and "about 2 min left", and a download's size; or the model it loads before it can tell.
+    private func caption() -> (String, String?)? {
         guard failure == nil, let job else { return nil }
         // The last percent includes putting the results together, which reports no progress.
         let left = (job.stage.fraction ?? 0) >= 0.99 || job.secondsLeft == 0 ? String(localized: "finishing…")
             : job.secondsLeft.map { String(localized: "about \(Self.remaining($0)) left") }
                 ?? String(localized: "estimating the time left…")
         let download = { (fraction: Double, megabytes: Double) in
-            String(localized: "\(Self.percent(fraction)) of \(Self.size(megabytes))") + " · " + left
+            (String(localized: "\(Self.percent(fraction)) of \(Self.size(megabytes))"), left)
         }
         switch job.stage {
         case .downloading(let fraction): return download(fraction, Self.modelMegabytes)
         case .downloadingJudge(let fraction): return download(fraction, Self.judgeMegabytes)
         case .downloadingCohere(let fraction): return download(fraction, Self.cohereMegabytes)
-        case .downloadingCleanup(let fraction):
-            return String(localized: "Downloading the model") + " · " + download(fraction, Self.cleanupMegabytes)
-        case .downloadingSmoothing(let fraction):
-            return String(localized: "Downloading the model") + " · " + download(fraction, Self.smoothingMegabytes)
-        case .smoothing(nil): return String(localized: "Loading the smoothing model…")
+        case .downloadingCleanup(let fraction): return download(fraction, Self.cleanupMegabytes)
+        case .downloadingSmoothing(let fraction): return download(fraction, Self.smoothingMegabytes)
+        case .smoothing(nil): return (String(localized: "Loading the smoothing model…"), nil)
         case .preparing: return nil
-        case .retranscribing(nil): return String(localized: "Loading Cohere Transcribe…")
-        case .findingSpeakers(nil): return String(localized: "Loading the speaker model…")
-        case .checkingWords(nil): return String(localized: "Loading the speech recognizer…")
-        case .cleaningUp(nil): return String(localized: "Loading the cleanup model…")
+        case .retranscribing(nil): return (String(localized: "Loading Cohere Transcribe…"), nil)
+        case .findingSpeakers(nil): return (String(localized: "Loading the speaker model…"), nil)
+        case .checkingWords(nil): return (String(localized: "Loading the speech recognizer…"), nil)
+        case .cleaningUp(nil): return (String(localized: "Loading the cleanup model…"), nil)
         case .transcribing(let fraction), .retranscribing(let fraction?), .findingSpeakers(let fraction?),
             .checkingWords(let fraction?), .cleaningUp(let fraction?), .smoothing(let fraction?):
-            return Self.percent(fraction) + " · " + left
+            return (Self.percent(fraction), left)
         }
     }
 
@@ -943,15 +972,6 @@ struct ProgressDetail: View {
 
     static func progress(_ done: TimeInterval, of total: TimeInterval) -> String {
         String(localized: "\(Style.clock(done, duration: total)) of \(length(total))")
-    }
-
-    /// How much of an interview's recording has played, such as "1:30 played", or "all played" once all its speech
-    /// has; nil before any has.
-    nonisolated static func listening(_ interview: Interview, _ transcript: Transcript) -> String? {
-        let (played, toEnd) = interview.listening(to: transcript)
-        if toEnd { return String(localized: "all played") }
-        guard played >= 1 else { return nil }
-        return String(localized: "\(Style.clock(played, duration: transcript.duration)) played")
     }
 
     /// "37 %", as the language writes it, of work still running: rounded down and at most 99 %, so it never says 100 %

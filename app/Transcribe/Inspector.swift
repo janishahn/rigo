@@ -220,8 +220,7 @@ struct ReviewPanel: View {
         if !terms.isEmpty {
             Section("Dictionary Terms") {
                 ForEach(terms, id: \.self) { term in
-                    Text("\(term) (\(DictionaryPanel.found(term, in: transcript, items: items) ?? String(localized: "none left")))")
-                        .tag(ReviewFilter.term(term))
+                    Text("\(term) (\(count(.term(term))))").tag(ReviewFilter.term(term))
                 }
             }
         }
@@ -312,6 +311,7 @@ struct DictionaryPanel: View {
                     ForEach(terms, id: \.self) { term in
                         HStack {
                             let found = found(term, in: transcript, items: items)
+                            let toCheck = transcript.map { DictionaryPanel.counts(term, in: $0, items: items).toCheck } ?? 0
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(term).lineLimit(1).truncationMode(.middle)
                                 // A line kept for what the term found, so the row keeps its height when that comes or goes.
@@ -324,6 +324,13 @@ struct DictionaryPanel: View {
                                     HStack {
                                         label
                                         Spacer()
+                                        // As the sidebar counts an interview's words to check.
+                                        if toCheck > 0 {
+                                            Text("\(toCheck)")
+                                                .foregroundStyle(.secondary)
+                                                .monospacedDigit()
+                                                .accessibilityLabel("\(toCheck) words to check")
+                                        }
                                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
                                     }
                                     .contentShape(Rectangle())
@@ -372,25 +379,19 @@ struct DictionaryPanel: View {
         editor.transcriptView?.review(paragraph: first.paragraph, mark: first.mark)
     }
 
-    /// What the term found in the open transcript, or that it is being looked for; nil when there is nothing to say.
+    /// The words the term corrected in the open transcript, or that it is being looked for; nil when there is nothing
+    /// to say. Its words to check are counted at the row's end.
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
         guard let transcript else { return nil }
         guard transcript.judgedTerms.contains(term) else { return checking ? String(localized: "Looking for it…") : nil }
-        return Self.found(term, in: transcript, items: items)
+        let corrected = Self.counts(term, in: transcript, items: items).corrected
+        return corrected > 0 ? String(localized: "\(corrected) corrected") : nil
     }
 
-    /// "2 to check · 5 corrected · 1 dismissed", counted from what Review shows; nil without any.
-    static func found(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> String? {
+    /// The term's words to check and its corrections, counted from what Review shows.
+    static func counts(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> (toCheck: Int, corrected: Int) {
         let shown = items.filter { ReviewFilter.term(term).shows($0.mark, in: transcript) }
         let toCheck = shown.filter(\.mark.needsCheck).count
-        let dismissed = transcript.matches.filter {
-            $0.source == .dictionary && $0.term == term && $0.state == .dismissed
-        }.count
-        let parts = [
-            toCheck > 0 ? String(localized: "\(toCheck) to check") : nil,
-            shown.count > toCheck ? String(localized: "\(shown.count - toCheck) corrected") : nil,
-            dismissed > 0 ? String(localized: "\(dismissed) dismissed") : nil,
-        ].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return (toCheck, shown.count - toCheck)
     }
 }

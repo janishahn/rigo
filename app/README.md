@@ -194,10 +194,9 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L skip
   3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from there. The
   play button by a paragraph's time, shown under the pointer, plays that paragraph.
-- The sidebar says how much of each recording has played ("1:30 played", then "all played"). The marks find only a
-  part of the wrong words, so a careful check means listening to all of it. A project opens on the interview shown
-  last, with the caret and the playhead where they were; that place is kept in the app's settings rather than in the
-  project.
+- The sidebar counts each interview's words left to check. A project opens on the interview shown last, with the
+  caret and the playhead where they were and a pencil tick in the margin there; that place is kept in the app's
+  settings rather than in the project.
 - Find in Project… (⇧⌘F), the field above the sidebar, finds text in all of the project's transcripts as they read,
   ignoring case, and the sidebar lists the places by interview. Choosing one shows it in its transcript while the
   keyboard stays in the list, so ↓ goes on to the next and ⌘↩ plays from it. `rigo search` finds the same.

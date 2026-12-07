@@ -29,8 +29,6 @@ final class EditorModel {
     var checking: (paragraph: Int, mark: Mark)?
     /// Set to have the header's title field take the keyboard with its text selected, as renaming the interview asks.
     var focusesTitle = false
-    /// Where the transcript's text starts, from the pane's leading edge, which the interview's name starts on too.
-    var textLeading: CGFloat = Space.xl
     /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
     /// seconds.
     private(set) var notice: String?
@@ -161,9 +159,9 @@ struct EditorView: View {
                     isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
                     .overlay(alignment: .top) {
                         if showsOriginal {
-                            // A status of the page, not an action.
+                            // A status of the page, not an action; the lock says it cannot be edited.
                             // ast-grep-ignore: title-case
-                            Label("Original transcript · read-only", systemImage: "text.badge.checkmark")
+                            Label("Original transcript", systemImage: "lock")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, Space.row).padding(.vertical, Space.xs)
@@ -240,7 +238,7 @@ struct EditorView: View {
                     .focusedValue(\.textField, true)
                     .accessibilityLabel("Interview name")
             }
-            // Reads as a field under the pointer, around the name so the name stays on the text's edge.
+            // Reads as a field under the pointer, around the name so the name stays where it is.
             .background(
                 hoveringTitle ? Color.primary.opacity(0.05) : .clear,
                 in: RoundedRectangle(cornerRadius: 6).inset(by: -Space.xs))
@@ -291,9 +289,7 @@ struct EditorView: View {
             smoothing(transcript)
         }
         .task(id: id) { german = transcript.language == .german }
-        // The name starts on the text's left edge, and moves with it as the window's width changes.
-        .padding(.leading, editor.textLeading)
-        .padding(.trailing, Space.xl)
+        .padding(.horizontal, Space.xl)
         .padding(.top, Space.m)
         .padding(.bottom, Space.row)
     }
@@ -317,24 +313,35 @@ struct EditorView: View {
         if transcript.smoothing == nil, german {
             HStack(spacing: Space.s) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
-                    // As wide as the step's widest form below an hour left, so the speakers keep their room while
-                    // it counts; an hour or more ends in an ellipsis. The time left is reserved once it is shown.
+                    // As wide as the step's widest form, so the speakers keep their room while it counts.
                     let widest: Pipeline.Stage = switch job.stage {
                     case .downloadingSmoothing: .downloadingSmoothing(0.88)
-                    case .smoothing(.some): .smoothing(0.88)
                     default: job.stage
                     }
-                    Text(smoothingStep(widest, secondsLeft: job.secondsLeft.map { _ in 59 * 60 }))
+                    Text(smoothingStep(widest))
                         .hidden()
                         .accessibilityHidden(true)
                         .overlay(alignment: .trailing) {
-                            Text(smoothingStep(job.stage, secondsLeft: job.secondsLeft)).lineLimit(1)
+                            Text(smoothingStep(job.stage)).lineLimit(1)
                         }
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     if let fraction = job.stage.fraction {
                         ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
                     } else {
                         ProgressView().controlSize(.mini)
+                    }
+                    // The time left after the ring, in room kept from the start, as wide as below an hour, so the ring
+                    // stays put when the estimate comes; an hour or more ends in an ellipsis.
+                    if case .smoothing(.some) = job.stage {
+                        Text("about \(ProgressDetail.remaining(59 * 60)) left")
+                            .hidden()
+                            .accessibilityHidden(true)
+                            .overlay(alignment: .leading) {
+                                if let secondsLeft = job.secondsLeft {
+                                    Text("about \(ProgressDetail.remaining(secondsLeft)) left").lineLimit(1)
+                                }
+                            }
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Button("Stop") { transcriber.stopSmoothing(id) }
                         .buttonStyle(.accessoryBar)
@@ -362,14 +369,14 @@ struct EditorView: View {
         }
     }
 
-    private func smoothingStep(_ stage: Pipeline.Stage, secondsLeft: Double?) -> String {
+    /// The smoothing's step: the download's percent of its size, Smoothing, whose ring shows how far it is, or the model
+    /// it loads.
+    private func smoothingStep(_ stage: Pipeline.Stage) -> String {
         switch stage {
         case .downloadingSmoothing(let fraction):
-            return String(localized: "Downloading the model") + " · "
-                + String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
-        case .smoothing(let fraction?):
-            let left = secondsLeft.map { " · " + String(localized: "about \(ProgressDetail.remaining($0)) left") } ?? ""
-            return String(localized: "Smoothing") + " · " + ProgressDetail.percent(fraction) + left
+            return String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
+        case .smoothing(.some):
+            return String(localized: "Smoothing")
         default:
             return String(localized: "Loading the smoothing model…")
         }

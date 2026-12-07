@@ -1,0 +1,28 @@
+id: no-dot-separator
+valid:
+  - |
+    Text("\(length) in \(count) interviews")
+  - |
+    // "3:54 · 2 speakers" was the old line; comments are free.
+    Text(state.text)
+  - |
+    HStack {
+        Text(found.speaker)
+        Spacer()
+        Text(Style.clock(found.time, duration: duration))
+    }
+invalid:
+  - |
+    Text("\(Style.clock(time, duration: duration)) · \(speaker)")
+  - |
+    Text(verbatim: " · " + ProgressDetail.percent(fraction))
+  - |
+    let line = parts.joined(separator: " · ")
+  - |
+    let tip = String(localized: "Smoothed · was: \(before)")
+  - |
+    let s = """
+        Done · 2 speakers
+        """
+  - |
+    let s = #"Done · \#(n) speakers"#
