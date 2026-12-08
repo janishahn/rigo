@@ -743,7 +743,8 @@ struct ProgressDetail: View {
             // A transcription that starts again draws its picture again, with the settings it runs with.
             if stage == .preparing, job.draft == nil {
                 drawn = nil
-                downloads = Self.missingModels(cohere: job.cohere, cleanup: job.cleanup)
+                // A line the queued page kept stays, though another job has downloaded the models since.
+                downloads = downloads || Self.missingModels(cohere: job.cohere, cleanup: job.cleanup)
             }
         }
         .onChange(of: job?.draft != nil, initial: true) { _, drafted in
@@ -792,6 +793,8 @@ struct ProgressDetail: View {
     /// Keeps who speaks when and the words to check of a transcript, coloured as the project will colour it.
     private func draw(_ transcript: Transcript) {
         var transcript = transcript
+        // The draft's clear dictionary matches are accepted when it is stored, so they are no words to check.
+        transcript.acceptClearMatches()
         if transcript.speakerColors.isEmpty { transcript.speakerColors = Palette.colors(for: transcript.speakerCount) }
         drawn = (transcript.speakerSpans, transcript.review.filter(\.mark.needsCheck).map { ($0.time, $0.mark.kind) })
     }
