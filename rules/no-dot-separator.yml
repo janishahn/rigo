@@ -1,0 +1,20 @@
+id: no-dot-separator
+language: swift
+severity: error
+message: A middle dot joins two facts in one label; one label says one thing.
+note: >-
+  Give the second fact its own place (a trailing value in the row, a line or tooltip of its own, a glyph), connect
+  the parts with real words ("from", "in", "on"), or drop it where the window already shows it. A comma or slash
+  standing in for the dot is no better, and restructuring a label adds no words that weren't there. See Copy in
+  app/DESIGN.md.
+files:
+  - app/Transcribe/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+rule:
+  any:
+    - kind: line_string_literal
+    - kind: multi_line_string_literal
+    - kind: raw_string_literal
+  regex: "·"

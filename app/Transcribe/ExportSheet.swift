@@ -3,8 +3,8 @@ import SwiftUI
 import TranscribeKit
 import UniformTypeIdentifiers
 
-/// The export sheet: a format, transcription rules or which paragraphs get their time,
-/// optionally every transcribed interview at once, and the start of the file as a preview.
+/// The export sheet: a format, transcription rules or which paragraphs get their time, optionally every transcribed
+/// interview at once, and the start of the file as a preview on the transcript's paper.
 struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
@@ -16,99 +16,128 @@ struct ExportSheet: View {
     @AppStorage("exportTurnTimes") private var turnTimes = true
     @State private var all = false
 
+    /// The speaker who interviews, of those who speak now: a role stays with a speaker whose words all went to others.
+    private static func interviewer(in transcript: Transcript) -> Int? {
+        Set(transcript.speakers).sorted().first { $0 < transcript.roles.count && transcript.roles[$0] == .interviewer }
+    }
+
     var body: some View {
         let project = document.project
         let transcribed = project.interviews.filter { project.transcripts[$0.id] != nil }
+        let interview = project.interviews.first { $0.id == id }
+        // All of them only while there are others: the toggle goes when an agent removes them.
+        let all = self.all && transcribed.count > 1
+        // Subtitles carry their own times and follow no rules: the options stay, disabled, so the sheet keeps its height.
+        let subtitles = format == .subtitles
+        let ruled = ruleSet != .none && !subtitles
+        // Of the interviews written, those whose files keep a name under the rules.
+        let named = all && ruled ? transcribed.count(where: { project.transcripts[$0.id].map(Export.keepsNames) == true }) : 0
         VStack(alignment: .leading, spacing: Space.l) {
-            Text("Export \(project.interviews.first { $0.id == id }?.title ?? "")")
-                .font(.headline)
-            HStack(alignment: .top, spacing: Space.xl) {
-                List(selection: Binding(get: { format }, set: { if let new = $0 { format = new } })) {
-                    ForEach(Export.Format.allCases, id: \.self) { format in
-                        VStack(alignment: .leading, spacing: Space.xxs) {
-                            Text(Self.name(format))
-                            Text(Self.detail(format)).font(.caption).foregroundStyle(.secondary)
+            Group {
+                if all { Text("Export \(transcribed.count) Interviews") } else { Text("Export \(interview?.title ?? "")") }
+            }
+            .font(.headline)
+            .lineLimit(1)
+            // Pop-up buttons, as wide as their longest choice, so no choice is cut off in either language.
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
+                GridRow {
+                    // As wide as the labels below, so the choices stay put when the rules change the third row.
+                    ZStack(alignment: .leading) {
+                        Text("Timestamps").hidden()
+                        Text("Turns").hidden()
+                        Text("Format")
+                    }
+                    .foregroundStyle(.secondary)
+                    Picker("Format", selection: $format) {
+                        ForEach(Export.Format.allCases, id: \.self) { format in
+                            Text("\(Text(Self.name(format))) (\(Text(Self.detail(format))))").tag(format)
                         }
-                        .padding(.vertical, Space.xxs)
-                        .tag(format)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                GridRow {
+                    Text("Rules").foregroundStyle(.secondary)
+                    Picker("Rules", selection: $ruleSet) {
+                        Text("None").tag(RuleSet.none)
+                        Text("Dresing & Pehl").tag(RuleSet.dresingPehl)
+                        Text("Kuckartz & Rädiker").tag(RuleSet.kuckartz)
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(subtitles)
+                }
+                GridRow {
+                    (ruleSet == .dresingPehl ? Text("Turns") : Text("Timestamps")).foregroundStyle(.secondary)
+                    // Each rule set's option in the place of the pop-up, which keeps its height, so the sheet keeps its
+                    // height when the rules change.
+                    ZStack(alignment: .leading) {
+                        Picker("Timestamps", selection: $timestamps) {
+                            Text("Paragraph").tag(Export.Timestamps.paragraph)
+                            Text("Turn").tag(Export.Timestamps.turn)
+                            Text("None").tag(Export.Timestamps.none)
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .disabled(subtitles)
+                        .opacity(ruleSet == .none ? 1 : 0)
+                        .allowsHitTesting(ruleSet == .none)
+                        .accessibilityHidden(ruleSet != .none)
+                        switch ruleSet {
+                        case .none: EmptyView()
+                        case .dresingPehl: Toggle("Numbered for citation", isOn: $numbers).disabled(subtitles)
+                        case .kuckartz: Toggle("At the end of each turn", isOn: $turnTimes).disabled(subtitles)
+                        }
                     }
                 }
-                .listStyle(.sidebar)
-                .scrollDisabled(true)
-                .frame(width: 180, height: 250)
-                VStack(alignment: .leading, spacing: Space.m) {
-                    // Subtitles carry their own times and follow no rules. The options stay laid out, so the sheet keeps
-                    // its height.
-                    let subtitles = format == .subtitles
-                    Group {
-                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
-                            GridRow {
-                                // As wide as the labels below, so the choices stay put when the row below changes.
-                                ZStack(alignment: .leading) {
-                                    Text("Timestamps").hidden()
-                                    Text("Turns").hidden()
-                                    Text("Rules")
-                                }
-                                .foregroundStyle(.secondary)
-                                Picker("Rules", selection: $ruleSet) {
-                                    Text("None").tag(RuleSet.none)
-                                    Text("Dresing & Pehl").tag(RuleSet.dresingPehl)
-                                    Text("Kuckartz & Rädiker").tag(RuleSet.kuckartz)
-                                }
-                                .labelsHidden()
-                            }
-                            switch ruleSet {
-                            case .none:
-                                GridRow {
-                                    Text("Timestamps").foregroundStyle(.secondary)
-                                    Picker("Timestamps", selection: $timestamps) {
-                                        Text("Paragraph").tag(Export.Timestamps.paragraph)
-                                        Text("Turn").tag(Export.Timestamps.turn)
-                                        Text("None").tag(Export.Timestamps.none)
-                                    }
-                                    .labelsHidden()
-                                }
-                            case .dresingPehl:
-                                GridRow {
-                                    Text("Turns").foregroundStyle(.secondary)
-                                    Toggle("Numbered for citation", isOn: $numbers)
-                                }
-                            case .kuckartz:
-                                GridRow {
-                                    Text("Timestamps").foregroundStyle(.secondary)
-                                    Toggle("At the end of each turn", isOn: $turnTimes)
-                                }
-                            }
+                // Who interviews in the interview the preview shows, which the rules' labels follow; not for all of
+                // them, as it changes this one only.
+                if let transcript = project.transcripts[id] {
+                    GridRow {
+                        Text("Interviewer").foregroundStyle(.secondary)
+                        Picker("Interviewer", selection: Binding(get: { Self.interviewer(in: transcript) }, set: setInterviewer)) {
+                            Text("Nobody").tag(Int?.none)
+                            // Who speaks now: a speaker whose words all went to others is not offered.
+                            ForEach(Set(transcript.speakers).sorted(), id: \.self) { Text(transcript.speakerName($0)).tag(Int?.some($0)) }
                         }
-                        .pickerStyle(.radioGroup)
-                        .horizontalRadioGroupLayout()
-                        if ruleSet != .none, document.project.transcripts[id]?.roles.contains(.interviewer) == false {
-                            Text("No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .disabled(!ruled || all)
                     }
-                    .opacity(subtitles ? 0 : 1)
-                    .disabled(subtitles)
-                    .accessibilityHidden(subtitles)
-                    if transcribed.count > 1 {
+                }
+                if transcribed.count > 1 {
+                    GridRow {
+                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                         Toggle("All \(transcribed.count) transcribed interviews", isOn: $all)
                     }
-                    ScrollView {
-                        Text(preview)
-                            .font(.system(.caption, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Space.s)
-                    }
-                    .frame(height: 180)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
-                    .accessibilityLabel("Preview")
                 }
             }
+            .pickerStyle(.menu)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                // The file the preview shows, also when all of them are exported.
+                Text(interview.map { Self.fileName(of: $0, as: format) } ?? "")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                ScrollView {
+                    Text(preview)
+                        .font(format == .word ? .body : .system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.m)
+                }
+                .frame(height: 260)
+                .background(Color(nsColor: Palette.paper), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
+                .accessibilityLabel("Preview")
+            }
             HStack {
+                // What exporting does to the files of interviews nobody interviews in, beside the button that does it.
+                if named > 0 {
+                    Text("Names stay in \(named) interviews.")
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -117,14 +146,51 @@ struct ExportSheet: View {
             }
         }
         .padding(Space.xl)
-        .frame(width: 680)
+        .frame(width: 600)
     }
 
-    /// The file's first lines; a Word file shows its text.
-    private var preview: String {
-        guard let transcript = document.project.transcripts[id] else { return "" }
-        return Export.text(of: transcript, as: format, timestamps: timestamps, rules: rules)
-            .split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n")
+    /// The file's start: for Word its text with each speaker's line or label in bold, as `data(of:)` lays it out.
+    private var preview: AttributedString {
+        guard let transcript = document.project.transcripts[id] else { return AttributedString() }
+        guard format == .word else {
+            return AttributedString(Export.text(of: transcript, as: format, timestamps: timestamps, rules: rules)
+                .split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n"))
+        }
+        let bold = AttributeContainer().inlinePresentationIntent(.stronglyEmphasized)
+        var out = AttributedString()
+        if let rules {
+            for turn in Export.turns(of: transcript, rules: rules).prefix(8) {
+                out += AttributedString(turn.number.map { "\($0)\t" } ?? "")
+                out += AttributedString(turn.label, attributes: bold)
+                out += AttributedString(" \(turn.text)\n\n")
+            }
+        } else {
+            for paragraph in Export.paragraphs(of: transcript, rules: nil).prefix(8) {
+                if let heading = Export.heading(of: paragraph, timestamps: timestamps) {
+                    out += AttributedString(heading + "\n", attributes: bold)
+                }
+                out += AttributedString(paragraph.text + "\n\n")
+            }
+        }
+        return out
+    }
+
+    /// Makes a speaker the interviewer, as the speaker's popover does, or nobody; undo takes it back.
+    private func setInterviewer(_ speaker: Int?) {
+        guard let transcript = document.project.transcripts[id] else { return }
+        let change: Change
+        if let speaker {
+            change = .speaker(speaker, name: nil, color: nil, interviewer: true)
+        } else if let interviewer = Self.interviewer(in: transcript) {
+            change = .speaker(interviewer, name: nil, color: nil, interviewer: false)
+        } else {
+            return
+        }
+        // The undo manager of the project window this sheet is on, which marks the document edited; the sheet's window
+        // has its own.
+        let window = NSApp.keyWindow?.sheetParent
+        _ = try? document.apply(
+            change, to: id, by: .user, undoManager: window.flatMap(NSDocumentController.shared.document(for:))?.undoManager)
     }
 
     private enum RuleSet: String {
@@ -161,16 +227,25 @@ struct ExportSheet: View {
         panel.prompt = String(localized: "Export")
         panel.message = String(localized: "Choose a folder for \(files.count) files.")
         guard panel.runModal() == .OK, let folder = panel.url else { return }
+        var written: [URL] = []
         for file in files {
-            write(file.transcript, to: Self.unused(folder.appending(path: file.name)), format: format, timestamps: timestamps, rules: rules)
+            let url = Self.unused(folder.appending(path: file.name))
+            if write(file.transcript, to: url, format: format, timestamps: timestamps, rules: rules) { written.append(url) }
         }
+        // Finder shows the files under the names they got.
+        if !written.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(written) }
     }
 
-    private func write(_ transcript: Transcript, to url: URL, format: Export.Format, timestamps: Export.Timestamps, rules: Export.Rules?) {
+    @discardableResult
+    private func write(_ transcript: Transcript, to url: URL, format: Export.Format, timestamps: Export.Timestamps, rules: Export.Rules?)
+        -> Bool
+    {
         do {
             try Self.data(of: transcript, as: format, timestamps: timestamps, rules: rules).write(to: url)
+            return true
         } catch {
             NSAlert(error: error).runModal()
+            return false
         }
     }
 
@@ -212,7 +287,7 @@ struct ExportSheet: View {
     static func name(_ format: Export.Format) -> LocalizedStringResource {
         switch format {
         case .word: "Word"
-        case .text: "Plain text"
+        case .text: "Plain Text"
         case .subtitles: "Subtitles"
         }
     }

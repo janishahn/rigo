@@ -127,16 +127,16 @@ private struct TranscriptionSettings: View {
         Section("Transcription") {
             Toggle(isOn: $cohere) {
                 Text("Transcribe unclear passages again with a larger model")
-                Text("\(ProgressDetail.size(ProgressDetail.cohereMegabytes)) download, about \(cohereMemory) of memory.")
+                Text("Downloads \(ProgressDetail.size(ProgressDetail.cohereMegabytes)) and needs about \(cohereMemory) of memory.")
             }
             Toggle(isOn: $cleanup) {
                 Text("Remove fillers and repetitions")
-                Text("\(ProgressDetail.size(ProgressDetail.cleanupMegabytes)) download. German only.")
+                Text("Downloads \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)). Works only on German transcripts.")
             }
             Toggle(isOn: $smooth) {
                 Text("Smooth the wording with a language model")
                 Text(
-                    "\(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) download, about \(smoothingTime) per hour. German only; can change the meaning."
+                    "Downloads \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) and takes about \(smoothingTime) per hour of recording. Works only on German transcripts and can change the meaning."
                 )
             }
         }
@@ -157,11 +157,15 @@ private struct UpdateSettings: View {
                 }
             } else {
                 LabeledContent {
-                    if updater.state == .checking || updater.state == .unchecked {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Button("Check Now") { Task { await updater.check() } }
-                    }
+                    // The button keeps its place while the check runs, so the row keeps its height.
+                    let checking = updater.state == .checking || updater.state == .unchecked
+                    Button("Check Now") { Task { await updater.check() } }
+                        .opacity(checking ? 0 : 1)
+                        .disabled(checking)
+                        .accessibilityHidden(checking)
+                        .overlay(alignment: .trailing) {
+                            if checking { ProgressView().controlSize(.small) }
+                        }
                 } label: {
                     UpdateStatus(updater: updater)
                 }

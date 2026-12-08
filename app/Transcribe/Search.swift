@@ -81,7 +81,7 @@ struct SearchResults: View {
                     HStack {
                         Text(interview.title).lineLimit(1).truncationMode(.middle)
                         Spacer()
-                        Text(found.count, format: .number).monospacedDigit()
+                        Text(found.count, format: .number).monospacedDigit().padding(.trailing, Space.row)
                     }
                 }
             }
@@ -91,7 +91,11 @@ struct SearchResults: View {
         .overlay {
             if interviews.isEmpty { ContentUnavailableView.search(text: query) }
         }
-        .onChange(of: query, initial: true) { search() }
+        .onChange(of: query, initial: true) {
+            // A place found again under the new query is chosen anew, which shows it again.
+            selected = nil
+            search()
+        }
         .onChange(of: document.project.transcripts) { search() }
         .onChange(of: selected) { _, id in
             guard let place = found.values.joined().first(where: { $0.id == id }) else { return }
@@ -111,14 +115,25 @@ struct FoundRow: View {
     let duration: TimeInterval
 
     var body: some View {
+        // A long word, such as a link, would fill the two lines and leave the found text out: the row keeps the
+        // whole words of the last 30 characters, or their end when one word is longer.
+        let tail = found.before.suffix(30)
+        let words = found.before.suffix(31).drop { $0 != " " }.drop { $0 == " " }
+        let before = found.before.count <= 30 ? found.before : "…" + String(words.isEmpty ? tail : words)
         VStack(alignment: .leading, spacing: Space.xxs) {
-            Text("\(found.before)\(Text(found.text[found.range]).bold())\(found.after)")
+            Text("\(before)\(Text(found.text[found.range]).bold())\(found.after)")
                 .lineLimit(2)
-            Text("\(Style.clock(found.time, duration: duration)) · \(found.speaker)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .lineLimit(1)
+            // The time at the line's end, as a list row puts a date.
+            HStack(spacing: Space.s) {
+                Text(found.speaker)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Text(Style.clock(found.time, duration: duration))
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .padding(.vertical, Space.xxs)
     }

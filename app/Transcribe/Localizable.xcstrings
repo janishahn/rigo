@@ -36,16 +36,6 @@
         }
       }
     },
-    "%@ played": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ angehört"
-          }
-        }
-      }
-    },
     "%@ played.": {
       "localizations": {
         "de": {
@@ -56,75 +46,12 @@
         }
       }
     },
-    "%@ · %@": {
-      "shouldTranslate": false
-    },
-    "%@ · %lld speakers": {
+    "From the dictionary": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ · %#@n@"
-          },
-          "substitutions": {
-            "n": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg Person"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg Personen"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ · %#@n@"
-          },
-          "substitutions": {
-            "n": {
-              "argNum": 2,
-              "formatSpecifier": "lld",
-              "variations": {
-                "plural": {
-                  "one": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg speaker"
-                    }
-                  },
-                  "other": {
-                    "stringUnit": {
-                      "state": "translated",
-                      "value": "%arg speakers"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%@ · from the dictionary": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ · aus dem Wörterbuch"
+            "value": "Aus dem Wörterbuch"
           }
         }
       }
@@ -185,26 +112,16 @@
         }
       }
     },
-    "%lld dismissed": {
+    "%@ in %lld interviews": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld verworfen"
-          }
-        }
-      }
-    },
-    "%lld interviews · %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%#@n@ · %2$@"
+            "value": "%1$@ in %#@n@"
           },
           "substitutions": {
             "n": {
-              "argNum": 1,
+              "argNum": 2,
               "formatSpecifier": "lld",
               "variations": {
                 "plural": {
@@ -228,11 +145,11 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%#@n@ · %2$@"
+            "value": "%1$@ in %#@n@"
           },
           "substitutions": {
             "n": {
-              "argNum": 1,
+              "argNum": 2,
               "formatSpecifier": "lld",
               "variations": {
                 "plural": {
@@ -255,15 +172,8 @@
         }
       }
     },
-    "%lld to check": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld zu prüfen"
-          }
-        }
-      }
+    "%lld": {
+      "shouldTranslate": false
     },
     "%lld words to check": {
       "localizations": {
@@ -314,12 +224,12 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "%@ download, about %@ of memory.": {
+    "Downloads %@ and needs about %@ of memory.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download, etwa %@ Arbeitsspeicher."
+            "value": "Lädt %@ herunter und braucht etwa %@ Arbeitsspeicher."
           }
         }
       }
@@ -334,6 +244,36 @@
         }
       }
     },
+    "Check Others (%lld)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere prüfen (%lld)"
+          }
+        }
+      }
+    },
+    "Or [choose a file…](transcribe:choose)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder [eine Datei auswählen …](transcribe:choose)"
+          }
+        }
+      }
+    },
+    "Or [choose files…](transcribe:choose)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder [Dateien auswählen …](transcribe:choose)"
+          }
+        }
+      }
+    },
     "Couldn’t smooth": {
       "localizations": {
         "de": {
@@ -344,12 +284,62 @@
         }
       }
     },
+    "Deletes its dictionary; the recording file stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht sein Wörterbuch; die Aufnahmedatei bleibt."
+          }
+        }
+      }
+    },
+    "Download and Smooth": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laden und glätten"
+          }
+        }
+      }
+    },
     "Downloading the smoothing model": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Download des Glättungsmodells"
+          }
+        }
+      }
+    },
+    "Downloads %@ once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt einmalig %@."
+          }
+        }
+      }
+    },
+    "Export %lld Interviews": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Interviews exportieren"
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
           }
         }
       }
@@ -380,6 +370,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Modell zum Glätten wird geladen …"
+          }
+        }
+      }
+    },
+    "Names stay in %lld interviews.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Interview bleiben Namen erhalten."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Interviews bleiben Namen erhalten."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Names stay in %lld interview."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Names stay in %lld interviews."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Nobody": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand"
           }
         }
       }
@@ -494,16 +534,6 @@
         }
       }
     },
-    "Smoothed · was: %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geglättet · vorher: %@"
-          }
-        }
-      }
-    },
     "Smoothing": {
       "localizations": {
         "de": {
@@ -520,26 +550,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glättungen (%lld)"
-          }
-        }
-      }
-    },
-    "Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glättet die Formulierungen mit einem Sprachmodell, das den Sinn ändern kann. Nimm Änderungen unter „Prüfen“ > „Glättungen“ zurück; Absätze, die du korrigiert hast, bleiben, wie sie sind."
-          }
-        }
-      }
-    },
-    "Or [choose files…](transcribe:choose)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder [Dateien auswählen …](transcribe:choose)"
           }
         }
       }
@@ -650,6 +660,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle %lld transkribierten Interviews"
+          }
+        }
+      }
+    },
+    "The recording isn’t where it was.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufnahme ist nicht mehr dort, wo sie war."
           }
         }
       }
@@ -824,22 +844,22 @@
         }
       }
     },
+    "Change Speaker Color": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbänderung"
+          }
+        }
+      }
+    },
     "Looking for dictionary terms": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Suche nach Wörterbuchbegriffen"
-          }
-        }
-      }
-    },
-    "Comparing with Apple’s recognizer": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abgleich mit Apples Erkennung"
           }
         }
       }
@@ -880,16 +900,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Füllwörter und Wiederholungen entfernen"
-          }
-        }
-      }
-    },
-    "Cleaning up": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bereinigung"
           }
         }
       }
@@ -1014,22 +1024,22 @@
         }
       }
     },
-    "Dictionary · clear match": {
+    "Clear match from the dictionary": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wörterbuch · eindeutiger Treffer"
+            "value": "Eindeutiger Treffer aus dem Wörterbuch"
           }
         }
       }
     },
-    "Dictionary · likely match": {
+    "Likely match from the dictionary": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wörterbuch · wahrscheinlicher Treffer"
+            "value": "Wahrscheinlicher Treffer aus dem Wörterbuch"
           }
         }
       }
@@ -1074,46 +1084,6 @@
         }
       }
     },
-    "Done · %lld speakers": {
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Fertig · %lld Person"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Fertig · %lld Personen"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Done · %lld speaker"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Done · %lld speakers"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Download": {
       "localizations": {
         "de": {
@@ -1130,16 +1100,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Download des Bereinigungsmodells"
-          }
-        }
-      }
-    },
-    "Downloading the model": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download des Modells"
           }
         }
       }
@@ -1180,16 +1140,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahmen hier ablegen"
-          }
-        }
-      }
-    },
-    "Select an interview to see its dictionary.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle ein Interview, um sein Wörterbuch zu sehen."
           }
         }
       }
@@ -1454,9 +1404,6 @@
         }
       }
     },
-    "Interviews": {
-      "shouldTranslate": false
-    },
     "Transcription failed: %@": {
       "localizations": {
         "de": {
@@ -1533,16 +1480,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lacherkennung"
-          }
-        }
-      }
-    },
-    "Loading Cohere Transcribe": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laden von Cohere Transcribe"
           }
         }
       }
@@ -1647,16 +1584,6 @@
         }
       }
     },
-    "Or [choose a file…](transcribe:choose)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oder [eine Datei auswählen …](transcribe:choose)"
-          }
-        }
-      }
-    },
     "Moss": {
       "localizations": {
         "de": {
@@ -1710,16 +1637,6 @@
         }
       }
     },
-    "Next": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weiter"
-          }
-        }
-      }
-    },
     "Next Word to Check": {
       "localizations": {
         "de": {
@@ -1756,16 +1673,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts mehr zu prüfen."
-          }
-        }
-      }
-    },
-    "No speaker is set as Interviewer, so names stay. Click a name in the transcript to set one.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine Person ist als Interviewer festgelegt, daher bleiben die Namen. Klicke im Transkript auf einen Namen, um eine festzulegen."
           }
         }
       }
@@ -1880,12 +1787,12 @@
         }
       }
     },
-    "Original transcript · read-only": {
+    "Original transcript": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ursprüngliches Transkript · schreibgeschützt"
+            "value": "Ursprüngliches Transkript"
           }
         }
       }
@@ -1923,7 +1830,7 @@
         }
       }
     },
-    "Plain text": {
+    "Plain Text": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -2534,7 +2441,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Personenerkennung"
+            "value": "Personen unterscheiden"
           }
         }
       }
@@ -2554,7 +2461,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vollständig angehört."
+            "value": "Alles angehört."
           }
         }
       }
@@ -2565,16 +2472,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installieren fehlgeschlagen: %@"
-          }
-        }
-      }
-    },
-    "The recording isn’t where it was. Remove the interview and add the recording again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Aufnahme ist nicht mehr dort, wo sie war. Entferne das Interview und füge die Aufnahme erneut hinzu."
           }
         }
       }
@@ -2615,26 +2512,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transkribiert."
-          }
-        }
-      }
-    },
-    "Transcribing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkription"
-          }
-        }
-      }
-    },
-    "Transcribing unclear passages again": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Transkription unklarer Stellen"
           }
         }
       }
@@ -2789,12 +2666,12 @@
         }
       }
     },
-    "Waiting · starts after %@": {
+    "Waiting for “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wartet · beginnt nach %@"
+            "value": "Wartet auf „%@“"
           }
         }
       }
@@ -2852,55 +2729,8 @@
         }
       }
     },
-    "all played": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "vollständig angehört"
-          }
-        }
-      }
-    },
-    "estimating the time left…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restzeit wird geschätzt …"
-          }
-        }
-      }
-    },
-    "finishing…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "wird abgeschlossen …"
-          }
-        }
-      }
-    },
-    "nothing to check": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nichts zu prüfen"
-          }
-        }
-      }
-    },
-    "none left": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "keine mehr"
-          }
-        }
-      }
+    "%@ (%lld)": {
+      "shouldTranslate": false
     },
     "“%@” can’t be played: %@": {
       "localizations": {
@@ -3208,22 +3038,22 @@
         }
       }
     },
-    "%@ download. German only.": {
+    "Downloads %@. Works only on German transcripts.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download. Nur Deutsch."
+            "value": "Lädt %@ herunter. Wirkt nur auf deutsche Transkripte."
           }
         }
       }
     },
-    "%@ download, about %@ per hour. German only; can change the meaning.": {
+    "Downloads %@ and takes about %@ per hour of recording. Works only on German transcripts and can change the meaning.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Download, etwa %@ pro Stunde. Nur Deutsch; kann den Sinn ändern."
+            "value": "Lädt %@ herunter und braucht etwa %@ pro Stunde Aufnahme. Wirkt nur auf deutsche Transkripte und kann den Sinn ändern."
           }
         }
       }
@@ -3244,6 +3074,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Updates automatisch laden"
+          }
+        }
+      }
+    },
+    "Recognizing words": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter erkennen"
+          }
+        }
+      }
+    },
+    "Removing fillers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füllwörter entfernen"
+          }
+        }
+      }
+    },
+    "Downloading Cohere Transcribe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download von Cohere Transcribe"
           }
         }
       }

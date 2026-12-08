@@ -358,20 +358,16 @@ public enum Judge {
         let globalFrameOffset: Int
     }
 
-    /// The encoder windows of one transcription, collected from FluidAudio's workers: their features where
-    /// `keepingFeatures`, and where each window of the recording ends.
+    /// The encoder windows of one transcription, collected from FluidAudio's workers: their features, and where each
+    /// window of the recording ends.
     final class Windows: Sendable {
         private let all = Mutex<[Window]>([])
         private let allEnds = Mutex<[Double]>([])
-        let keepingFeatures: Bool
-
-        init(keepingFeatures: Bool = true) { self.keepingFeatures = keepingFeatures }
 
         func add(_ w: EncoderWindow) {
             precondition(w.contextFrames == 0, "mel context windows are not supported")
             let end = Double(w.globalFrameOffset + w.frames) * Judge.frameSeconds
             if !w.seamRepair { allEnds.withLock { $0.append(end) } }
-            guard keepingFeatures else { return }
             let window = Window(
                 features: w.features.map { Feature($0) }, frames: w.frames, globalFrameOffset: w.globalFrameOffset)
             all.withLock { $0.append(window) }

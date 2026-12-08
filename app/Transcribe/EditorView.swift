@@ -25,6 +25,10 @@ final class EditorModel {
     /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through the words to check otherwise.
     var reviewFilter = ReviewFilter.toCheck
     var reviewShown = false
+    /// The mark whose check is open, which Review shows selected.
+    var checking: (paragraph: Int, mark: Mark)?
+    /// Set to have the header's title field take the keyboard with its text selected, as renaming the interview asks.
+    var focusesTitle = false
     /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
     /// seconds.
     private(set) var notice: String?
@@ -137,9 +141,13 @@ struct EditorView: View {
     let showsOriginal: Bool
     @Environment(\.undoManager) private var undoManager
     @State private var title = ""
+    @FocusState private var titleFocused: Bool
+    @State private var hoveringTitle = false
     @State private var renaming: Int?
     /// Whether the transcript is German, which the smoothing is for; told once per interview.
     @State private var german = false
+    /// Whether Smooth asks first, as its model is not downloaded yet.
+    @State private var confirmingSmooth = false
 
     var body: some View {
         if let transcript = document.project.transcripts[id] {
@@ -151,9 +159,9 @@ struct EditorView: View {
                     isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
                     .overlay(alignment: .top) {
                         if showsOriginal {
-                            // A status of the page, not an action.
+                            // A status of the page, not an action; the lock says it cannot be edited.
                             // ast-grep-ignore: title-case
-                            Label("Original transcript · read-only", systemImage: "text.badge.checkmark")
+                            Label("Original transcript", systemImage: "lock")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, Space.row).padding(.vertical, Space.xs)
@@ -171,16 +179,20 @@ struct EditorView: View {
                                     .background(.regularMaterial, in: Capsule())
                                     .transition(.opacity)
                             }
-                            if !editor.following, editor.player?.isPlaying == true {
-                                Button {
-                                    editor.transcriptView?.followPlayhead()
-                                } label: {
-                                    Label("Follow Playback", systemImage: "arrow.down")
-                                }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
-                                .controlSize(.small)
+                            // Laid out while hidden too, so the note above keeps its place when it appears.
+                            let follows = !editor.following && editor.player?.isPlaying == true
+                            Button {
+                                editor.transcriptView?.followPlayhead()
+                            } label: {
+                                Label("Follow Playback", systemImage: "arrow.down")
                             }
+                            .buttonStyle(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
+                            .opacity(follows ? 1 : 0)
+                            .allowsHitTesting(follows)
+                            .disabled(!follows)
+                            .accessibilityHidden(!follows)
                         }
                         .padding(.bottom, Space.m)
                         .animation(.easeOut(duration: 0.2), value: editor.notice)
@@ -206,26 +218,41 @@ struct EditorView: View {
 
     private func header(_ transcript: Transcript) -> some View {
         HStack(spacing: Space.l) {
-            // As wide as the name, up to 240 pt; a longer name ends in an ellipsis, and the speakers stay in view.
-            Text(title.isEmpty ? "Name" : title)
-                .font(.title2.weight(.semibold))
-                .lineLimit(1)
-                .hidden()
-                .frame(maxWidth: 240, alignment: .leading)
-                .fixedSize()
-                .overlay(alignment: .leading) {
-                    TextField("Name", text: $title)
-                        .textFieldStyle(.plain)
-                        .font(.title2.weight(.semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(title)
-                        .onSubmit { commitTitle() }
-                        .focusedValue(\.textField, true)
-                        .accessibilityLabel("Interview name")
-                }
-                .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
-                .onChange(of: document.project.interviews.first { $0.id == id }?.title) { _, new in title = new ?? title }
+            // As wide as the name, up to 240 pt; a longer name ends in an ellipsis. It gives way before the speakers
+            // run out of room for a dot and an ellipsis each.
+            AtMost(width: 240) {
+                Text(title.isEmpty ? "Name" : title)
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(1)
+                    .hidden()
+            }
+            .overlay(alignment: .leading) {
+                TextField("Name", text: $title)
+                    .textFieldStyle(.plain)
+                    .font(.title2.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(title)
+                    .onSubmit { commitTitle() }
+                    .focused($titleFocused)
+                    .focusedValue(\.textField, true)
+                    .accessibilityLabel("Interview name")
+            }
+            // Reads as a field under the pointer, around the name so the name stays where it is.
+            .background(
+                hoveringTitle ? Color.primary.opacity(0.05) : .clear,
+                in: RoundedRectangle(cornerRadius: 6).inset(by: -Space.xs))
+            .onHover { hoveringTitle = $0 }
+            .layoutPriority(1)
+            .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
+            .onChange(of: document.project.interviews.first { $0.id == id }?.title) { _, new in title = new ?? title }
+            // Renaming the interview from the sidebar; the transcript leaves the keyboard to the name meanwhile.
+            .onChange(of: editor.focusesTitle, initial: true) { _, focuses in
+                if focuses { titleFocused = true }
+            }
+            .onChange(of: titleFocused) { _, focused in
+                if !focused { editor.focusesTitle = false }
+            }
             HStack(spacing: Space.xxs) {
                 ForEach(0..<transcript.speakerCount, id: \.self) { speaker in
                     Button {
@@ -236,6 +263,7 @@ struct EditorView: View {
                                 .fill(Color(nsColor: Palette.speakers[transcript.colorIndex(of: speaker)]))
                                 .frame(width: 8, height: 8)
                             Text(transcript.speakerName(speaker))
+                                .lineLimit(1)
                         }
                     }
                     .buttonStyle(.accessoryBar)
@@ -243,14 +271,21 @@ struct EditorView: View {
                     .help("Rename Speaker")
                     .popover(isPresented: Binding(get: { renaming == speaker }, set: { if !$0 { renaming = nil } })) {
                         RenameSpeaker(transcript: transcript, speaker: speaker) { name, color, interviewer in
+                            // The popover can close as another interview opens: the change goes to this one's document.
+                            if let view = editor.transcriptView, view.id == id {
+                                view.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
+                            } else {
+                                let change = Change.speaker(speaker, name: name, color: color, interviewer: interviewer)
+                                _ = try? document.apply(change, to: id, by: .user, undoManager: undoManager)
+                            }
+                        } close: {
                             renaming = nil
-                            editor.transcriptView?.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
                         }
                     }
                 }
             }
-            .fixedSize()
-            Spacer()
+            // Takes the room left by the name and Smooth; long speaker names end in an ellipsis when it runs out.
+            .frame(maxWidth: .infinity, alignment: .leading)
             smoothing(transcript)
         }
         .task(id: id) { german = transcript.language == .german }
@@ -259,19 +294,54 @@ struct EditorView: View {
         .padding(.bottom, Space.row)
     }
 
+    /// Lays out its view as wide as it wants, up to `width`, and narrower when there is less room.
+    private struct AtMost: Layout {
+        let width: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            subviews[0].sizeThatFits(ProposedViewSize(width: min(proposal.width ?? width, width), height: proposal.height))
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+
     /// Smooth, for a German transcript that is not smoothed yet, and how far the smoothing is once asked.
     @ViewBuilder
     private func smoothing(_ transcript: Transcript) -> some View {
         if transcript.smoothing == nil, german {
             HStack(spacing: Space.s) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
-                    // The text grows to the left as it changes; the spinner after it stays put.
-                    Text(smoothingStep(job))
+                    // As wide as the step's widest form, so the speakers keep their room while it counts.
+                    let widest: Pipeline.Stage = switch job.stage {
+                    case .downloadingSmoothing: .downloadingSmoothing(0.88)
+                    default: job.stage
+                    }
+                    Text(smoothingStep(widest))
+                        .hidden()
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .trailing) {
+                            Text(smoothingStep(job.stage)).lineLimit(1)
+                        }
                         .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     if let fraction = job.stage.fraction {
                         ProgressView(value: fraction).progressViewStyle(.circular).controlSize(.mini)
                     } else {
                         ProgressView().controlSize(.mini)
+                    }
+                    // The time left after the ring, in room kept from the start, as wide as below an hour, so the ring
+                    // stays put when the estimate comes; an hour or more ends in an ellipsis.
+                    if case .smoothing(.some) = job.stage {
+                        Text("about \(ProgressDetail.remaining(59 * 60)) left")
+                            .hidden()
+                            .accessibilityHidden(true)
+                            .overlay(alignment: .leading) {
+                                if let secondsLeft = job.secondsLeft {
+                                    Text("about \(ProgressDetail.remaining(secondsLeft)) left").lineLimit(1)
+                                }
+                            }
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
                     Button("Stop") { transcriber.stopSmoothing(id) }
                         .buttonStyle(.accessoryBar)
@@ -284,23 +354,29 @@ struct EditorView: View {
                         Text("Couldn’t smooth").font(.caption).foregroundStyle(.red)
                             .help(transcriber.smoothingFailures[id] ?? "")
                     }
-                    Button("Smooth") { transcriber.smooth(id) }
-                        .buttonStyle(.accessoryBar)
-                        .help("Smooths the wording with a language model, which can change the meaning. Undo each change in Review > Smoothing; paragraphs you corrected stay as they are.")
+                    Button("Smooth") {
+                        if Pipeline.smoothingIsDownloaded { transcriber.smooth(id) } else { confirmingSmooth = true }
+                    }
+                    .buttonStyle(.accessoryBar)
+                    .confirmationDialog(
+                        "Downloads \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) once.", isPresented: $confirmingSmooth
+                    ) {
+                        Button("Download and Smooth") { transcriber.smooth(id) }
+                    }
                 }
             }
             .fixedSize()
         }
     }
 
-    private func smoothingStep(_ job: Transcriber.Job) -> String {
-        switch job.stage {
+    /// The smoothing's step: the download's percent of its size, Smoothing, whose ring shows how far it is, or the model
+    /// it loads.
+    private func smoothingStep(_ stage: Pipeline.Stage) -> String {
+        switch stage {
         case .downloadingSmoothing(let fraction):
-            return String(localized: "Downloading the model") + " · "
-                + String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
-        case .smoothing(let fraction?):
-            let left = job.secondsLeft.map { " · " + String(localized: "about \(ProgressDetail.remaining($0)) left") } ?? ""
-            return String(localized: "Smoothing") + " · " + ProgressDetail.percent(fraction) + left
+            return String(localized: "\(ProgressDetail.percent(fraction)) of \(ProgressDetail.size(ProgressDetail.smoothingMegabytes))")
+        case .smoothing(.some):
+            return String(localized: "Smoothing")
         default:
             return String(localized: "Loading the smoothing model…")
         }
@@ -357,6 +433,8 @@ struct PlayerBar: View {
     let editor: EditorModel
     let transcript: Transcript
     @AppStorage("resumeRewind") private var rewind = 2.0
+    /// Where a drag on the waveform is, as a fraction, until it seeks there on release.
+    @State private var dragged: Double?
 
     var body: some View {
         HStack(spacing: Space.m) {
@@ -410,14 +488,17 @@ struct PlayerBar: View {
             Text(verbatim: "\(length) / \(length)")
                 .hidden()
                 .accessibilityHidden(true)
-            Text("\(Text(Style.clock(player.time, duration: transcript.duration)).foregroundStyle(.primary)) / \(length)")
+            let time = dragged.map { $0 * transcript.duration } ?? player.time
+            Text("\(Text(Style.clock(time, duration: transcript.duration)).foregroundStyle(.primary)) / \(length)")
                 .accessibilityIdentifier("playback time")
         }
         .monospacedDigit()
         .foregroundStyle(.secondary)
+        // On one line in a narrow window: the waveform gives way.
+        .fixedSize()
         WaveformScrubber(
             levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
-            progress: transcript.duration > 0 ? player.time / transcript.duration : 0
+            progress: transcript.duration > 0 ? player.time / transcript.duration : 0, dragged: $dragged
         ) { editor.seek(to: $0 * transcript.duration) }
         // As wide as with the widest speed, so the waveform keeps its width when the speed changes.
         let widest = EditorModel.rates.map(Self.label).max { $0.count < $1.count } ?? ""
@@ -463,9 +544,8 @@ struct WaveformScrubber: View {
     let spans: [SpeakerSpan]
     let duration: TimeInterval
     let progress: Double
+    @Binding var dragged: Double?
     let seek: (Double) -> Void
-    @State private var dragged: Double?
-    @State private var hover: CGFloat?
 
     var body: some View {
         GeometryReader { geometry in
@@ -488,11 +568,9 @@ struct WaveformScrubber: View {
                         seek(min(max($0.location.x / geometry.size.width, 0), 1))
                         dragged = nil
                     })
-            .onContinuousHover { phase in
-                if case .active(let point) = phase { hover = point.x } else { hover = nil }
-            }
-            .help(hover.map { Style.clock(duration * Double($0 / max(geometry.size.width, 1)), duration: duration) } ?? "")
         }
+        // A drag the recording's failure cut short leaves no place behind when the controls come back.
+        .onDisappear { dragged = nil }
         .frame(height: 32)
         .accessibilityElement()
         .accessibilityLabel("Position")

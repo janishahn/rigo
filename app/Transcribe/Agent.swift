@@ -7,7 +7,7 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 7
+    static let protocolVersion = 8
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
@@ -179,6 +179,10 @@ enum Agent {
         var state: String
         /// The line under its name in the sidebar, as the user reads it.
         var sidebar: String
+        /// The percent at the end of that line, while a step that reports its progress runs.
+        var percent: String?
+        /// The number at the row's end: the words left to check, once it has a transcript.
+        var toCheck: Int?
         /// Why its last smoothing failed, until it is smoothed again.
         var smoothingFailed: String?
     }
@@ -259,7 +263,8 @@ final class OpenProjects {
                 : window.transcriber.job(interview.id) != nil || window.transcriber.toSmooth.contains(interview.id) ? "working"
                 : interview.queued != nil ? "waiting" : "transcribed"
             return Agent.InterviewStatus(
-                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line,
+                id: interview.id.uuidString, title: interview.title, state: state, sidebar: row.line, percent: row.percent,
+                toCheck: row.toCheck,
                 smoothingFailed: window.transcriber.smoothingFailures[interview.id])
         }
         var shows = "overview"
@@ -359,9 +364,9 @@ final class OpenProjects {
         return .success(status(of: window))
     }
 
-    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript only
-    /// with `force`, and after a copy of the transcript went to the Trash, as a file the app opens: the window asks
-    /// the user first, as removing it cannot be undone.
+    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript or a
+    /// dictionary only with `force`, as the window asks the user first, removing it cannot be undone; a transcript
+    /// first goes to the Trash as a copy, a file the app opens.
     func remove(_ interview: String?, in path: String, force: Bool) -> Result<(project: Agent.ProjectStatus, trashed: String?), Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
@@ -369,6 +374,12 @@ final class OpenProjects {
             let found = window.document.project.interviews.first(where: { $0.id == id })
         else { return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
         var trashed: String?
+        if window.document.project.transcripts[id] == nil, !found.dictionary.isEmpty, !force {
+            return .failure(Agent.Failure(message: """
+                “\(found.title)” has a dictionary, and removing it cannot be undone, so the window asks the user first. \
+                With --force the app removes it.
+                """))
+        }
         if let transcript = window.document.project.transcripts[id] {
             guard force else {
                 return .failure(Agent.Failure(message: """

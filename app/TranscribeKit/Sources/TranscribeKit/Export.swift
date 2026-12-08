@@ -161,6 +161,14 @@ public enum Export {
         }
     }
 
+    /// Whether the rules keep a name in the file: someone speaks or laughs who has no role, as everybody does without
+    /// an interviewer, and a speaker with few words does beside one.
+    public static func keepsNames(_ transcript: Transcript) -> Bool {
+        let roles = transcript.roles
+        return Set(transcript.speakers + (transcript.laughs ?? []).flatMap(\.speakers))
+            .contains { $0 >= roles.count || roles[$0] == nil }
+    }
+
     /// [0:09:46-6], with tenths, as Kuckartz & Rädiker's example writes the time.
     static func tenths(_ seconds: TimeInterval) -> String {
         let t = Int((seconds * 10).rounded())

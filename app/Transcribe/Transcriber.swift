@@ -22,6 +22,14 @@ final class Transcriber {
         /// Whether the transcript is smoothed after the cleanup.
         var smooth = false
         var stage = Pipeline.Stage.preparing
+        /// The model downloading, beside the stage or before it.
+        var download: Pipeline.Download?
+        /// How far the speaker model has got, reading the recording included, which it does from the start.
+        var speakers: Double?
+        /// The transcript before its cleanup, once the words and speakers are done.
+        var draft: Transcript?
+        /// Whether the cleanup changed the transcript, once it is done.
+        var cleanedUp: Bool?
         /// When the step under way started to report its progress, and how far it had got then, for the time left.
         var stepSince: (date: Date, fraction: Double)?
         /// When the step last got further, and how far.
@@ -104,7 +112,9 @@ final class Transcriber {
                 } else if let next = next() {
                     (id, job) = (next.id, Task { await transcribe(next) })
                 } else if let smoothed = toSmooth.first {
+                    // Running from the same turn it leaves the queue, so the interview never looks idle in between.
                     toSmooth.removeFirst()
+                    running = (smoothed, Job(kind: .smoothing))
                     (id, job) = (smoothed, Task { await smooth(smoothed) })
                 } else if let (checked, terms) = nextCheck() {
                     (id, job) = (checked, Task { await check(checked, for: terms) })
@@ -203,9 +213,9 @@ final class Transcriber {
         running = (interview.id, Job(cohere: cohere, cleanup: cleanup, smooth: smooth))
         defer { running = nil }
         // The pipeline reports stages from its own threads; the stream keeps them in order.
-        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
-            for await stage in stages { report(stage, for: interview.id) }
+            for await report in reports { self.report(report, for: interview.id) }
         }
         defer {
             reported.finish()
@@ -218,10 +228,11 @@ final class Transcriber {
             ) {
                 reported.yield($0)
             }
+            running?.job.cleanedUp = transcript.cleanup != nil
             // A smoothing that fails leaves the transcript as cleaned up, and says why, as Smooth does.
             if smooth, transcript.language == .german {
                 do {
-                    transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield($0) }
+                    transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield(.stage($0)) }
                 } catch {
                     if !Task.isCancelled { smoothingFailures[interview.id] = error.localizedDescription }
                 }
@@ -244,11 +255,8 @@ final class Transcriber {
         } catch {
             // Cancelling can surface as FluidAudio's own errors.
             guard !Task.isCancelled else { return }
-            switch running?.job.stage {
-            case .downloading, .downloadingJudge, .downloadingCohere:
-                failures[interview.id] = .download(error.localizedDescription)
-            default: failures[interview.id] = .failed(error.localizedDescription)
-            }
+            failures[interview.id] =
+                error is Pipeline.DownloadFailed ? .download(error.localizedDescription) : .failed(error.localizedDescription)
         }
         // Someone who went to another app while it transcribed hears that it is done.
         guard !NSApp.isActive else { return }
@@ -278,9 +286,9 @@ final class Transcriber {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         running = (id, Job(kind: .dictionaryCheck))
         defer { running = nil }
-        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
-            for await stage in stages { report(stage, for: id) }
+            for await report in reports { self.report(report, for: id) }
         }
         defer {
             reported.finish()
@@ -298,21 +306,20 @@ final class Transcriber {
     /// Smooths a transcribed interview (`Smoother`), downloading the model the first time. Its corrected paragraphs
     /// stay as they are.
     private func smooth(_ id: UUID) async {
+        defer { running = nil }
         guard let document, let transcript = document.project.transcripts[id], transcript.smoothing == nil else { return }
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Smoothing a transcript")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        running = (id, Job(kind: .smoothing))
-        defer { running = nil }
-        let (stages, reported) = AsyncStream.makeStream(of: Pipeline.Stage.self)
+        let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
-            for await stage in stages { report(stage, for: id) }
+            for await report in reports { self.report(report, for: id) }
         }
         defer {
             reported.finish()
             reader.cancel()
         }
         do {
-            let smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield($0) }
+            let smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield(.stage($0)) }
             guard !Task.isCancelled else { return }
             document.setSmoothing(smoothing, of: id, undoManager: undoManager)
         } catch {
@@ -345,10 +352,30 @@ final class Transcriber {
         }
     }
 
-    private func report(_ stage: Pipeline.Stage, for id: UUID) {
+    private func report(_ report: Pipeline.Report, for id: UUID) {
         guard running?.id == id else { return }
+        let stage: Pipeline.Stage
+        switch report {
+        case .stage(let reported): stage = reported
+        case .download(let download):
+            running!.job.download = download
+            return
+        case .speakers(let fraction):
+            running!.job.speakers = fraction
+            return
+        case .draft(let draft):
+            running!.job.draft = draft
+            return
+        }
         let previous = running!.job.stage
+        // The words' step never goes back, also when Apple starts again in another language than the first minute's.
+        var next = running!.job
+        next.stage = stage
+        if stage.isWords, previous.isWords, let before = running!.job.fraction, let after = next.fraction, after < before {
+            return
+        }
         running!.job.stage = stage
+        // The time left is the stage's own: a part of the words' step goes at its own pace to its own end.
         if !stage.isSameStep(as: previous) || running!.job.stepSince == nil {
             running!.job.stepSince = stage.fraction.map { (.now, $0) }
             running!.job.progressed = running!.job.stepSince
@@ -379,8 +406,21 @@ final class Turns {
 }
 
 extension Transcriber.Job {
-    /// Seconds left of the step under way: its pace since it started, counted down between reports. Only once a
-    /// fifth of it is done: the steps start slowly, and earlier estimates came out up to twice too long.
+    /// How far the step under way has got. A transcription's words are one step: Parakeet's transcription is its first
+    /// 75 %, what Apple's recognizer has left to hear the next 10 %, and Cohere's the rest.
+    var fraction: Double? {
+        guard kind == .transcription else { return stage.fraction }
+        switch stage {
+        case .transcribing(let fraction): return 0.75 * fraction
+        case .checkingWords(let fraction): return 0.75 + 0.1 * (fraction ?? 0)
+        case .retranscribing(let fraction): return 0.85 + 0.15 * (fraction ?? 0)
+        default: return stage.fraction
+        }
+    }
+
+    /// Seconds left of the stage under way, a part of the words' step on its own: its pace since it started, counted
+    /// down between reports. Only once a fifth of it is done: the steps start slowly, and earlier estimates came out up
+    /// to twice too long.
     var secondsLeft: Double? {
         guard let since = stepSince, let last = progressed else { return nil }
         let elapsed = last.date.timeIntervalSince(since.date), done = last.fraction - since.fraction
@@ -393,24 +433,28 @@ extension Pipeline.Stage {
     /// How far a step that reports its progress has got.
     var fraction: Double? {
         switch self {
-        case .downloading(let fraction), .downloadingJudge(let fraction), .downloadingCohere(let fraction),
-            .downloadingCleanup(let fraction), .downloadingSmoothing(let fraction), .transcribing(let fraction):
-            fraction
+        case .transcribing(let fraction), .downloadingSmoothing(let fraction): fraction
         case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction),
             .cleaningUp(let fraction), .smoothing(let fraction):
             fraction
-        case .preparing:
-            nil
+        case .preparing: nil
         }
     }
 
-    /// Whether two stages are the same step, whatever their progress.
+    /// Whether the stage is a part of the words' step: Parakeet's transcription, Apple's second opinion or Cohere's.
+    var isWords: Bool {
+        switch self {
+        case .transcribing, .checkingWords, .retranscribing: true
+        default: false
+        }
+    }
+
+    /// Whether two stages are the same step, whatever their progress. The parts of the words' step count apart, so
+    /// each one's pace gives the time left.
     func isSameStep(as other: Self) -> Bool {
         switch (self, other) {
-        case (.preparing, .preparing), (.downloading, .downloading), (.downloadingJudge, .downloadingJudge),
-            (.downloadingCohere, .downloadingCohere), (.transcribing, .transcribing),
-            (.downloadingCleanup, .downloadingCleanup), (.retranscribing, .retranscribing),
-            (.findingSpeakers, .findingSpeakers), (.checkingWords, .checkingWords), (.cleaningUp, .cleaningUp),
+        case (.preparing, .preparing), (.transcribing, .transcribing), (.checkingWords, .checkingWords),
+            (.retranscribing, .retranscribing), (.findingSpeakers, .findingSpeakers), (.cleaningUp, .cleaningUp),
             (.downloadingSmoothing, .downloadingSmoothing), (.smoothing, .smoothing):
             true
         default:

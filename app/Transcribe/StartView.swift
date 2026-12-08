@@ -37,18 +37,19 @@ struct StartView: View {
             DropZone(
                 title: "Drop recordings here",
                 detail: "Or [choose files…](transcribe:choose)",
-                doodle: true, choose: { choosing = true }, drop: start)
+                choose: { choosing = true }, drop: start)
                 .frame(height: recents.isEmpty && transcribing.isEmpty ? 260 : 190)
             if !transcribing.isEmpty {
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("Still transcribing")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, Space.row)
                         .padding(.bottom, Space.xs)
                     ForEach(transcribing, id: \.key) { project in
                         TranscribingRow(project: project.value)
                     }
+                    // The rows' content on the zone's edge, their hover beyond it.
+                    .padding(.horizontal, -Space.row)
                 }
                 .padding(.top, Space.xxl)
             }
@@ -57,11 +58,11 @@ struct StartView: View {
                     Text("Recent projects")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .padding(.leading, Space.row)
                         .padding(.bottom, Space.xs)
                     ForEach(recents, id: \.self) { url in
                         RecentRow(url: url) { open(url) }
                     }
+                    .padding(.horizontal, -Space.row)
                 }
                 .padding(.top, Space.xxl)
             }
@@ -112,14 +113,26 @@ private struct TranscribingRow: View {
                     Image(nsImage: NSWorkspace.shared.icon(for: .rigoProject))
                         .resizable()
                         .frame(width: 20, height: 20)
-                    let progress = Text("  " + now)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    Text("\(Text(project.name).fontWeight(.semibold))\(progress)")
-                        .monospacedDigit()
+                    let row = row
+                    Text(project.name)
+                        .fontWeight(.semibold)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    // The step keeps its room before a long project name does.
+                    Text(row?.line ?? "")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(1)
                     Spacer(minLength: Space.m)
+                    // How far its step has got, as the project's sidebar ends the step's line.
+                    if let percent = row?.percent {
+                        Text(percent)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .fixedSize()
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -134,14 +147,14 @@ private struct TranscribingRow: View {
         .onHover { hovering = $0 }
     }
 
-    /// The interview it transcribes, or waits to, and how far it got.
-    private var now: String {
+    /// The interview it transcribes, or waits to, as the project's sidebar shows it: its step goes after the project's
+    /// name, as clicking the row shows which interview it is.
+    private var row: InterviewRow? {
         let interviews = project.document.project.interviews
         guard let interview = interviews.first(where: { project.transcriber.job($0.id) != nil })
             ?? interviews.filter({ $0.queued != nil }).min(by: { $0.added < $1.added })
-        else { return "" }
-        let row = InterviewRow(document: project.document, interview: interview, transcriber: project.transcriber)
-        return "\(interview.title) · \(row.line)"
+        else { return nil }
+        return InterviewRow(document: project.document, interview: interview, transcriber: project.transcriber)
     }
 }
 

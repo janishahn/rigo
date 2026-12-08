@@ -8,7 +8,8 @@ the words differently are transcribed again by Cohere Transcribe, through MLX on
 models download once, about 870 MB, 2.4 GB more for Cohere, 580 MB for the cleanup of German transcripts and 5.2 GB
 for their smoothing if it is turned on, from their authors under their own licences: Parakeet Ultra CC BY 4.0,
 Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache 2.0, mmBERT-small MIT and Gemma 4 Apache 2.0
-(`../THIRD-PARTY-NOTICES.md`). The app keeps them, and its other data, in
+(`../THIRD-PARTY-NOTICES.md`). The speech models download first and alone, so the first transcription starts as soon
+as they are in; the others download one after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and
 downloads a newer version to offer it. The channels of a stereo recording are mixed, so that an interview recorded with a
@@ -48,8 +49,8 @@ Parakeet's that Apple left out do not count, as Apple leaves out words in crosst
 right, and Cohere, sent there, leaves them out too. Where Apple did not listen, a stretch qualifies when Parakeet's mean
 confidence in its words is below 0.9457. On the benchmark's public interview sample, the first rule takes 44 % of the
 stretches' time and the second 40 %. Apple's disagreement is the better guide even at the same share: it gives 14.8 %
-WER, against 15.1 % for a confidence cut-off of 0.95, which also takes 44 %. This step ("Transcribing
-unclear passages again") comes after Apple has listened and before the speakers. Words both models have keep Parakeet's
+WER, against 15.1 % for a confidence cut-off of 0.95, which also takes 44 %. This part of the words' step ("Recognizing
+words") comes after Apple has listened and before the words get their speakers. Words both models have keep Parakeet's
 times, and Cohere's other words share the time of the words they replace. Cohere hears each stretch alone and writes it
 as a sentence, so at a stretch's edges its words take Parakeet's capital and sentence end (`Cohere.edges`): on the
 interview test set and the public sample, 122 of the 134 such changes the references judge are right. On the public
@@ -67,8 +68,8 @@ is Parakeet's alone.
 ## Apple's recognizer as a second opinion
 
 While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
-opinion. The system downloads its model for the language once, and the step ("Comparing with Apple’s recognizer")
-comes right after Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
+opinion. The system downloads its model for the language once, and it is part of the words' step ("Recognizing words"),
+right after Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
 heard something else, or nothing, the words are marked when a score finds them worth a check. The score weighs
 Parakeet's confidence in them, how likely Parakeet finds Apple's words (scoring both against the audio as it scores
 dictionary terms), how many words differ, and whether the system spell checker rejects one of them. Apple's words are
@@ -116,7 +117,7 @@ found 5 of the 6 laughs the reference transcripts note, and 3 they do not.
 
 ## Cleanup of German transcripts
 
-German transcripts are cleaned up for reading ("Cleaning up", the last step; Settings has a switch for it, on by
+German transcripts are cleaned up for reading ("Removing fillers", the last step; Settings has a switch for it, on by
 default). Fillers, repetitions and sentences started again lose their extra words. Where words went, the next word
 starts its sentence with a capital, and a sentence's end moves to the word before, as does a comma before a subordinate
 clause ("ist einfach, dass" becomes "ist, dass"). Where the end would move as a "?" or onto a word a sentence rarely
@@ -133,8 +134,8 @@ still follows it, corrections are made to it, and Show Original Transcript, in R
 On a 28-minute
 interview with a transcript cleaned by hand, the tagger leaves out 168 of 3,112 words and brings the WER against that
 transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, which the cleanup never does. On an M3
-that takes about five seconds. The model downloads with the first German transcript; other languages are not cleaned up
-yet.
+that takes about five seconds. The model downloads with the first German transcript, once its words show the language; other languages are not
+cleaned up yet.
 
 ## Smoothing of German transcripts
 
@@ -194,10 +195,9 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 - Escape or ⌘K plays and pauses (resuming 2 s early, set in the speed menu); ⌘↩ plays from the caret; ⌘J and ⌘L skip
   3 s; ⇧⌘J and ⇧⌘L change the speed; the keyboard's play/pause key works too. ⌥-click a word to play from there. The
   play button by a paragraph's time, shown under the pointer, plays that paragraph.
-- The sidebar says how much of each recording has played ("1:30 played", then "all played"). The marks find only a
-  part of the wrong words, so a careful check means listening to all of it. A project opens on the interview shown
-  last, with the caret and the playhead where they were; that place is kept in the app's settings rather than in the
-  project.
+- The sidebar counts each interview's words left to check. A project opens on the interview shown last, with the
+  caret and the playhead where they were and a pencil tick in the margin there; that place is kept in the app's
+  settings rather than in the project.
 - Find in Project… (⇧⌘F), the field above the sidebar, finds text in all of the project's transcripts as they read,
   ignoring case, and the sidebar lists the places by interview. Choosing one shows it in its transcript while the
   keyboard stays in the list, so ↓ goes on to the next and ⌘↩ plays from it. `rigo search` finds the same.
@@ -267,17 +267,17 @@ command line's places and subtitles.
 After changes to the pipeline or the windows, while developing, two tests run the real pipeline end to end:
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview, which it records with macOS's German
-  voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording).
-  It adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
+  voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording). It
+  adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
   corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
-  and pastes, locates the recording when the bookmark is gone, and cancels a 10-minute version and transcribes it
-  again. It also closes a new project's window while it transcribes a 30-minute version: if the project is deleted
-  when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and closed; Stop
-  and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected further on,
-  gives a word and a paragraph to another speaker, finds a word in the project and goes through its places with ↓,
-  and swaps the roles of interviewer and participant. Run it with
-  `xcodebuild -project Transcribe.xcodeproj -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for
-  permission to let the test control the app, and the tests take over the keyboard for about two minutes.
+  and pastes, locates the recording when the bookmark is gone, and removes a 10-minute version while it transcribes and
+  transcribes it again. It also closes a new project's window while it transcribes a 30-minute version: if the project
+  is deleted when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and
+  closed; Stop and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected
+  further on, gives a word and a paragraph to another speaker, finds a word in the project and goes through its places
+  with ↓, and swaps the roles of interviewer and participant. Run it with `xcodebuild -project Transcribe.xcodeproj
+  -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for permission to let the test control the app,
+  and the tests take over the keyboard for about two minutes.
 - The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
   WER must match `parakeet-ultra`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
   `results/*/app`, then run `uv run bench-run parakeet-ultra nemotron3-offline app` and `uv run bench-score`.

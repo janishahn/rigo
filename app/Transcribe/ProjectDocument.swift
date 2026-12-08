@@ -131,6 +131,16 @@ final class ProjectDocument: ReferenceFileDocument {
         return interview.id
     }
 
+    /// Points a queued interview at its recording where it is now.
+    @MainActor
+    func relocate(_ id: UUID, to recording: Recording, undoManager: UndoManager?) {
+        change { project in
+            guard let i = project.interviews.firstIndex(where: { $0.id == id && $0.queued != nil }) else { return }
+            project.interviews[i].queued = recording
+        }
+        markEdited(undoManager)
+    }
+
     /// Stores a finished transcription. Clear dictionary matches replace their words right away.
     @MainActor
     func finish(_ id: UUID, with transcript: Transcript, undoManager: UndoManager?) {

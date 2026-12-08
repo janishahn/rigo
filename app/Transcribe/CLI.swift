@@ -213,7 +213,7 @@ enum CLI {
         Command(
             name: "interview remove", arguments: ["project", "interview"],
             options: [
-                Option(name: "--force", value: nil, summary: "Also an interview with a transcript, a copy of which goes to the Trash."),
+                Option(name: "--force", value: nil, summary: "Also an interview with a transcript, a copy of which goes to the Trash, or a dictionary."),
                 json,
             ],
             summary: "Removes an interview, as the sidebar's Remove does; one being transcribed or waiting stops.", run: removeInterview),
@@ -728,7 +728,7 @@ enum CLI {
                 if let panel = project.panel { print("  the \(panel == "review" ? "Review" : "Dictionary") panel is open on the right") }
                 if let sheet = project.sheet { print("  a sheet waits for the user: \(sheet.joined(separator: " "))") }
                 for interview in project.interviews {
-                    print("  - \(interview.title) (\(interview.id)): \(interview.state), “\(interview.sidebar)”")
+                    print("  - \(interview.title) (\(interview.id)): \(interview.state), \(sidebar(interview))")
                 }
             }
         }
@@ -1213,7 +1213,8 @@ enum CLI {
                         state: interview.queued != nil ? "waiting" : "transcribed",
                         sidebar: interview.queued != nil
                             ? String(localized: "Waiting")
-                            : file.transcripts[interview.id].map { InterviewRow.summary(of: interview, $0) } ?? "")
+                            : file.transcripts[interview.id].map { ProgressDetail.length($0.duration) } ?? "",
+                        toCheck: interview.queued != nil ? nil : file.transcripts[interview.id]?.review.filter(\.mark.needsCheck).count)
                 }
             }
             let watched = interviews.filter { ids?.contains($0.id) ?? true }
@@ -1232,10 +1233,10 @@ enum CLI {
                         + going.map { "“\($0.title)”" }.joined(separator: ", ") + ". `rigo project open` resumes.")
             }
             for interview in going {
-                let step = interview.sidebar.components(separatedBy: " · ").first ?? interview.sidebar
+                let step = interview.sidebar
                 if let last = said[interview.id], last.step == step, Date.now.timeIntervalSince(last.at) < 30 { continue }
                 said[interview.id] = (step, .now)
-                FileHandle.standardError.write(Data("“\(interview.title)”: \(interview.sidebar)\n".utf8))
+                FileHandle.standardError.write(Data("“\(interview.title)”: \(sidebar(interview))\n".utf8))
             }
             if let timeout, Date.now.timeIntervalSince(started) >= timeout {
                 throw Failure(
@@ -1245,6 +1246,12 @@ enum CLI {
             }
             Thread.sleep(forTimeInterval: 1)
         }
+    }
+
+    /// An interview's row in the sidebar in words: its line, the step's percent and the words left to check.
+    private static func sidebar(_ interview: Agent.InterviewStatus) -> String {
+        "“\(interview.sidebar)”" + (interview.percent.map { " at \($0)" } ?? "")
+            + (interview.toCheck.map { ", \($0) words to check" } ?? "")
     }
 
     /// Prints interviews as the sidebar shows them; fails when one failed or a file could not be read.
@@ -1261,7 +1268,7 @@ enum CLI {
             try printJSON(Output(project: url.canonicalPath, interviews: interviews, unreadable: unreadable))
         } else {
             for interview in interviews {
-                print("- \(interview.title) (\(interview.id)): \(interview.state), “\(interview.sidebar)”")
+                print("- \(interview.title) (\(interview.id)): \(interview.state), \(sidebar(interview))")
             }
         }
         var problems: [String] = []

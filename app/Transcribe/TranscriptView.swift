@@ -70,6 +70,7 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.showsOriginal = showsOriginal
         coordinator.render()
         editor.transcriptView = coordinator
+        editor.checking = nil
         // Once the view has its size.
         DispatchQueue.main.async { coordinator.revealPending() }
         NotificationCenter.default.addObserver(
@@ -125,7 +126,9 @@ struct TranscriptView: NSViewRepresentable {
         private var ready = false
         /// The popover for the mark being checked, and that mark.
         private var checkPopover: NSPopover?
-        private(set) var checking: (paragraph: Int, mark: Mark)?
+        private(set) var checking: (paragraph: Int, mark: Mark)? {
+            didSet { editor.checking = checking }
+        }
         /// The paragraph the caret is in, by its recognized words, with its corrections of single words as they were
         /// when the caret came in or undo, redo or an agent last changed the transcript: those made since are the
         /// user's. Its words stay the same when a change of speakers splits the paragraph.
@@ -159,7 +162,6 @@ struct TranscriptView: NSViewRepresentable {
             guard let textView, let storage = textView.textStorage else { return }
             ready = false
             let turn = isTurnStart
-            textView.gutter = gutterWidth()
             let text = NSMutableAttributedString()
             let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
             for (p, paragraph) in paragraphs.enumerated() {
@@ -208,6 +210,9 @@ struct TranscriptView: NSViewRepresentable {
             guard new != transcript || wasOriginal != showsOriginal else { return }
             let old = transcript
             transcript = new
+            // The found text may have moved or gone; the user moved on from where they stopped.
+            textView?.found = nil
+            textView?.leftOff = nil
             let last = document.edits.last.flatMap { $0.id == id && $0.count > seen ? $0 : nil }
             if let last { seen = last.count }
             let showing = showing ?? (last?.origin == .undo || last?.origin == .redo ? .change : .keep)
@@ -245,7 +250,6 @@ struct TranscriptView: NSViewRepresentable {
                 }
                 restore(place)
             } else {
-                if old.speakerNames != new.speakerNames || old.roles != new.roles { textView?.gutter = gutterWidth() }
                 let shown = !showsOriginal && patch(showing)
                 for p in paragraphs.indices { refresh(paragraph: p) }
                 // The check stays open while its mark is still there.
@@ -424,15 +428,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         private func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
-            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: textView?.gutter ?? 96)
-        }
-
-        /// The margin's width: room for the longest speaker name.
-        private func gutterWidth() -> CGFloat {
-            let widest = (0..<transcript.speakerCount).map {
-                (transcript.speakerName($0) as NSString).size(withAttributes: [.font: Style.nameFont]).width
-            }.max() ?? 60
-            return min(max(widest + 28, 88), 180)
+            Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: ReadableTextView.gutter)
         }
 
         // MARK: Paragraphs and words
@@ -702,6 +698,9 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func textDidChange(_ notification: Notification) {
+            textView?.found = nil
+            // An edit is moving on, also one that leaves the caret where it was, as Forward Delete does.
+            textView?.leftOff = nil
             // The margin finds the paragraphs by where they start, before the typing is stored.
             updateStarts()
             textView?.needsDisplay = true
@@ -709,6 +708,10 @@ struct TranscriptView: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard ready, let textView else { return }
+            // The caret leaving where the user stopped is moving on.
+            if let leftOff = textView.leftOff, textView.selectedRange() != NSRange(location: leftOff.location, length: 0) {
+                textView.leftOff = nil
+            }
             // The caret going elsewhere than where the text changed ends the step that typing adds to.
             let location = textView.selectedRange().location
             if typed.map({ $0.location <= location && location <= NSMaxRange($0) }) != true {
@@ -808,10 +811,14 @@ struct TranscriptView: NSViewRepresentable {
             guard let range else { return }
             // Following the playhead would scroll the place away again, as when the user scrolls.
             if editor.player?.isPlaying == true { editor.following = false }
-            if pending.focuses { textView.window?.makeFirstResponder(textView) }
+            if pending.focuses, !editor.focusesTitle { textView.window?.makeFirstResponder(textView) }
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
+            // Only the place where the user left off is ticked: the search and the command line highlight theirs.
+            textView.leftOff = pending.highlights ? nil : range
             center(range)
             if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
+            // What the project search found stays marked while its result is chosen, as the list keeps the keyboard.
+            textView.found = pending.highlights && !pending.focuses && range.length > 0 ? range : nil
         }
 
         // MARK: Actions on marks
@@ -880,7 +887,9 @@ struct TranscriptView: NSViewRepresentable {
                 })
             popover.contentViewController = content
             // Sized before it shows: sized later, it can stay where its first size put it, away from the words.
-            popover.contentSize = content.view.fittingSize
+            // Long words wrap at 360 pt; the view takes the popover's size rather than its one-line ideal.
+            content.sizingOptions = []
+            popover.contentSize = content.sizeThatFits(in: NSSize(width: 360, height: CGFloat.greatestFiniteMagnitude))
             popover.show(relativeTo: anchor, of: textView, preferredEdge: .maxY)
             // The text keeps the keyboard, so typing corrects the words; Return and Tab act on the popover.
             textView.window?.makeFirstResponder(textView)
@@ -896,6 +905,8 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func closeCheck() {
+            // At once, as the keyboard closes it mostly: moving the caret, Escape, Return, undo or ⌘U.
+            checkPopover?.animates = false
             checkPopover?.close()
             checkPopover = nil
             checking = nil
@@ -1015,9 +1026,17 @@ struct TranscriptView: NSViewRepresentable {
             let popover = NSPopover()
             popover.behavior = .transient
             let content = NSHostingController(
-                rootView: RenameSpeaker(transcript: transcript, speaker: speaker) { [weak self, weak popover] name, color, interviewer in
+                rootView: RenameSpeaker(transcript: transcript, speaker: speaker) {
+                    [weak self, document, id, undoManager] name, color, interviewer in
+                    // The popover can close as another interview opens and this view goes: the change is still made.
+                    if let self {
+                        self.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
+                    } else {
+                        let change = Change.speaker(speaker, name: name, color: color, interviewer: interviewer)
+                        _ = try? document.apply(change, to: id, by: .user, undoManager: undoManager)
+                    }
+                } close: { [weak popover] in
                     popover?.performClose(nil)
-                    self?.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
                 })
             popover.contentViewController = content
             popover.contentSize = content.view.fittingSize
@@ -1033,7 +1052,16 @@ struct TranscriptView: NSViewRepresentable {
             rename(paragraphs[p].speaker, at: anchor)
         }
 
-        func setSpeaker(_ speaker: Int, name: String, color: Int, interviewer: Bool) {
+        /// Changes what differs from the speaker as they are now, as one step that can be undone; nil leaves it.
+        func setSpeaker(_ speaker: Int, name: String?, color: Int?, interviewer: Bool?) {
+            // A name reads as the change stores it: on one line, and the default when empty.
+            let read = name.map { $0.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces) }
+            let stored = speaker < transcript.speakerNames.count ? transcript.speakerNames[speaker] : nil
+            let name = read.flatMap { ($0.isEmpty || $0 == transcript.label(of: speaker) ? nil : $0) == stored ? nil : $0 }
+            let color = color == transcript.colorIndex(of: speaker) ? nil : color
+            let isInterviewer = speaker < transcript.roles.count && transcript.roles[speaker] == .interviewer
+            let interviewer = interviewer == isInterviewer ? nil : interviewer
+            guard name != nil || color != nil || interviewer != nil else { return }
             make(.speaker(speaker, name: name, color: color, interviewer: interviewer), showing: .keep)
         }
 
@@ -1113,12 +1141,18 @@ struct TranscriptView: NSViewRepresentable {
                 item.keyEquivalentModifierMask = modifiers
                 menu.addItem(item)
             }
+            // A line between groups that have items: playing, this word, its speaker, the mark's own actions, the
+            // clipboard.
+            func group() {
+                if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
+            }
             if editor.player != nil {
                 item("Play from Here", key: "\r", modifiers: .command) { [weak self] in self?.play(at: location) }
                 let p = paragraphIndex(at: location)
                 item("Play This Paragraph") { [weak self] in self?.playParagraph(p) }
             }
             if !showsOriginal, let textView {
+                group()
                 let selected = (textView.string as NSString).substring(with: textView.selectedRange())
                 let term = Style.term(selected.isEmpty ? token(at: location).map { tokens[$0.paragraph][$0.token].word.text } ?? "" : selected)
                 if !term.isEmpty {
@@ -1131,6 +1165,7 @@ struct TranscriptView: NSViewRepresentable {
                     item("Add Laughter") { [weak self] in self?.setLaugh(laugh, replacing: nil) }
                 }
                 if let words = assignable(textView.selectedRange()) {
+                    group()
                     let speakers = Set(transcript.speakers[words]), count = transcript.speakerCount
                     let choices = NSMenu()
                     for speaker in 0..<count {
@@ -1145,7 +1180,7 @@ struct TranscriptView: NSViewRepresentable {
                 }
             }
             if !showsOriginal, let (p, mark) = mark(at: location) {
-                menu.addItem(.separator())
+                group()
                 switch mark.kind {
                 case .uncertain:
                     item("Looks Right") { [weak self] in self?.perform(.looksRight, paragraph: p, mark: mark) }
@@ -1166,7 +1201,7 @@ struct TranscriptView: NSViewRepresentable {
                     }
                 }
             }
-            menu.addItem(.separator())
+            group()
             menu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
             menu.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
             menu.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
@@ -1429,13 +1464,10 @@ enum Style {
 final class ReadableTextView: NSTextView {
     static let column: CGFloat = 600
     weak var coordinator: TranscriptView.Coordinator?
-    /// The margin's width, for the speakers' names and the paragraphs' times.
-    var gutter: CGFloat = 96 {
-        didSet {
-            guard gutter != oldValue else { return }
-            layoutColumn(width: frame.width)
-        }
-    }
+    /// The margin's width, for the speakers' names and the paragraphs' times: the same in every interview, so the
+    /// text's edge stays put. The default names, such as „Befragte Person 12“, fit; a longer name ends in "…".
+    static let gutter: CGFloat = 148
+    var gutter: CGFloat { Self.gutter }
     /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
     var playhead: NSRange? {
         didSet { if playhead != oldValue { setNeedsDisplay(visibleRect) } }
@@ -1444,7 +1476,43 @@ final class ReadableTextView: NSTextView {
         didSet { if playingParagraph != oldValue { setNeedsDisplay(visibleRect) } }
     }
     var isPlaying = false {
-        didSet { if isPlaying != oldValue { setNeedsDisplay(visibleRect) } }
+        didSet {
+            if isPlaying != oldValue { setNeedsDisplay(visibleRect) }
+            if isPlaying { leftOff = nil }
+        }
+    }
+    /// The words where the user left off, where the caret was put back as the interview opened: a short pencil stroke
+    /// in the margin finds their line until the user moves on.
+    var leftOff: NSRange? {
+        didSet { if leftOff != oldValue { setNeedsDisplay(visibleRect) } }
+    }
+    /// The text the project search found, in the system's find highlight while its result is chosen; the text stays
+    /// black on it, as the highlight is light in both appearances.
+    var found: NSRange? {
+        didSet {
+            guard found != oldValue, let layoutManager = textLayoutManager else { return }
+            layoutManager.removeRenderingAttribute(.backgroundColor, for: layoutManager.documentRange)
+            layoutManager.removeRenderingAttribute(.foregroundColor, for: layoutManager.documentRange)
+            foundRange = nil
+            if let found, let content = layoutManager.textContentManager,
+                let start = content.location(content.documentRange.location, offsetBy: found.location),
+                let end = content.location(start, offsetBy: found.length) {
+                foundRange = NSTextRange(location: start, end: end)
+            }
+            // TextKit drops rendering attributes when it lays a fragment out again, as on a resize: they go back then.
+            layoutManager.renderingAttributesValidator = { [weak self] layoutManager, fragment in
+                guard let range = self?.foundRange?.intersection(fragment.rangeInElement) else { return }
+                Self.highlight(range, in: layoutManager)
+            }
+            if let foundRange { Self.highlight(foundRange, in: layoutManager) }
+            setNeedsDisplay(visibleRect)
+        }
+    }
+    private var foundRange: NSTextRange?
+
+    private static func highlight(_ range: NSTextRange, in layoutManager: NSTextLayoutManager) {
+        layoutManager.addRenderingAttribute(.backgroundColor, value: NSColor.findHighlightColor, for: range)
+        layoutManager.addRenderingAttribute(.foregroundColor, value: NSColor.black, for: range)
     }
     /// The paragraph under the pointer, whose time in the margin gets a play button.
     private var hovered: Int? {
@@ -1519,16 +1587,6 @@ final class ReadableTextView: NSTextView {
     private func layoutColumn(width: CGFloat) {
         let inset = NSSize(width: max(20, (width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
-        guard let storage = textStorage, storage.length > 0 else { return }
-        storage.beginEditing()
-        storage.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let style = value as? NSParagraphStyle, style.headIndent != gutter else { return }
-            let new = style.mutableCopy() as! NSMutableParagraphStyle
-            new.headIndent = gutter
-            new.firstLineHeadIndent = gutter
-            storage.addAttribute(.paragraphStyle, value: new, range: range)
-        }
-        storage.endEditing()
     }
 
     /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click, but
@@ -1539,7 +1597,7 @@ final class ReadableTextView: NSTextView {
         super.viewDidMoveToWindow()
         isContinuousSpellCheckingEnabled = false
         isGrammarCheckingEnabled = false
-        if coordinator?.editor.reveal?.focuses != false { window?.makeFirstResponder(self) }
+        if coordinator?.editor.reveal?.focuses != false, coordinator?.editor.focusesTitle != true { window?.makeFirstResponder(self) }
     }
 
     /// Pasted and dropped text arrives as plain text in the paragraph's style.
@@ -1624,9 +1682,11 @@ final class ReadableTextView: NSTextView {
                 tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)”")
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
-                tip = term != nil ? String(localized: "\(what) · from the dictionary") : what
+                // Each on a line of its own.
+                tip = term != nil ? what + "\n" + String(localized: "From the dictionary") : what
             case .smoothed(let c):
-                tip = String(localized: "Smoothed · was: \(coordinator.transcript.smoothing(c).before)")
+                tip = String(localized: "Smoothed") + "\n"
+                    + String(localized: "Was: \(coordinator.transcript.smoothing(c).before)")
             }
         }
         if toolTip != tip { toolTip = tip }
@@ -1707,6 +1767,21 @@ final class ReadableTextView: NSTextView {
         }
         for p in visible { drawMarks(ofParagraph: p, coordinator: coordinator, in: rect) }
         drawMargin(visible, coordinator: coordinator)
+        drawLeftOff()
+    }
+
+    /// Where the user left off: a short graphite stroke between the turn's stroke and the text, at the middle of the
+    /// line's lowercase letters, free of the name, the time and its play button.
+    private func drawLeftOff() {
+        guard let leftOff, let line = segments(for: leftOff).first else { return }
+        let x = textContainerOrigin.x + gutter, y = line.baseline - Style.bodyFont.xHeight / 2
+        let stroke = NSBezierPath()
+        stroke.move(to: NSPoint(x: x - 7, y: y + 0.4))
+        stroke.line(to: NSPoint(x: x + 1, y: y - 0.4))
+        stroke.lineWidth = 1.5
+        stroke.lineCapStyle = .round
+        NSColor.secondaryLabelColor.setStroke()
+        stroke.stroke()
     }
 
     /// Wavy underlines for uncertain words, dotted ones under suggestions and words heard differently. Corrections
@@ -1835,9 +1910,9 @@ struct CheckPopover: View {
                     if match.source == .name {
                         Text("Name used elsewhere in this interview")
                     } else if (match.margin ?? .infinity) > Judge.auto {
-                        Text("Dictionary · clear match")
+                        Text("Clear match from the dictionary")
                     } else {
-                        Text("Dictionary · likely match")
+                        Text("Likely match from the dictionary")
                     }
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -1885,33 +1960,46 @@ struct CheckPopover: View {
     }
 }
 
-/// The popover for a speaker's name and colour. Return saves; an empty name goes back to "Speaker N".
+/// The popover for a speaker's name, colour and role. A colour and the role take effect as they are picked; the name
+/// on Return, which closes the popover, and when it closes. An empty name goes back to the default.
 struct RenameSpeaker: View {
-    let placeholder: String
+    let speaker: Int
+    /// The transcript with the role picked here, for the default name.
+    @State private var transcript: Transcript
     @State private var name: String
     @State private var color: Int
     @State private var interviewer: Bool
-    let commit: (String, Int, Bool) -> Void
+    let change: (_ name: String?, _ color: Int?, _ interviewer: Bool?) -> Void
+    let close: () -> Void
 
-    init(transcript: Transcript, speaker: Int, commit: @escaping (String, Int, Bool) -> Void) {
-        placeholder = transcript.label(of: speaker)
+    init(
+        transcript: Transcript, speaker: Int, change: @escaping (_ name: String?, _ color: Int?, _ interviewer: Bool?) -> Void,
+        close: @escaping () -> Void
+    ) {
+        self.speaker = speaker
+        _transcript = State(initialValue: transcript)
         _name = State(initialValue: transcript.speakerName(speaker))
         _color = State(initialValue: transcript.colorIndex(of: speaker))
         _interviewer = State(initialValue: speaker < transcript.roles.count && transcript.roles[speaker] == .interviewer)
-        self.commit = commit
+        self.change = change
+        self.close = close
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.row) {
-            TextField(placeholder, text: $name)
+            TextField(transcript.label(of: speaker), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 220)
                 .focusedValue(\.textField, true)
-                .onSubmit { commit(name, color, interviewer) }
+                .onSubmit {
+                    rename()
+                    close()
+                }
             HStack(spacing: Space.s) {
                 ForEach(Palette.speakers.indices, id: \.self) { index in
                     Button {
                         color = index
+                        change(nil, index, nil)
                     } label: {
                         Circle()
                             .fill(Color(nsColor: Palette.speakers[index]))
@@ -1927,12 +2015,20 @@ struct RenameSpeaker: View {
             }
             // The others with a share of the words become participants; without an interviewer, nobody has a role.
             Toggle("Interviewer", isOn: $interviewer)
-            HStack {
-                Spacer()
-                Button { commit(name, color, interviewer) } label: { KeyLabel("Rename", key: "↩") }
-                    .keyboardShortcut(.defaultAction)
-            }
+                .onChange(of: interviewer) { _, interviewer in
+                    let shown = transcript.speakerName(speaker)
+                    change(nil, nil, interviewer)
+                    transcript.roles = interviewer ? transcript.roles(interviewer: speaker) : []
+                    // A default name follows the role.
+                    if name == shown { name = transcript.speakerName(speaker) }
+                }
         }
         .padding(Space.m)
+        .onDisappear { rename() }
+    }
+
+    /// Changes the name if the user changed it, so a default name is not kept as the speaker's own.
+    private func rename() {
+        if name != transcript.speakerName(speaker) { change(name, nil, nil) }
     }
 }
