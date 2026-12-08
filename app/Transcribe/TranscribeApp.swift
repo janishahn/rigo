@@ -116,19 +116,13 @@ struct SettingsView: View {
 }
 
 private struct TranscriptionSettings: View {
-    @AppStorage(Transcriber.cohereKey) private var cohere = Transcriber.cohereByDefault
     @AppStorage(Transcriber.cleanupKey) private var cleanup = true
     @AppStorage(Transcriber.smoothKey) private var smooth = false
 
     var body: some View {
-        // How long the smoothing takes per hour of recording, and the memory the larger model needs.
+        // How long the smoothing takes per hour of recording.
         let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
-        let cohereMemory = Int64(4 << 30).formatted(.byteCount(style: .memory))
         Section("Transcription") {
-            Toggle(isOn: $cohere) {
-                Text("Transcribe unclear passages again with a larger model")
-                Text("Downloads \(ProgressDetail.size(ProgressDetail.cohereMegabytes)) and needs about \(cohereMemory) of memory.")
-            }
             Toggle(isOn: $cleanup) {
                 Text("Remove fillers and repetitions")
                 Text("Downloads \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)). Works only on German transcripts.")
@@ -140,7 +134,7 @@ private struct TranscriptionSettings: View {
                 )
             }
         }
-        .onChange(of: [cohere, cleanup]) { Task { await Transcriber.removeSwitchedOffModels() } }
+        .onChange(of: cleanup) { Task { await Transcriber.removeSwitchedOffModels() } }
     }
 }
 

@@ -14,7 +14,7 @@ import Testing
         #expect(interview.title == (fixture.rawValue as NSString).deletingPathExtension)
         #expect(interview.dictionary == [] && interview.queued == nil)
         let t = try #require(project.transcripts[interview.id])
-        #expect(t.words.count == 14 && t.words.allSatisfy { !$0.retranscribed })
+        #expect(t.words.count == 14)
         #expect(t.readings().joined(separator: " ").hasPrefix("So tell me about the mine."))
     }
 
@@ -26,7 +26,7 @@ import Testing
 
     @Test func firstHasOnlyWordsAndTurns() throws {
         let t = try Fixture.first.state().transcript!
-        #expect(t.edits == [] && t.speakerNames == [] && t.matches == [] && t.alternatives == nil && t.laughs == nil)
+        #expect(t.edits == [] && t.speakerNames == [] && t.matches == [] && t.laughs == nil)
         #expect(t.paragraphs.map(\.words) == [0..<6, 6..<10, 10..<14])
     }
 
@@ -36,13 +36,9 @@ import Testing
         #expect(t.readings()[1] == "It was very hard work.")
     }
 
-    @Test func laughterKeepsMarksAndLaughs() throws {
+    @Test func laughterKeepsMatchesAndLaughs() throws {
         let t = try Fixture.laughter.state().transcript!
-        #expect(t.confirmed == [7])
         #expect(t.matches.map(\.source) == [.dictionary])
-        let alternative = try #require(t.alternatives?.first)
-        #expect(t.alternatives?.count == 1 && alternative.text == "left" && alternative.words == 11..<12)
-        #expect(!alternative.misspelled && alternative.margin == nil && alternative.confidence == nil)
         #expect(t.laughs?.isEmpty == false)
         #expect(t.readings().contains { $0.contains("(") })
     }
@@ -61,7 +57,7 @@ import Testing
         #expect(t.readings()[4] == "Dann kam Zwiggau und die Forschunk war weg.")
         // The words keep their times and marks.
         let p = t.paragraphs[4]
-        #expect(t.words(of: p).first?.start == 17.0 && t.marks(in: p, tokens: t.tokens(of: p)).count == 2)
+        #expect(t.words(of: p).first?.start == 17.0 && t.marks(in: p, tokens: t.tokens(of: p)).count == 1)
     }
 
     @Test func oldProjectOpens() throws {
@@ -79,7 +75,7 @@ import Testing
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         func rewritten<T: Codable>(_ type: T.Type, _ path: String) throws -> (read: NSDictionary, written: NSDictionary) {
-            let data = try Data(contentsOf: Fixture.cleaned.url.appending(path: path))
+            let data = try Data(contentsOf: Fixture.withoutOpinion.url.appending(path: path))
             let written = try encoder.encode(JSONDecoder().decode(type, from: data))
             return try (JSONSerialization.jsonObject(with: data) as! NSDictionary, JSONSerialization.jsonObject(with: written) as! NSDictionary)
         }
@@ -118,7 +114,7 @@ import Testing
     @Test func rigoTakesOverTranscribesFolder() throws {
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
-        let model = "Cohere/0123/model.safetensors"
+        let model = "Cleanup/0123/model.safetensors"
         for path in ["Transcribe/\(model)", "Transcribe/agent.sock"] {
             let file = support.appending(path: path)
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -132,15 +128,15 @@ import Testing
         #expect(exists("Rigo/\(model)") && exists("Transcribe"))
     }
 
-    /// Rigo deletes the models' files of other commits, as Judge's of Parakeet v3, and the models of the steps switched
-    /// off, except the smoothing's; only in its models' folders, not FluidAudio's, which other apps share, nor its socket.
+    /// Rigo deletes the models' files of other commits, as Judge's of Parakeet v3, the models it no longer uses, and
+    /// the cleanup's when it is off, unlike the smoothing's; only in its models' folders, not FluidAudio's, which other
+    /// apps share, nor its socket.
     @Test func unusedModelsAreDeletedOnlyInTheModelsFolders() throws {
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
         let kept = [
             "Rigo/Judge/\(JudgeFiles.commit)/judge.safetensors",
             "Rigo/Parakeet/\(ModelFiles.parakeet.directory.lastPathComponent)/parakeet_vocab.json",
-            "Rigo/Cleanup/\(ModelFiles.cleanup.directory.lastPathComponent)/model.safetensors",
             "Rigo/Smoothing/\(ModelFiles.gemma.directory.lastPathComponent)/model.safetensors",
             "Rigo/agent.sock", "Rigo/Other/0123/file",
             "FluidAudio/Models/parakeet-tdt-0.6b-v3/Encoder.mlmodelc/model.mil",
@@ -148,7 +144,8 @@ import Testing
         let deleted = [
             "Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/judge.safetensors",
             "Rigo/Parakeet/0123/parakeet_vocab.json",
-            "Rigo/Cohere/\(ModelFiles.cohere.directory.lastPathComponent)/model.safetensors",
+            "Rigo/Cohere/924ad09b5bc13619c16248d2c6b625b430e9e192/model.safetensors",
+            "Rigo/Cleanup/\(ModelFiles.cleanup.directory.lastPathComponent)/model.safetensors",
         ]
         for path in kept + deleted {
             let file = support.appending(path: path)
@@ -156,9 +153,9 @@ import Testing
             try Data([1]).write(to: file)
         }
         Pipeline.removeOtherModelVersions(in: support)
-        Pipeline.removeSwitchedOffModels(in: support, cohere: false, cleanup: true)
+        Pipeline.removeSwitchedOffModels(in: support, cleanup: false)
         func exists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: support.appending(path: path).path(percentEncoded: false)) }
         #expect(kept.allSatisfy(exists) && !deleted.contains(where: exists))
-        #expect(!exists("Rigo/Cohere") && !exists("Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"))
+        #expect(!exists("Rigo/Cohere") && !exists("Rigo/Cleanup") && !exists("Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"))
     }
 }

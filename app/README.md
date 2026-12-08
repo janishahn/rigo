@@ -3,11 +3,10 @@
 Rigo is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA Nemotron 3
 tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
 and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA
-Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. The passages where Apple's recognizer heard
-the words differently are transcribed again by Cohere Transcribe, through MLX on the GPU. Nothing is uploaded; the
-models download once, about 870 MB, 2.4 GB more for Cohere, 580 MB for the cleanup of German transcripts and 5.2 GB
-for their smoothing if it is turned on, from their authors under their own licences: Parakeet Ultra CC BY 4.0,
-Nemotron 3 the OpenMDW License 1.1, Cohere Transcribe Apache 2.0, mmBERT-small MIT and Gemma 4 Apache 2.0
+Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. Nothing is uploaded; the models download
+once, about 870 MB, 580 MB more for the cleanup of German transcripts and 5.2 GB for their smoothing if it is turned
+on, from their authors under their own licences: Parakeet Ultra CC BY 4.0, Nemotron 3 the OpenMDW License 1.1,
+mmBERT-small MIT and Gemma 4 Apache 2.0
 (`../THIRD-PARTY-NOTICES.md`). The speech models download first and alone, so the first transcription starts as soon
 as they are in; the others download one after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
@@ -22,8 +21,8 @@ saves wherever they keep their research files. `Project.json` holds the intervie
 stretches of their recordings that have played, and `Transcripts/<id>.transcript` (JSON) holds each interview's
 transcript. Because each interview has its own dictionary, adding a term checks that interview only. A transcript keeps
 a bookmark to its recording but does not contain it. It also keeps the recognized words unchanged and stores everything
-else on top of them: corrections, speaker names and colours, words given to another speaker, confirmed words, dictionary
-matches and laughter.
+else on top of them: corrections, speaker names and colours, words given to another speaker, dictionary matches and
+laughter.
 
 Recordings added to a project are transcribed one after another, and only one at a time across all projects; a
 notification says when one is done while the app is in the background. Closing the window does not stop them. The
@@ -35,53 +34,9 @@ new project and leaves the `.transcript` as it was.
 
 ## Design
 
-The design is a typed page with pencil marks, only where a word waits for a decision: uncertain words have a wavy
-underline, and suggestions and words heard differently a dotted one. Corrections and smoothing changes leave the page
-clean; Review lists them. A stroke down the margin marks each speaker's turn, and the recording is a pencil waveform
-coloured by speaker.
-
-## Second pass with Cohere Transcribe
-
-Cohere Transcribe, a larger speech model (2B parameters, at 8 bits), transcribes again the stretches of up to 30 s where
-Apple's recognizer (below) heard Parakeet's words most differently, and its words replace Parakeet's there. A stretch
-qualifies when at least 0.09 of Apple's words per word of Parakeet's are missing from Parakeet's or different; words of
-Parakeet's that Apple left out do not count, as Apple leaves out words in crosstalk and fast speech that Parakeet has
-right, and Cohere, sent there, leaves them out too. Where Apple did not listen, a stretch qualifies when Parakeet's mean
-confidence in its words is below 0.9457. On the benchmark's public interview sample, the first rule takes 44 % of the
-stretches' time and the second 40 %. Apple's disagreement is the better guide even at the same share: it gives 14.8 %
-WER, against 15.1 % for a confidence cut-off of 0.95, which also takes 44 %. This part of the words' step ("Recognizing
-words") comes after Apple has listened and before the words get their speakers. Words both models have keep Parakeet's
-times, and Cohere's other words share the time of the words they replace. Cohere hears each stretch alone and writes it
-as a sentence, so at a stretch's edges its words take Parakeet's capital and sentence end (`Cohere.edges`): on the
-interview test set and the public sample, 122 of the 134 such changes the references judge are right. On the public
-interview sample (3.3 hours),
-Cohere brings the WER from 16.2 to 14.8 %, and from 19.9 to 18.5 % on oral history recorded far from the speakers; on
-the phone conversations from 12.7 to 12.2 % and from 14.2 to 14.1 %; on the interview test set from 6.3 to 6.2 %
-(`bench-run app+cohere`). Counting the words Apple left out, as earlier versions did, the interview test set went to
-6.7 % instead. Where Cohere runs in a loop, writing a pair of words four times in a row that Parakeet did not, or writes
-fewer than nine in ten of Parakeet's words, the stretch keeps Parakeet's words: for too few words three times on the
-phone conversations and 16 times on the public sample. On an M3, an hour of the sample then takes about 3.2 instead of
-1.5 minutes, and transcribing takes about 3.8 GB more memory, 4 to 5 GB in all, so Settings has a switch for it: on for
-Macs with more than 8 GB of memory, off for those with 8 GB. When it is off, Cohere is not downloaded and the transcript
-is Parakeet's alone.
-
-## Apple's recognizer as a second opinion
-
-While a recording is transcribed, Apple's recognizer on the Mac (the Speech framework) listens to it too, as a second
-opinion. The system downloads its model for the language once, and it is part of the words' step ("Recognizing words"),
-right after Parakeet's, as its words tell Cohere where to transcribe again. Words Apple heard the same are not marked. Where it
-heard something else, or nothing, the words are marked when a score finds them worth a check. The score weighs
-Parakeet's confidence in them, how likely Parakeet finds Apple's words (scoring both against the audio as it scores
-dictionary terms), how many words differ, and whether the system spell checker rejects one of them. Apple's words are
-offered in place of marked words ("Heard differently": Return keeps the words, Tab replaces them, as in every
-popover). The words keep a
-plain mark instead when Parakeet finds Apple's words far less likely, or when Cohere wrote the words (there Apple's
-words are right about one time in ten). Words that cannot be offered together, as they go on in the next paragraph or
-some of them were changed or confirmed, keep one plain mark for those in a row, not one each: on the public sample the
-editor then stops at 63 places per 45 minutes instead of 106, on the same words. The score's cut-off favours marks worth
-a check over finding every wrong word. On the public interview sample it makes 60 marks per 45 minutes with Cohere off
-and 66 with it on, nine in ten of them on wrong words (a sixth and a fifth of all wrong words); on the interview test
-set it makes 20 and 23, 82 and 72 % of them on wrong words (`bench-second-opinion` in `../bench`).
+The design is a typed page with pencil marks, only where a word waits for a decision: suggestions have a dotted
+underline. Corrections and smoothing changes leave the page clean; Review lists them. A stroke down the margin marks
+each speaker's turn, and the recording is a pencil waveform coloured by speaker.
 
 ## Names used elsewhere
 
@@ -95,7 +50,7 @@ history full of place names. With Parakeet v3 it was 51 names, 6 of them worse.
 
 A word corrected once is corrected further on. When the user replaces a recognized word with one other word and moves
 on to another paragraph, the same recognized word later in the interview is replaced too, wherever nobody has changed
-it or said it is right. A note says how many were replaced, and the first ⌘Z takes those back but keeps the
+it. A note says how many were replaced, and the first ⌘Z takes those back but keeps the
 correction. This is meant for words the recognizer made up: words of at least 4 letters that the system spell checker
 knows neither in the transcript's language nor in English, corrected to a name or another word it does not know.
 Words are compared with their case, apart from the first letter, and each keeps its punctuation. On the benchmark's
@@ -153,8 +108,7 @@ holds back a change that may alter what was said: one that brings in a content w
 that is no form of the piece's words, unless it fixes a misrecognized word ("Erskkontakt" as "Erstkontakt": a word not
 in wordfreq's German list replaced by a similar one that is), that changes the count of negations, numbers, degree words
 or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), or that cuts a word to its start
-("nachfragen" as "nach"). Changes of words said to be right, or of words waiting for a check, are held back too, and
-with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of a rewrite
+("nachfragen" as "nach"). Changes of words waiting for a check are held back too, and with each change held back the others in its sentence: the model rewrites a sentence as a whole, and half of a rewrite
 can say something else.
 
 The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
@@ -169,8 +123,8 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 
 - Correct the text in place; the breaks between paragraphs stay as they are.
 - ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover; a click
-  on a marked word opens it too. In every popover Return leaves the words as they are (Looks Right, Dismiss, Keep), Tab
-  puts in the words offered (Accept, Replace), and any other key, Delete included, edits the text. The inspector
+  on a marked word opens it too. In every popover Return leaves the words as they are (Dismiss), Tab puts in the
+  words offered (Accept), and any other key, Delete included, edits the text. The inspector
   (Review) lists the words to check, or only one kind, the corrections, the smoothing changes or one dictionary term
   (its Show menu); while it shows, ⌘U keeps to what it lists. Its ⋯ menu shows the original transcript and reverts all
   corrections or all smoothing changes, each as one change that can be undone. A term in the Dictionary tab opens
@@ -180,8 +134,8 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
   Person" in German) until they have names. The app assigns these roles only when exactly two speakers have 5 % of the
   words or more and one of them asks 5 questions or more, at least twice as many per word as the other. On the
   benchmark's interviews whose references say who interviews, that gave the right roles in 27 of 30 and none in 3: two
-  with three speakers, and a podcast where the guest asks too. Of 31 excerpts of 10 minutes, 14 got roles, all right
-  (18 with Cohere); the rest had too few questions. No conversation got roles, but a talk show with two hosts does,
+  with three speakers, and a podcast where the guest asks too. Of 31 excerpts of 10 minutes, 14 got roles, all right;
+  the rest had too few questions. No conversation got roles, but a talk show with two hosts does,
   with the one who asks more as Interviewer. The Interviewer box in the speaker's popover swaps the roles, or takes
   them away.
 - To give words to another speaker, or to a new one, select them and pick the speaker under Speaker of Selection in
@@ -232,7 +186,7 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
 
 - `TranscribeKit/` is the pipeline, a Swift package. Its `transcribe` command writes a transcript document for a
   recording: `swift run -c release --package-path TranscribeKit transcribe <audio> <out.transcript>`;
-  `--second-opinion`, `--cohere`, `--cleanup` and `--smooth` add those steps as the app runs them, and `--terms <terms.json>` a
+  `--cleanup` and `--smooth` add those steps as the app runs them, and `--terms <terms.json>` a
   dictionary.
 - FluidAudio comes from the `rigo` branch of [our fork](https://github.com/janishahn/FluidAudio): release 0.17.2 with
   our changes, pinned by commit in `TranscribeKit/Package.swift` and `../bench/swift/Package.swift`. To change it,
@@ -243,7 +197,7 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
   `AppIcon.icon`, is an Icon Composer document drawn by `make-icon.mjs`.
 - The Notices build phase (`notices.sh`, its inputs listed in `notices.xcfilelist`) writes the app's
   `THIRD-PARTY-NOTICES.md`: the repository's, followed by the full licence texts of FluidAudio, MLX Swift, MLX Swift
-  LM, Swift Numerics and the Cohere Transcribe code, taken from the package checkouts. It expects Xcode's default package
+  LM and Swift Numerics, taken from the package checkouts. It expects Xcode's default package
   folder, so build with `xcodebuild build`, not `archive`.
 - At its start, the app deletes the models earlier versions downloaded into its folder that it no longer uses.
   Parakeet v3, which versions before Parakeet Ultra had FluidAudio download, stays in FluidAudio's folder, which other
@@ -268,7 +222,7 @@ After changes to the pipeline or the windows, while developing, two tests run th
 
 - `TranscribeUITests` drives the app's windows with a short synthetic interview, which it records with macOS's German
   voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording). It
-  adds the interview to a new project and transcribes it, plays it, renames a speaker, confirms the uncertain word,
+  adds the interview to a new project and transcribes it, plays it, renames a speaker,
   corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
   and pastes, locates the recording when the bookmark is gone, and removes a 10-minute version while it transcribes and
   transcribes it again. It also closes a new project's window while it transcribes a 30-minute version: if the project

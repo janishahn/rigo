@@ -1,7 +1,7 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-// Our own targets build with warnings as errors (TESTING.md); CohereTranscribe is speech-swift's code.
+// Our own targets build with warnings as errors (TESTING.md).
 let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
@@ -21,22 +21,14 @@ let package = Package(
         ),
         // Building its Metal shaders needs Xcode's Metal Toolchain: xcodebuild -downloadComponent MetalToolchain.
         .package(url: "https://github.com/ml-explore/mlx-swift", exact: "0.31.6"),
-        // Gemma 4 for the smoothing (`Gemma`); this release keeps mlx-swift at 0.31, so Cohere runs on the same MLX.
+        // Gemma 4 for the smoothing (`Gemma`); this release keeps mlx-swift at 0.31.
         .package(url: "https://github.com/ml-explore/mlx-swift-lm", exact: "3.31.4"),
     ],
     targets: [
-        // Cohere Transcribe's model code from speech-swift; see its README.
-        .target(
-            name: "CohereTranscribe",
-            dependencies: [
-                .product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift"),
-                .product(name: "MLXFast", package: "mlx-swift"), .product(name: "MLXFFT", package: "mlx-swift"),
-            ],
-            exclude: ["README.md", "LICENSE", "LICENSE-mlx-audio-swift"]),
         .target(
             name: "TranscribeKit",
             dependencies: [
-                .product(name: "FluidAudio", package: "FluidAudio"), "CohereTranscribe",
+                .product(name: "FluidAudio", package: "FluidAudio"),
                 .product(name: "MLX", package: "mlx-swift"), .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
             ],

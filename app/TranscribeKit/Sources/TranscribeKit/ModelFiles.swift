@@ -35,15 +35,6 @@ struct ModelFiles: Sendable {
             ("Preprocessor.mlmodelc/weights/weight.bin", 491_072), ("parakeet_vocab.json", 151_122),
         ])
 
-    /// Cohere Transcribe (`Cohere`): speech-swift's 8-bit MLX conversion.
-    static let cohere = ModelFiles(
-        name: "Cohere", repository: "aufklarer/Cohere-Transcribe-2B-MLX-8bit",
-        commit: "924ad09b5bc13619c16248d2c6b625b430e9e192",
-        files: [
-            ("config.json", 4906), ("tokenizer.model", 492_827), ("tokenizer_config.json", 48138),
-            ("model.safetensors", 2_420_195_133),
-        ])
-
     /// mmBERT-small for the cleanup (`Tagger`): the weights the tagger was trained from, as the Hub's safetensors
     /// conversion stores them (a pull request's commit; the repository's own file is a PyTorch pickle).
     static let cleanup = ModelFiles(

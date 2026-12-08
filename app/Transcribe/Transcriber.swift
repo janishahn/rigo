@@ -3,10 +3,8 @@ import SwiftUI
 import TranscribeKit
 import UserNotifications
 
-/// Transcribes a project's queued recordings, the oldest first, with Apple's recognizer as a second opinion on the words
-/// and, when the setting is on, Cohere Transcribe on the passages Parakeet is least sure of; then checks transcribed
-/// interviews for terms added to their dictionaries since, and listens for laughter in those transcribed before laughter
-/// was. It goes on after the user closes the window, which only hides until the recordings are done
+/// Transcribes a project's queued recordings, the oldest first; then checks transcribed interviews for terms added to
+/// their dictionaries since, and listens for laughter in those transcribed before laughter was. It goes on after the user closes the window, which only hides until the recordings are done
 /// (`HidesWhileTranscribing`). Queued recordings stay in the project, so quitting pauses the queue and opening the
 /// project again resumes it.
 @Observable @MainActor
@@ -15,8 +13,6 @@ final class Transcriber {
     struct Job {
         enum Kind { case transcription, dictionaryCheck, laughter, smoothing }
         var kind = Kind.transcription
-        /// Whether Cohere Transcribe transcribes the unclear passages again.
-        var cohere = false
         /// Whether the transcript is cleaned up for reading.
         var cleanup = false
         /// Whether the transcript is smoothed after the cleanup.
@@ -44,11 +40,6 @@ final class Transcriber {
         case failed(String)
     }
 
-    /// The setting for Cohere Transcribe (`Cohere` in TranscribeKit). It takes about 4 GB of memory while it runs, so it
-    /// is on by default only with more than 8 GB, and it downloads only when on.
-    nonisolated static let cohereKey = "cohere"
-    nonisolated static let cohereByDefault = ProcessInfo.processInfo.physicalMemory > 8 << 30
-    nonisolated static var cohere: Bool { UserDefaults.standard.object(forKey: cohereKey) as? Bool ?? cohereByDefault }
     /// The setting for the cleanup (`Cleanup` in TranscribeKit), on by default.
     nonisolated static let cleanupKey = "cleanup"
     nonisolated static var cleanup: Bool { UserDefaults.standard.object(forKey: cleanupKey) as? Bool ?? true }
@@ -61,9 +52,9 @@ final class Transcriber {
     static func removeSwitchedOffModels() async {
         await Turns.shared.take()
         defer { Turns.shared.give() }
-        let (cohere, cleanup) = (cohere, cleanup)
+        let cleanup = cleanup
         await Task.detached(priority: .utility) {
-            Pipeline.removeSwitchedOffModels(cohere: cohere, cleanup: cleanup)
+            Pipeline.removeSwitchedOffModels(cleanup: cleanup)
         }.value
     }
 
@@ -209,8 +200,8 @@ final class Transcriber {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         // macOS asks the first time whether the app may say when a transcription is done.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
-        let cohere = Self.cohere, cleanup = Self.cleanup, smooth = Self.smooth
-        running = (interview.id, Job(cohere: cohere, cleanup: cleanup, smooth: smooth))
+        let cleanup = Self.cleanup, smooth = Self.smooth
+        running = (interview.id, Job(cleanup: cleanup, smooth: smooth))
         defer { running = nil }
         // The pipeline reports stages from its own threads; the stream keeps them in order.
         let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
@@ -223,9 +214,7 @@ final class Transcriber {
         }
         do {
             let terms = interview.dictionary
-            var transcript = try await Pipeline.transcribe(
-                url, terms: terms, cohere: cohere, secondOpinion: true, cleanup: cleanup
-            ) {
+            var transcript = try await Pipeline.transcribe(url, terms: terms, cleanup: cleanup) {
                 reported.yield($0)
             }
             running?.job.cleanedUp = transcript.cleanup != nil
@@ -368,14 +357,7 @@ final class Transcriber {
             return
         }
         let previous = running!.job.stage
-        // The words' step never goes back, also when Apple starts again in another language than the first minute's.
-        var next = running!.job
-        next.stage = stage
-        if stage.isWords, previous.isWords, let before = running!.job.fraction, let after = next.fraction, after < before {
-            return
-        }
         running!.job.stage = stage
-        // The time left is the stage's own: a part of the words' step goes at its own pace to its own end.
         if !stage.isSameStep(as: previous) || running!.job.stepSince == nil {
             running!.job.stepSince = stage.fraction.map { (.now, $0) }
             running!.job.progressed = running!.job.stepSince
@@ -406,20 +388,10 @@ final class Turns {
 }
 
 extension Transcriber.Job {
-    /// How far the step under way has got. A transcription's words are one step: Parakeet's transcription is its first
-    /// 75 %, what Apple's recognizer has left to hear the next 10 %, and Cohere's the rest.
-    var fraction: Double? {
-        guard kind == .transcription else { return stage.fraction }
-        switch stage {
-        case .transcribing(let fraction): return 0.75 * fraction
-        case .checkingWords(let fraction): return 0.75 + 0.1 * (fraction ?? 0)
-        case .retranscribing(let fraction): return 0.85 + 0.15 * (fraction ?? 0)
-        default: return stage.fraction
-        }
-    }
+    /// How far the step under way has got.
+    var fraction: Double? { stage.fraction }
 
-    /// Seconds left of the stage under way, a part of the words' step on its own: its pace since it started, counted
-    /// down between reports. Only once a fifth of it is done: the steps start slowly, and earlier estimates came out up
+    /// Seconds left of the stage under way: its pace since it started, counted down between reports. Only once a fifth of it is done: the steps start slowly, and earlier estimates came out up
     /// to twice too long.
     var secondsLeft: Double? {
         guard let since = stepSince, let last = progressed else { return nil }
@@ -434,28 +406,21 @@ extension Pipeline.Stage {
     var fraction: Double? {
         switch self {
         case .transcribing(let fraction), .downloadingSmoothing(let fraction): fraction
-        case .retranscribing(let fraction), .findingSpeakers(let fraction), .checkingWords(let fraction),
-            .cleaningUp(let fraction), .smoothing(let fraction):
-            fraction
+        case .findingSpeakers(let fraction), .cleaningUp(let fraction), .smoothing(let fraction): fraction
         case .preparing: nil
         }
     }
 
-    /// Whether the stage is a part of the words' step: Parakeet's transcription, Apple's second opinion or Cohere's.
+    /// Whether the stage is the words' step: Parakeet's transcription.
     var isWords: Bool {
-        switch self {
-        case .transcribing, .checkingWords, .retranscribing: true
-        default: false
-        }
+        if case .transcribing = self { true } else { false }
     }
 
-    /// Whether two stages are the same step, whatever their progress. The parts of the words' step count apart, so
-    /// each one's pace gives the time left.
+    /// Whether two stages are the same step, whatever their progress.
     func isSameStep(as other: Self) -> Bool {
         switch (self, other) {
-        case (.preparing, .preparing), (.transcribing, .transcribing), (.checkingWords, .checkingWords),
-            (.retranscribing, .retranscribing), (.findingSpeakers, .findingSpeakers), (.cleaningUp, .cleaningUp),
-            (.downloadingSmoothing, .downloadingSmoothing), (.smoothing, .smoothing):
+        case (.preparing, .preparing), (.transcribing, .transcribing), (.findingSpeakers, .findingSpeakers),
+            (.cleaningUp, .cleaningUp), (.downloadingSmoothing, .downloadingSmoothing), (.smoothing, .smoothing):
             true
         default:
             false

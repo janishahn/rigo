@@ -15,8 +15,7 @@ enum Cleanup {
     static let stretchTokens = 198
 
     /// The cleanup of the transcript's paragraphs (`Transcript.cleanup`), reporting the fraction of words done. Words
-    /// of pending dictionary matches and words marked uncertain stay, as does every paragraph that would lose all its
-    /// words; where Apple heard nothing, the words are often a repetition, and may go. Cancelling the calling task
+    /// of pending matches stay, as does every paragraph that would lose all its words. Cancelling the calling task
     /// stops it within a stretch.
     static func cleanup(of transcript: Transcript, model: Tagger, progress: (Double) -> Void) throws -> [Int: String] {
         let kept = kept(in: transcript)
@@ -40,19 +39,10 @@ enum Cleanup {
         return out
     }
 
-    /// The words that stay whatever the model gives: of pending dictionary matches, and marked uncertain, except
-    /// where Apple heard nothing.
+    /// The words that stay whatever the model gives: of pending dictionary matches and name suggestions.
     static func kept(in transcript: Transcript) -> Set<Int> {
         var kept = Set<Int>()
         for match in transcript.matches where match.state == .pending { kept.formUnion(match.words) }
-        if let alternatives = transcript.alternatives {
-            for alternative in alternatives
-            where alternative.state == .pending && !alternative.text.isEmpty && transcript.needsCheck(alternative) {
-                kept.formUnion(alternative.words)
-            }
-        } else {
-            kept.formUnion(transcript.words.indices.filter { transcript.isUncertain($0) })
-        }
         return kept
     }
 

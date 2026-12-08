@@ -82,13 +82,6 @@ import Testing
         #expect(cleaned("Ja, äh, gut.", gone: [1], kept: [1]) == "Ja, äh, gut.")
     }
 
-    @Test func uncertainWordsStayWithoutSecondOpinion() throws {
-        var t = try Fixture.interview.state().transcript!
-        t.alternatives = nil
-        t.words[5].confidence = 0.1
-        #expect(Cleanup.kept(in: t).contains(5))
-    }
-
     @Test func longParagraphsAreCutBetweenSentences() {
         // Twelve sentences of five words of five tokens: 300 tokens.
         let words = (0..<60).map { $0 % 5 == 4 ? "Satz." : "Wort" }

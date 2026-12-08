@@ -22,9 +22,6 @@ licence.
   MIT License).
 - Swift Numerics 1.1.1, © Apple Inc. and the Swift Numerics project authors, Apache License 2.0 with Runtime Library
   Exception.
-- Cohere Transcribe model code (app/TranscribeKit/Sources/CohereTranscribe), adapted from soniqo/speech-swift (commit
-  7f382bb, © 2025 Ivan Digital, Apache License 2.0) and in parts from mlx-audio-swift (© 2025 Prince Canuma, MIT
-  License). The changes are described in that folder's README and in each file's header.
 
 ## Bundled model weights
 
@@ -55,15 +52,12 @@ these licences:
 - NVIDIA Nemotron 3 Diarization (https://huggingface.co/nvidia/Nemotron-3-Diarization), OpenMDW License Agreement
   1.1 (https://openmdw.ai/license/1-1/); Core ML conversion by FluidInference
   (https://huggingface.co/FluidInference/nemotron-3-diarization-coreml).
-- Cohere Transcribe (03-2026) by Cohere and Cohere Labs (https://huggingface.co/CohereLabs/cohere-transcribe-03-2026),
-  Apache License 2.0; 8-bit MLX conversion by Soniqo (https://huggingface.co/aufklarer/Cohere-Transcribe-2B-MLX-8bit),
-  Apache License 2.0.
 - mmBERT-small by JHU CLSP (https://huggingface.co/jhu-clsp/mmBERT-small), MIT License.
 - Gemma 4 E4B, instruction-tuned, by Google (https://huggingface.co/google/gemma-4-e4b-it), Apache License 2.0; 4-bit
   MLX conversion by the MLX Community (https://huggingface.co/mlx-community/gemma-4-e4b-it-4bit), Apache License 2.0.
   Only for the smoothing, which is off unless turned on.
 
-Apple's speech recognizer, sound classifier and language tagger are part of macOS.
+Apple's sound classifier and language tagger are part of macOS.
 
 ## Licence texts
 

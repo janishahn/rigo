@@ -79,11 +79,11 @@ enum CLI {
             summary: "Which speech models are on this Mac, and which the app downloads the first time it needs them.", run: models),
         Command(
             name: "settings", arguments: [], options: [json],
-            summary: "The app's settings: Cohere Transcribe for unclear passages, the cleanup and the smoothing of German transcripts, and how far the player goes back when it resumes.",
+            summary: "The app's settings: the cleanup and the smoothing of German transcripts, and how far the player goes back when it resumes.",
             run: showSettings),
         Command(
             name: "settings set", arguments: ["setting", "value"], options: [json],
-            summary: "Changes a setting: cohere on|off, cleanup on|off, smooth on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
+            summary: "Changes a setting: cleanup on|off, smooth on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check, how much has played and dictionary.", run: showProject),
         Command(
@@ -98,7 +98,7 @@ enum CLI {
             name: "review list", arguments: ["project", "interview"],
             options: [
                 Option(
-                    name: "--kind", value: "uncertain|heard|suggestions|names|corrections|smoothing",
+                    name: "--kind", value: "suggestions|names|corrections|smoothing",
                     summary: "Only marks of this kind; smoothing lists every change the smoothing recorded, also those held back or taken back, which the other kinds leave out."),
                 json,
             ],
@@ -154,15 +154,12 @@ enum CLI {
             summary: "Writes a paragraph (p40-59) or words (w24, w24-26) anew, as the user would type them; laughter stays where it is.",
             run: edit),
         Command(
-            name: "review confirm", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Says uncertain words (u) are right, as Looks Right does.", run: { try act(on: $0, .confirm) }),
-        Command(
             name: "review accept", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Puts in what a suggestion (s) or the second opinion (h) proposes, or a smoothing change (r) held back or taken back.",
+            summary: "Puts in what a suggestion (s) proposes, or a smoothing change (r) held back or taken back.",
             run: { try act(on: $0, .accept) }),
         Command(
             name: "review dismiss", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Dismisses a suggestion (s), or keeps the words the second opinion heard differently (h).",
+            summary: "Dismisses a suggestion (s).",
             run: { try act(on: $0, .dismiss) }),
         Command(
             name: "review revert", arguments: ["project", "interview", "mark"], options: [dryRun, json],
@@ -605,17 +602,13 @@ enum CLI {
                 name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "36 MB",
                 needed: "with the first transcription, or the first dictionary check"),
             Model(
-                name: "Cohere Transcribe", downloaded: Pipeline.cohereIsDownloaded, size: "2.4 GB",
-                needed: "with the first transcription while the cohere setting is on (it is \(Agent.setting("cohere")))"),
-            Model(
                 name: "the cleanup model", downloaded: Pipeline.cleanupIsDownloaded, size: "580 MB",
                 needed: "with the first German transcription while the cleanup setting is on (it is \(Agent.setting("cleanup")))"),
             Model(
                 name: "the smoothing model (Gemma 4)", downloaded: Pipeline.smoothingIsDownloaded, size: "5.2 GB",
                 needed: "with the first German transcription while the smooth setting is on (it is \(Agent.setting("smooth"))), or the first `rigo smooth`"),
         ]
-        let note = "Apple's speech recognizer, the second opinion, is macOS's: it downloads it for each language the first time. "
-            + "Laughter is heard by macOS's sound classifier, which needs no download."
+        let note = "Laughter is heard by macOS's sound classifier, which needs no download."
         if invocation.json {
             struct Output: Encodable {
                 var schema = 1
@@ -639,8 +632,6 @@ enum CLI {
             }
             try printJSON(Output(settings: Dictionary(uniqueKeysWithValues: Agent.settings.map { ($0.name, Agent.setting($0.name)) })))
         } else {
-            print("cohere: \(Agent.setting("cohere"))  Transcribe unclear passages again with a larger model (Settings), Cohere Transcribe, for fewer wrong "
-                + "words where the audio is hard: 2.4 GB to download once, about 4 GB of memory while it runs; for recordings transcribed from then on.")
             print("cleanup: \(Agent.setting("cleanup"))  Remove fillers and repetitions (Settings), German only: fillers, repeated words and "
                 + "restarted sentences left out, capitals and sentence ends fixed where words went, nothing reworded; the original words stay. 580 MB to "
                 + "download once; for recordings transcribed from then on.")
@@ -929,13 +920,11 @@ enum CLI {
         let filter: ReviewFilter
         switch invocation.values["--kind"] {
         case nil: filter = .everything
-        case "uncertain": filter = .uncertain
-        case "heard": filter = .heard
         case "suggestions": filter = .suggestions
         case "names": filter = .names
         case "corrections": filter = .corrections
         case "smoothing": return try listSmoothing(invocation)
-        case let other?: throw Failure.usage("--kind is uncertain, heard, suggestions, names, corrections or smoothing, not “\(other)”.")
+        case let other?: throw Failure.usage("--kind is suggestions, names, corrections or smoothing, not “\(other)”.")
         }
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
@@ -945,7 +934,7 @@ enum CLI {
             var time: TimeInterval
             /// Whether the Review panel counts it as still to check; corrections are done.
             var toCheck: Bool
-            /// What a suggestion or the second opinion proposes instead.
+            /// What a suggestion proposes instead.
             var proposal: String?
             /// The dictionary term of a suggestion, or of the suggestion a correction came from.
             var term: String?
@@ -953,7 +942,6 @@ enum CLI {
             var origin: String?
             /// For a correction: the recognized words it replaced, empty for added words.
             var original: String?
-            var confidence: Float?
         }
         let paragraphs = transcript.paragraphs
         var tokens: [Int: [Transcript.Token]] = [:]
@@ -966,18 +954,12 @@ enum CLI {
                 paragraph: Transcript.address(of: paragraph), text: item.text, before: item.before, after: item.after, time: item.time,
                 toCheck: item.mark.needsCheck)
             switch item.mark.kind {
-            case .uncertain(_, let confidence):
-                out.kind = "uncertain"
-                out.confidence = confidence
             case .suggestion(let m):
                 let match = transcript.matches[m]
                 out.kind = "suggestion"
                 out.proposal = match.text
                 out.term = match.term
                 out.origin = match.source.rawValue
-            case .heard(let a):
-                out.kind = "heard"
-                out.proposal = transcript.alternatives![a].text
             case .correction(let original, let term):
                 out.kind = "correction"
                 out.original = original
@@ -1003,7 +985,6 @@ enum CLI {
             var line = "\(item.address)  \(item.paragraph)  \(Style.clock(item.time, duration: transcript.duration))  \(item.kind)"
             switch item.kind {
             case "suggestion": line += " “\(item.proposal ?? "")” (\(item.origin == "name" ? "a name in the interview" : "dictionary"))"
-            case "heard": line += " “\(item.proposal ?? "")” (second opinion)"
             case "correction": line += item.original?.isEmpty == false ? " of “\(item.original!)”" : " (added words)"
             default: break
             }
@@ -1020,8 +1001,7 @@ enum CLI {
         struct Item: Encodable {
             var address, state, kind, before, after: String
             /// Why the guard held it back: a content word from the paragraph before (ctx), a negation (neg), number
-            /// (num) or degree word (deg) that changes, a new content word (new), or words marked to check (marked)
-            /// or said to be right (confirmed).
+            /// (num) or degree word (deg) that changes, a new content word (new), or words marked to check (marked).
             var reason: String?
             var time: TimeInterval
         }

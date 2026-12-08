@@ -245,21 +245,6 @@ import Testing
         #expect(removed.undoing(three, removed) == three)
     }
 
-    // MARK: Differences across paragraphs
-
-    @Test func differenceGoingOnInTheNextParagraphIsOneMarkInEach() throws {
-        var state = start
-        state.transcript!.alternatives!.append(.init(words: 14..<17, text: "1971. Meine Väter", margin: 5, misspelled: true))
-        let t = state.transcript!
-        let addresses = t.paragraphs.map { p in
-            let tokens = t.tokens(of: p)
-            return t.marks(in: p, tokens: tokens).map { t.address(of: $0, in: p, tokens: tokens) }
-        }
-        #expect(addresses[1].contains("u14") && addresses[2].contains("u15-16") && !addresses[2].contains("u15"))
-        let confirmed = try applying(.mark("u15-16", .confirm), to: state)
-        #expect(confirmed.transcript!.confirmed.isSuperset(of: 15..<17))
-    }
-
     // MARK: Speakers by sentence
 
     @Test func sentenceKeepsItsSpeakerAndReplyAfterItsEndGetsItsOwn() {
@@ -284,89 +269,17 @@ import Testing
         var words = ["Ein", "Jahr", "Zeit.", "sich", "zu", "orientieren", "bzw.", "zu", "lernen."].enumerated().map {
             Transcript.Word(text: $1, start: Double($0), end: Double($0) + 0.8, confidence: 0.9, speaker: 0)
         }
-        let text = { (ends: [Double], replaced: [Range<Double>]) in
-            Pipeline.withoutWindowEnds(words, windowEnds: ends, outside: replaced).map(\.text).joined(separator: " ")
+        let text = { (ends: [Double]) in
+            Pipeline.withoutWindowEnds(words, windowEnds: ends).map(\.text).joined(separator: " ")
         }
-        #expect(text([3, 7], []) == "Ein Jahr Zeit sich zu orientieren bzw. zu lernen.")
+        #expect(text([3, 7]) == "Ein Jahr Zeit sich zu orientieren bzw. zu lernen.")
         words[2].text = "Zeit.)"
-        #expect(text([3, 7], []).contains("Zeit) sich"))
+        #expect(text([3, 7]).contains("Zeit) sich"))
         words[2].text = "Zeit."
-        // Not where the window ends later, in a stretch Cohere replaced, or before another speaker.
-        #expect(text([3.5], []).contains("Zeit."))
-        #expect(text([3], [1.5..<3]).contains("Zeit."))
+        // Not where the window ends later, or before another speaker.
+        #expect(text([3.5]).contains("Zeit."))
         words[3].speaker = 1
-        #expect(text([3], []).contains("Zeit."))
-    }
-
-    // MARK: Cohere's loops
-
-    @Test func cohereRunningInALoopKeepsOurWords() {
-        let ours = ["Die", "Umschichtung", "der", "Betriebe."].enumerated().map {
-            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
-        }
-        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
-        let loop = heard(["Die"] + Array(repeating: ["Umschichtung", "der"], count: 4).flatMap { $0 } + ["Betriebe."])
-        #expect(Cohere.replacing(ours[...], with: loop, from: 0, to: 4) == ours)
-        let other = Cohere.replacing(ours[...], with: heard(["Die", "Umschichtung", "des", "Betriebs."]), from: 0, to: 4)
-        #expect(other.map(\.text) == ["Die", "Umschichtung", "des", "Betriebs."])
-    }
-
-    @Test func cohereWordBetweenOverlappingWordsStartsInOrder() {
-        // Parakeet's words may overlap; a word Cohere adds between them started after the next one, which playback
-        // then never reached.
-        let ours = [("Das", 0.0, 1.2), ("war", 1.0, 2.0)].map {
-            Transcript.Word(text: $0, start: $1, end: $2, confidence: 0.5, speaker: 0)
-        }
-        let merged = Cohere.merge(ours[...], [("Das", 0.9), ("also", 0.9), ("war", 0.9)], from: 0, to: 2)
-        #expect(merged.map(\.text) == ["Das", "also", "war"] && merged[1].start <= merged[2].start)
-    }
-
-    // MARK: Cohere's stretch edges
-
-    @Test func stretchCohereHeardAsASentenceKeepsOurFormAtItsEdges() {
-        let texts = ["Ich", "glaube,", "das", "liegt", "vielleicht", "daran,", "dass", "wir", "warten."]
-        let ours = texts.enumerated().map {
-            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
-        }
-        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
-        let edged = { (theirs: [String]) in
-            let merged = Cohere.merge(ours[2..<6], heard(theirs), from: 2, to: 6)
-            let words = Array(ours[..<2]) + merged + ours[6...]
-            let edged = Cohere.edges(words, replaced: [(2..<2 + merged.count, ours[2..<6])])
-            return edged.map(\.text).joined(separator: " ")
-        }
-        #expect(edged(["Das", "liegt", "wohl", "daran."]) == "Ich glaube, das liegt wohl daran, dass wir warten.")
-        // A last word only Cohere has loses its sentence's end before a lowercase word.
-        #expect(edged(["Das", "liegt", "vielleicht", "daran", "halt."])
-            == "Ich glaube, das liegt vielleicht daran halt dass wir warten.")
-    }
-
-    // MARK: Words Apple and Cohere leave out
-
-    @Test func wordsAppleLeftOutDoNotSendAStretchToCohere() {
-        let texts = "Ja, also das war damals schon so, dass wir uns jeden Tag getroffen haben.".split(separator: " ")
-        let ours = texts.enumerated().map {
-            Transcript.Word(text: String($1), start: Double($0), end: Double($0) + 1, confidence: 0.99, speaker: 0)
-        }
-        let heard = { (kept: [Int], texts: [String]) in
-            zip(kept, texts).map { SecondOpinion.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.9) }
-        }
-        let left = Array(3..<14)
-        #expect(Cohere.unsure(ours, heard: heard(left, left.map { String(texts[$0]) })).isEmpty)
-        let differently = ours.map(\.text).enumerated().map { $0 == 12 ? "betroffen" : $0 == 7 ? "das" : $1 }
-        #expect(Cohere.unsure(ours, heard: heard(Array(0..<14), differently)) == [0..<14])
-    }
-
-    @Test func cohereLeavingOutATenthOfOurWordsKeepsThem() {
-        let sentence = ["Haben", "Sie", "sich", "schon", "Gedanken", "gemacht?"]
-        let ours = (sentence + sentence).enumerated().map {
-            Transcript.Word(text: $1, start: Double($0), end: Double($0) + 1, confidence: 0.5, speaker: 0)
-        }
-        let heard = { (texts: [String]) in texts.map { (text: $0, probability: Float(0.9)) } }
-        #expect(Cohere.replacing(ours[...], with: heard(sentence), from: 0, to: 12) == ours)
-        let shorter = sentence.filter { $0 != "Sie" }
-        #expect(Cohere.replacing(ours[...], with: heard(shorter + shorter), from: 0, to: 12) == ours)
-        #expect(Cohere.replacing(ours[...], with: heard(sentence + shorter), from: 0, to: 12).map(\.text) == sentence + shorter)
+        #expect(text([3]).contains("Zeit."))
     }
 
     // MARK: Waveforms

@@ -72,18 +72,6 @@ public enum Judge {
         return select(judged, above: review).sorted { $0.words.lowerBound < $1.words.lowerBound }
     }
 
-    /// How much likelier each alternative's text is than the words it would replace: log P(its text | audio) −
-    /// log P(the words | audio), judged on the encoder windows of their recording.
-    static func margins(
-        of alternatives: [Transcript.Alternative], in words: [Word], windows: [Window], model: JudgeModel,
-        tokenizer: SentencePiece
-    ) throws -> [Double] {
-        let items = alternatives.map { ($0.words, [words[$0.words].map(\.text).joined(separator: " "), $0.text]) }
-        return try scores(of: items, in: words, windows: windows, model: model, tokenizer: tokenizer).map {
-            (($0[1] - $0[0]) * 1000).rounded() / 1000
-        }
-    }
-
     /// log P(text | audio) of each text of an item in place of its words, with `context` recognized words on each
     /// side scored too. One scoring job per distinct (frames, prefix, text).
     static func scores(

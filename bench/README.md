@@ -20,9 +20,6 @@ uv run bench-run            # run all systems; add names to run only some, --set
 uv run bench-score          # print the tables and write results/summary.md
 uv run bench-thresholds     # the app's dictionary judge's results at other margin thresholds; --absent for the
                             # control, --system app+names for the names it suggests
-uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second),
-                            # and what applying Apple's proposals by the judge's margin would do; --system app+cohere
-                            # for the app with Cohere on
 uv run bench-laughter       # laughter tags found and false laughs per hour, for the app and at other thresholds
 uv run bench-compare de-public-sample  # systems on the same files: content WER and errors by kind, errors only
                             # one makes, errors all make, stretches where a system leaves German;
@@ -52,11 +49,10 @@ changed system again, delete its folders in `results/`.
 Without the private `de-interviews`, a full run is 8 hours of audio for each ASR system, 2.7 hours for each `+vad`
 system and 9.6 hours for each diarization system (`SYSTEMS` in `src/bench/run.py`). `parakeet-v3`, `parakeet-ultra`
 and `apple` also run on the 36 hours of public interviews and on their 3.3-hour sample, `whisper-turbo` and
-`cohere-transcribe` on the sample only. `app`, `app+names`, `app+second` and `app+cohere` run on the conversations
-(`de-conv-phone`, `de-long-conv-phone`, `de-interviews`) instead of the ASR sets: the first three also on the public
-interviews and the sample, `app+second` also on the `de-terms` sets, and `app+cohere` on the sample. `app+judge` and
-`app+judge-absent` run on the `de-terms` sets and `de-interviews`, and `apple-laughter` on the 57 hours of sets with
-laughter tags. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it
+`cohere-transcribe` on the sample only. `app` and `app+names` run on the conversations (`de-conv-phone`,
+`de-long-conv-phone`, `de-interviews`) instead of the ASR sets, and also on the public interviews and the sample.
+`app+judge` and `app+judge-absent` run on the `de-terms` sets and `de-interviews`, and `apple-laughter` on the 57
+hours of sets with laughter tags. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it
 deletes once it has their audio.
 
 ## Systems
@@ -76,8 +72,6 @@ deletes once it has their audio.
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |
 | `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet Ultra and Nemotron 3 offline at the same time, each word with the speaker the speaker model's probabilities and the words' sentences give it (`Pipeline.speakers`). It should match `parakeet-ultra` and `nemotron3-offline` | FluidAudio (Core ML) |
 | `app+judge`, `app+judge-absent` | The app's pipeline with a dictionary, `transcribe --terms`: each file's terms, or for `-absent` terms that are not in the file (the other interviews' terms, or the other term set's terms), so that every change is a false replacement. Parakeet judges the terms: words that look or sound like a term are scored against the encoder output of the same transcription with and without the term, on Parakeet Ultra's weights with the joint's output layer in fp32 on the CPU. The words have its matches above margin 2 applied, and its matches are the candidates, which it keeps only above −8 | FluidAudio (Core ML), then Swift (Accelerate) |
-| `app+second` | The app's pipeline as the app runs it, with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`, each with Apple's confidence, the judge's `margin` (log P(Apple's text) − log P(ours) on the transcription's encoder output; the app does not offer Apple's text below −10) and whether the system spell checker rejects one of our words in it (`misspelled`). Its words are `app`'s; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework and Swift (Accelerate) |
-| `app+cohere` | The app's pipeline as the app runs it with Cohere on (the default with more than 8 GB of memory), `transcribe --second-opinion --cohere`: `app+second` with Cohere Transcribe (speech-swift's 8-bit MLX conversion, at a fixed commit) transcribing again the stretches of up to 30 s where at least 0.09 of Apple's words per word of Parakeet's are missing from Parakeet's or different, not counting words Apple left out (without Apple's words, where they have a mean confidence below 0.9457); its words replace Parakeet's there, unless Cohere runs in a loop or writes fewer than nine in ten of Parakeet's words, before the speakers and Apple's alternatives. Its words where Parakeet heard other words or none have `retranscribed: true`; the app does not offer Apple's text on them | FluidAudio (Core ML), MLX, then Speech framework and Swift (Accelerate) |
 | `app+names` | The app's pipeline as `app`, with the names it suggests: words of names the transcript has at least twice (NaturalLanguage's name tagger), judged as terms on the transcription's encoder output; it keeps the judged matches above margin 0 outside the dictionary's and never applies them, so its words are `app`'s and its matches are the candidates for `bench-thresholds --system app+names`. At margin 0, as the app keeps them, 35 suggestions in 40 hours: 26 make the text better, 1 worse; 30 are on `de-wismut` | FluidAudio (Core ML), then NaturalLanguage and Swift (Accelerate) |
 | `apple-laughter` | The confidence of Apple's sound classifier (SoundAnalysis, version 1) in its laughter classes, for one-second windows every half second, as the app's `Laughter` runs it. The app keeps windows from 0.4: on `de-wismut` they find 45 % of the tags with 27.7 false laughs per hour. [Gillick et al.'s laughter detector](https://github.com/jrgillick/laughter-detection) (the ResNet trained on Switchboard phone calls), which the benchmark no longer runs, found 34 % with 40.2 at 0.6 and 22 % with 14.0 at 0.7 | SoundAnalysis |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |

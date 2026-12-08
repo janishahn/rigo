@@ -3,8 +3,7 @@ language: swift
 severity: error
 message: The network is used only for the release check, the update's download and the models' downloads; interviews stay on the Mac.
 note: >-
-  Reading a URL through `Data(contentsOf:)` or `String(contentsOf:)` is not found, as those read files too; Apple's
-  speech assets for the second opinion are downloaded by macOS (`AssetInventory` in SecondOpinion.swift).
+  Reading a URL through `Data(contentsOf:)` or `String(contentsOf:)` is not found, as those read files too.
 rule:
   any:
     - pattern: URLSession

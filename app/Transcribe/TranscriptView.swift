@@ -3,8 +3,7 @@ import SwiftUI
 import TranscribeKit
 
 /// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
-/// the left, with a pencil stroke down each speaker's turn; uncertain words, corrections and suggestions
-/// are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
+/// the left, with a pencil stroke down each speaker's turn; suggestions are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
 /// carry their laugh. Line breaks cannot be edited. The text is rendered once; typing changes it, and each changed
 /// paragraph is stored in the document as a correction. Every other change is made in the document (`Change`), and
 /// the paragraphs it changed are written again; undo, which is the document's, too.
@@ -510,23 +509,7 @@ struct TranscriptView: NSViewRepresentable {
             laughTags[p] = tags
             if showsOriginal {
                 tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
-                // Uncertain words marked together as they read are marked together here too, so that they have the
-                // same address.
-                let together = transcript.marks(in: paragraphs[p], tokens: transcript.tokens(of: paragraphs[p]))
-                    .compactMap { mark -> Range<Int>? in
-                        if case .uncertain(let words, _) = mark.kind { words } else { nil }
-                    }
                 marks[p] = []
-                var j = 0
-                while j < tokens[p].count {
-                    let index = tokens[p][j].recognized.lowerBound
-                    let words = together.first { $0.lowerBound == index } ?? index..<index + 1
-                    if words.count > 1 || transcript.isUncertain(index) {
-                        let confidence = transcript.words[words].map(\.confidence).min()!
-                        marks[p].append(Mark(kind: .uncertain(words: words, confidence: confidence), tokens: j..<j + words.count))
-                    }
-                    j += words.count
-                }
             } else {
                 tokens[p] = transcript.tokens(of: paragraphs[p])
                 marks[p] = transcript.marks(in: paragraphs[p], tokens: tokens[p])
@@ -920,7 +903,7 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         enum CheckAction {
-            case play, looksRight, accept, dismiss, revert
+            case play, accept, dismiss, revert
         }
 
         func perform(_ action: CheckAction, paragraph p: Int, mark: Mark) {
@@ -936,7 +919,6 @@ struct TranscriptView: NSViewRepresentable {
                 let words = tokens[p][mark.tokens]
                 if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
                 return
-            case .looksRight: make(.mark(address, .confirm), showing: .keep)
             case .accept: make(.mark(address, .accept), showing: .after)
             case .dismiss: make(.mark(address, .dismiss), showing: .keep)
             case .revert: make(.mark(address, .revert), showing: .after)
@@ -957,20 +939,18 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         /// What the keyboard does while a mark is being checked. Each key means one thing in every popover: Return
-        /// says the words are right (Looks Right, Dismiss, Keep), Tab puts in the words offered (Accept, Replace).
+        /// leaves the words as they are (Dismiss), Tab puts in the words offered (Accept).
         func handleCheckKey(_ event: NSEvent) -> Bool {
             // Caps Lock and the keypad's flag leave a key what it is.
             guard let checking, event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return false }
             // Every other key, Delete included, edits the text, as it does without a popover.
             switch (event.keyCode, checking.mark.kind) {
-            case (36, .uncertain), (76, .uncertain):
-                perform(.looksRight, paragraph: checking.paragraph, mark: checking.mark)
-            case (48, .suggestion), (48, .heard):
+            case (48, .suggestion):
                 perform(.accept, paragraph: checking.paragraph, mark: checking.mark)
             case (48, _):
                 // Nothing is offered to take, and a tab in the words is never meant.
                 NSSound.beep()
-            case (36, .suggestion), (76, .suggestion), (36, .heard), (76, .heard):
+            case (36, .suggestion), (76, .suggestion):
                 perform(.dismiss, paragraph: checking.paragraph, mark: checking.mark)
             default:
                 return false
@@ -1182,15 +1162,9 @@ struct TranscriptView: NSViewRepresentable {
             if !showsOriginal, let (p, mark) = mark(at: location) {
                 group()
                 switch mark.kind {
-                case .uncertain:
-                    item("Looks Right") { [weak self] in self?.perform(.looksRight, paragraph: p, mark: mark) }
                 case .suggestion(let m):
                     item("Accept “\(transcript.matches[m].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
                     item("Dismiss Suggestion") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
-                case .heard(let a):
-                    let words = tokens[p][mark.tokens].map(\.word.text).joined(separator: " ")
-                    item("Replace with “\(transcript.alternatives![a].text)”") { [weak self] in self?.perform(.accept, paragraph: p, mark: mark) }
-                    item("Keep “\(words)”") { [weak self] in self?.perform(.dismiss, paragraph: p, mark: mark) }
                 case .correction(let original, _):
                     item(original.isEmpty ? "Remove Added Words" : "Revert to “\(original)”") { [weak self] in
                         self?.perform(.revert, paragraph: p, mark: mark)
@@ -1671,15 +1645,11 @@ final class ReadableTextView: NSTextView {
             rects(for: range).contains(where: { $0.insetBy(dx: 0, dy: -3).contains(point) })
         {
             switch mark.kind {
-            case .uncertain:
-                tip = String(localized: "Uncertain")
             case .suggestion(let m):
                 let match = coordinator.transcript.matches[m]
                 tip = match.source == .name
                     ? String(localized: "Name: \(match.text)")
                     : String(localized: "Dictionary: \(match.text)")
-            case .heard(let a):
-                tip = String(localized: "Heard differently: “\(coordinator.transcript.alternatives![a].text)”")
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
                 // Each on a line of its own.
@@ -1784,8 +1754,8 @@ final class ReadableTextView: NSTextView {
         stroke.stroke()
     }
 
-    /// Wavy underlines for uncertain words, dotted ones under suggestions and words heard differently. Corrections
-    /// and smoothing changes ask for nothing, so the page leaves them unmarked; Review lists them.
+    /// Dotted underlines under suggestions. Corrections and smoothing changes ask for nothing, so the page leaves them
+    /// unmarked; Review lists them.
     private func drawMarks(ofParagraph p: Int, coordinator: TranscriptView.Coordinator, in rect: NSRect) {
         for mark in coordinator.marks[p] where mark.needsCheck {
             guard let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p) else { continue }
@@ -1793,20 +1763,7 @@ final class ReadableTextView: NSTextView {
                 let y = baseline + 3.5
                 let path = NSBezierPath()
                 switch mark.kind {
-                case .uncertain:
-                    // A wave with a period of 6 pt.
-                    path.move(to: NSPoint(x: word.minX, y: y))
-                    var x = word.minX, up = true
-                    while x < word.maxX {
-                        let next = min(x + 3, word.maxX)
-                        path.curve(
-                            to: NSPoint(x: next, y: y), controlPoint1: NSPoint(x: x + 1, y: y + (up ? -1.9 : 1.9)),
-                            controlPoint2: NSPoint(x: next - 1, y: y + (up ? -1.9 : 1.9)))
-                        x = next
-                        up.toggle()
-                    }
-                    path.lineWidth = 1.25
-                case .suggestion, .heard:
+                case .suggestion:
                     path.move(to: NSPoint(x: word.minX, y: y + 0.5))
                     path.line(to: NSPoint(x: word.maxX, y: y + 0.3))
                     path.lineWidth = 1.5
@@ -1896,14 +1853,6 @@ struct CheckPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.row) {
             switch mark.kind {
-            case .uncertain:
-                Text("Uncertain")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
-                    Button { perform(.looksRight) } label: { KeyLabel("Looks Right", key: "↩") }
-                        .buttonStyle(.borderedProminent)
-                }
             case .suggestion(let m):
                 let match = transcript.matches[m]
                 Group {
@@ -1922,17 +1871,6 @@ struct CheckPopover: View {
                     Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
                     Button { perform(.accept) } label: { KeyLabel("Accept", key: "⇥") }
                     Button { perform(.dismiss) } label: { KeyLabel("Dismiss", key: "↩") }
-                        .buttonStyle(.borderedProminent)
-                }
-            case .heard(let a):
-                Text("Heard differently")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("\(Text(text).strikethrough().foregroundStyle(.secondary))  →  \(Text(transcript.alternatives![a].text).bold())")
-                    .font(.body)
-                HStack {
-                    Button { perform(.play) } label: { KeyLabel("Play", key: "⌘↩") }
-                    Button { perform(.accept) } label: { KeyLabel("Replace", key: "⇥") }
-                    Button { perform(.dismiss) } label: { KeyLabel("Keep", key: "↩") }
                         .buttonStyle(.borderedProminent)
                 }
             case .correction(let original, let term):

@@ -32,6 +32,8 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     /// `cleaned` smoothed: a word left out, three words read as two, a change held back, one taken back and one word
     /// for another.
     case smoothed = "Smoothed.transcribe"
+    /// `smoothed` as versions without Apple's second opinion, Cohere and uncertain words write it.
+    case withoutOpinion = "WithoutOpinion.transcribe"
     /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
     /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"

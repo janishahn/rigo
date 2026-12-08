@@ -69,12 +69,6 @@ SYSTEMS = {
     # The app's pipeline with each file's dictionary, and with terms that are not in the file (absent_vocabulary).
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
-    # The app's pipeline with Apple's recognizer as a second opinion, as the app runs it: its words are `app`'s, and
-    # each of Apple's alternatives has the judge's margin; bench-second-opinion scores the marks.
-    "app+second": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE + ["de-terms", "de-terms-tts-phone"],
-    # The app as it runs with Cohere on (the default with more than 8 GB of memory): app+second, with Cohere
-    # Transcribe's words in the stretches where Apple heard most differently.
-    "app+cohere": CONV_SETS + PUBLIC_SAMPLE,
     # The confidence of laughter in each window, from the app's classifier.
     "apple-laughter": LAUGH_SETS,
 }
@@ -97,10 +91,6 @@ def command(system, audio, lang, out, *extra):
         argv = [SWIFT_BIN, system, audio, lang, out, *extra]
     elif system.startswith("app"):
         argv = [APP_BIN, audio, out] + (["--terms", *extra] if extra else [])
-        if system in ("app+second", "app+cohere"):
-            argv.append("--second-opinion")
-        if system == "app+cohere":
-            argv.append("--cohere")
     else:
         argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
     return [str(a) for a in argv]
@@ -257,8 +247,6 @@ def run(system, set_name):
                 names = candidates(result, "name")
                 terms = sorted({c["term"] for c in names})
                 result = {"words": result["words"], "candidates": names, "candidates_above": NAMES, "terms": terms}
-            elif system in ("app+second", "app+cohere"):
-                del result["turns"]
             result = result | {
                 "wall_s": wall,
                 "footprint_mb": footprint_mb,
