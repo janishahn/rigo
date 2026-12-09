@@ -26,9 +26,9 @@ gives the idea in a paragraph; this file holds the rules.
 
 ## Surfaces and colour
 
-- **Paper.** `Palette.paper`, a warm off-white and a warm near-black in Dark Mode, is behind the transcript, the
-  progress screen and the export sheet's preview of the file. The sidebar, sheets, popovers and Settings keep the
-  system's backgrounds.
+- **Paper.** `Palette.paper`, a warm off-white and a warm near-black in Dark Mode, is behind the start window, an empty
+  project's drop page, the transcript, the progress screen and the export sheet's preview of the file. The sidebar,
+  sheets, popovers and Settings keep the system's backgrounds.
 - **`Palette`** (`Sketch.swift`) is the only place with literal colours. It holds the paper, the six speaker colours
   and the mark inks. A new colour role is added there with a comment saying what it is for.
 - **Chrome** uses the system's semantic colours: the label colours for text, `separatorColor` for lines, the accent
@@ -140,15 +140,16 @@ waveform: its place stays empty at its full height, and no placeholder shape sta
   speech in it, in paragraphs broken where it is quietest; the speakers' colours wipe over both; and the words to
   check appear once, dotted under their lines, when the words and speakers are done. A later step never draws the
   picture again from the start.
-- **The steps** are Recognizing words, Finding speakers (which runs beside the words), and Removing fillers when the
-  cleanup is on. A running step has a small system progress indicator with its
+- **The steps** are Recognizing words, Finding speakers (which runs beside the words), Removing fillers when the
+  cleanup is on, and Smoothing when smoothing is on. A running step has a small system progress indicator with its
   percent at the row's end, a finished one a `checkmark` that draws itself, a failed one a red `xmark`, and a waiting
   one nothing in the same place. Each step is one line, a skipped step's reason beside its title, so the steps and the
   button stay where they are.
 - **Downloads** are not steps. The speech models download first and alone, and the other models one after the other
   while the recording is transcribed; the model downloading and how much of it is done show on one quiet line with a
   thin bar above the picture. The line keeps its place for the whole transcription when a model was missing at its
-  start, and takes none otherwise.
+  start, and takes none otherwise. The smoothing model, when needed, downloads inside the Smoothing step with its
+  progress on the status line.
 - **The status line** says only what the steps and the download line don't: the model a step loads, or the time left
   at the line's end, and nothing before there is an estimate; a percent is rounded down so it never says 100 % before
   the step is done. The time left appears once a fifth of the step is done, as earlier estimates come out up to twice
@@ -284,7 +285,7 @@ write it: a typed number follows the app's language while Foundation follows the
 | Time left                | progress                                      | about 45 sec left, about 1 hr 5 min left | noch etwa 45 Sek., noch etwa 1 Std. 5 Min. | `Duration.UnitsFormatStyle`, at most 2 units |
 | Percent                  | progress                                      | 43%                            | 43 %                            | `.percent`, no decimals, rounded down |
 | Rate                     | playback speed                                | 1×, 1.5×, 0.75×                | 1×, 1,5×, 0,75×                 | `.number.precision(.fractionLength(0...2))` and "×" touching |
-| Size                     | downloads, in Settings and progress           | 5.2 GB, 580 MB                 | 5,2 GB, 580 MB                  | `ByteCountFormatter` (`.file`) from one constant per model |
+| Size                     | downloads, in Settings and progress           | 5.2 GB, 580 MB                 | 5,2 GB, 580 MB                  | `ByteCountFormatStyle` (`.file`) from one constant per model |
 
 The clock cuts seconds off, as players and exported timestamps do, and is never rounded. Confidence is not shown. The
 sidebar's line about an interview is also what `rigo status` and `rigo wait` report, with the step's percent and the

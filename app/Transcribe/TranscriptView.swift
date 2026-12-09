@@ -1404,8 +1404,8 @@ enum Style {
     /// The space under each line, where the marks go: lines 26 pt apart.
     static let lineGap = 26 - bodyFont.ascender + bodyFont.descender
 
-    /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 12 pt between
-    /// paragraphs of one turn and 28 pt before a new turn; indented past the margin.
+    /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 6 pt between
+    /// paragraphs of one turn and 22 pt before a new turn; indented past the margin.
     static func body(turnStart: Bool, indent: CGFloat) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineGap

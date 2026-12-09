@@ -3,18 +3,19 @@
 Rigo is a macOS app that transcribes interviews on the Mac. Whisper base, cut down to its language detection in our
 Core ML conversion (`../tools/whisper-lid-coreml`), detects which language a recording is in. In the 14 languages
 [Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) knows, it recognizes the words: the 2B
-on Macs with more than 8 GB of memory, Nano with less. Its encoder runs on the Neural Engine in our Core ML conversion
+on Macs with more than 8 GB of memory, Nano on 8 GB or less. Its encoder runs on the Neural Engine in our Core ML conversion
 (`../tools/cohere-coreml`) and its decoder runs in MLX on the GPU. In other languages, Parakeet Ultra
 ([Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA Parakeet TDT 0.6B v3 in
 FluidInference's Core ML conversion) recognizes the words. NVIDIA Nemotron 3 tells the speakers apart through
 [FluidAudio](https://github.com/FluidInference/FluidAudio). Nothing is uploaded. The models download once: about 2.6 GB
-on first use (1.2 GB with Nano), 630 MB more the first time a recording is in a language Cohere does not know, 580 MB
+on first use (1.2 GB with Nano), 670 MB more the first time a recording is in a language Cohere does not know, 580 MB
 for the cleanup of German transcripts, and 5.2 GB for their smoothing if it is turned on. Each comes under its own
 licence: Cohere Transcribe 2 under Apache 2.0, Whisper under MIT, Parakeet Ultra under CC BY 4.0, Nemotron 3 under the
 OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The speech
 models download first and alone, so the first transcription starts as soon as they are in; the others download one
 after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
-`~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
+`~/Library/Application Support/Rigo` (except the Nemotron speaker model, which FluidAudio keeps in
+`~/Library/Application Support/FluidAudio/Models`); at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and
 downloads a newer version to offer it. The channels of a stereo recording are mixed, so that an interview recorded with a
 microphone per person, each on its own channel, keeps both voices.
@@ -64,7 +65,7 @@ Words are compared with their case, apart from the first letter, and each keeps 
 oral history (26 hours) this replaces 11 words an hour, 85 % of them rightly and none that was right; the others get
 the name in another form ("Zwickau" where "Zwickauer" was said). On the Forschergeist podcasts it replaces 10 an hour,
 98 % rightly; on the interview test set 4 an hour, and on the Zenodo interviews and the phone conversations fewer
-than 1. Earlier words, the project's other interviews and words Parakeet finds likely to be the corrected one (judged
+than 1. Earlier words, the project's other interviews and words the speech model finds likely to be the corrected one (judged
 as dictionary terms are) are left alone: replacing those too also changed right words, on the Zenodo interviews more
 often than wrong ones.
 

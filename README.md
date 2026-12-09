@@ -5,7 +5,7 @@ research, oral history and journalism. Rigo transcribes them on your Mac. It was
 interviews and handles English as well, and its speech models run on the Mac, so recordings and transcripts stay on it.
 
 Drop a recording into a project and Rigo writes the transcript, tells the speakers apart and names them Interviewer and
-Participant when it can tell who asks the questions. Playback follows the words as you read, and the sidebar tracks how
+Participant when it can tell who asks the questions. Playback follows the words as you read, and Review tracks how
 much of each recording you have listened to. A correction made once carries forward to the same misheard word later in
 the interview. Names used elsewhere in the recording and terms from the interview's dictionary are suggested where they
 were misheard: Rigo underlines them and plays each one in context so you can accept or dismiss it on the spot. German
@@ -16,8 +16,7 @@ Original Transcript brings back every spoken word.
 and time, and the player at the bottom draws the recording's waveform.](docs/screenshot.png)
 
 An interview from Christian Günther and Nadine Cremer's appendix to "Virtual Reality in Gedenkstätten"
-([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it, with its first paragraph corrected
-by hand.
+([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it.
 
 Finished transcripts export as Word, plain text or subtitles, optionally in the layout of Dresing & Pehl's or Kuckartz &
 Rädiker's transcription rules. AI agents can work with projects too, through the `rigo` command; the app explains it to
@@ -31,7 +30,7 @@ them in its own guide.
    ⇧⌘I).
 2. **Let Rigo transcribe.** Recordings run one after another, with each step and its progress shown in the sidebar. You
    can switch to another app (Rigo sends a notification when a recording is done) or close the project window;
-   transcription keeps running in the background and shows its progress under Still Transcribing in the start window.
+   transcription keeps running in the background and shows its progress under Still transcribing in the start window.
 3. **Read along and check the marks.** Press Escape or ⌘K to play and pause, ⌘↩ to play from the caret or Option-click
    any word to play from there; playback follows the text as it goes. Open Review in the toolbar, step through flagged
    words with Edit › Next Word to Check (⌘U), or click one. Each mark plays in context with a popover: Return dismisses
@@ -39,8 +38,8 @@ them in its own guide.
    Dictionary tab (or select a word and press ⌘D for Add to Dictionary) so Rigo searches the recording for them.
 4. **Fix speakers and track listening.** Click a speaker's name in the margin to rename them, pick a colour or toggle
    the Interviewer role. When words landed with the wrong speaker, select them and choose Speaker of Selection from
-   the context menu; for a whole paragraph, Control-click in it and choose Speaker of Paragraph. The sidebar shows how
-   much of each recording has played (up to "all played"), and Show Original Transcript in the Review panel's ⋯ menu
+   the context menu; for a whole paragraph, Control-click in it and choose Speaker of Paragraph. Review shows how much
+   of the recording has played (up to "All played."), and Show Original Transcript in its ⋯ menu
    brings back every spoken word whenever you need the verbatim text.
 5. **Export.** Click Export in the toolbar (or File › Export…, ⇧⌘E), choose Word, plain text or subtitles, and pick
    Dresing & Pehl or Kuckartz & Rädiker rules or your preferred timestamp placement. When a project holds several
@@ -53,13 +52,13 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
 1. Download `Rigo.zip` from the [latest release](https://github.com/janishahn/rigo/releases/latest) and open it. It
    unpacks to a folder; move the Rigo app in it to the Applications folder.
 2. Open it. macOS refuses the first time, because Rigo is not signed by a registered Apple developer: open System
-   Settings › Privacy & Security, scroll down to the message about Rigo and choose Open Anyway. macOS asks again after
-   each update.
+   Settings › Privacy & Security, scroll down to the message about Rigo and choose Open Anyway.
 3. The first transcription downloads the speech models once, about 2.6 GB (1.2 GB on a Mac with 8 GB of memory). A
    recording in a language Cohere Transcribe 2 does not know also downloads Parakeet and its word-checking model, about
    670 MB. German transcripts add 580 MB for the cleanup; Settings can switch it off, which deletes its model.
 
-To remove Rigo, delete the app and its models' folder, `~/Library/Application Support/Rigo`.
+To remove Rigo, delete the app and its models' folder, `~/Library/Application Support/Rigo` (and, if no other app uses
+FluidAudio, the speaker model in `~/Library/Application Support/FluidAudio/Models`).
 
 When Rigo starts, and once a day while it runs, it asks GitHub whether there is a newer version and downloads it; a
 notice in the corner of the window offers Update and Relaunch, which replaces the app and opens it again. Settings ›
@@ -72,7 +71,7 @@ and a link to each recording, not the recording itself.
 ## How it works
 
 Whisper base detects the recording's language. Cohere Transcribe 2 recognizes the words in the 14 languages it knows
-(the 2B on Macs with more than 8 GB of memory, Nano with less), Parakeet Ultra handles the others, and NVIDIA Nemotron 3
+(the 2B on Macs with more than 8 GB of memory, Nano on 8 GB or less), Parakeet Ultra handles the others, and NVIDIA Nemotron 3
 tells the speakers apart, all running locally on the Neural Engine and GPU.
 
 Apple's sound classifier marks laughter. On German transcripts, a local word tagger (mmBERT-small with a fine-tuned

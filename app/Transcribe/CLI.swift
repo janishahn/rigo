@@ -127,7 +127,7 @@ enum CLI {
             name: "project open", arguments: ["project"],
             options: [
                 Option(name: "--interview", value: "interview", summary: "Show the user this interview: the window comes to the front."),
-                Option(name: "--at", value: "place", summary: "And in its transcript this paragraph (p40-59), these words (w24-26) or this mark (u24)."),
+                Option(name: "--at", value: "place", summary: "And in its transcript this paragraph (p40-59), these words (w24-26) or this mark (s24)."),
                 json,
             ],
             summary: "Opens a project in the app, starting it in the background if needed. Interviews waiting to be transcribed resume.",
@@ -221,7 +221,7 @@ enum CLI {
                 Option(name: "--replace", value: nil, summary: "Replace the file if it exists."),
                 json,
             ],
-            summary: "Writes the recording of a paragraph (p40-59), words (w24-26) or a mark (u24) to an audio file (.m4a or .wav).",
+            summary: "Writes the recording of a paragraph (p40-59), words (w24-26) or a mark (s24) to an audio file (.m4a or .wav).",
             run: clip),
         Command(
             name: "history", arguments: ["project", "interview"], options: [json],
@@ -1355,7 +1355,7 @@ enum CLI {
         }
         guard let (_, mark, tokens) = transcript.mark(at: address) else {
             throw Failure.notFound(
-                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (u24).")
+                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (s24).")
         }
         // A smoothing change that left words out has no tokens: it is where the words it replaced were.
         if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words {

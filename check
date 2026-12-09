@@ -18,7 +18,7 @@ run() {
 # Swift leaves concurrency errors that @preconcurrency turned into warnings as warnings, so any warning in our own
 # files fails a build too.
 no_warnings() {
-    if grep -E "/app/(Transcribe|TranscribeUITests|TranscribeKit/(Sources/(TranscribeKit|transcribe)|Tests))/[^:]+:[0-9]+:[0-9]+: warning:|/app/TranscribeKit/Package\.swift:[0-9]+:[0-9]+: warning:|^warning: 'transcribekit': |warning: .*/app/(Transcribe|TranscribeUITests)/" \
+    if grep -E "/app/(Transcribe|TranscribeUITests|TranscribeKit/(Sources/(TranscribeKit|CohereTranscribe2|transcribe|cohere2-bench)|Tests))/[^:]+:[0-9]+:[0-9]+: warning:|/app/TranscribeKit/Package\.swift:[0-9]+:[0-9]+: warning:|^warning: 'transcribekit': |warning: .*/app/(Transcribe|TranscribeUITests)/" \
         "$logs/$1.log" >"$logs/$1.warnings"; then
         echo "Warnings in our files:"
         sort -u "$logs/$1.warnings"

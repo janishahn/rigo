@@ -18,7 +18,7 @@ SWIFT = BENCH / "swift"
 SWIFT_BIN = SWIFT / ".build/release/bench-swift"
 APP_KIT = BENCH.parent / "app" / "TranscribeKit"
 APP_BIN = APP_KIT / ".build/release/transcribe"
-# The commit of the app's speech model, `ModelFiles.parakeet`.
+# The commit of the app's Parakeet model, `ModelFiles.parakeet`.
 ULTRA = ("FluidInference/parakeet-ultra-coreml", "95eaa59a39d4394f047a4dc5cce480388a60d1b6")
 
 ASR_SETS = [
@@ -46,8 +46,8 @@ PUBLIC_SAMPLE = ["de-public-sample"]
 LAUGH_SETS = ["de-interviews", "de-zenodo-vr", "de-wismut", "de-wismut-phone"]
 SYSTEMS = {
     "parakeet-v3": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
-    # Moondream's further training of v3, the app's speech model, from FluidInference's Core ML conversion at the
-    # app's commit (`ModelFiles.parakeet`).
+    # Moondream's further training of v3, the app's fallback speech model, from FluidInference's Core ML conversion at
+    # the app's commit (`ModelFiles.parakeet`).
     "parakeet-ultra": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "apple": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "whisper-turbo": ASR_SETS + PUBLIC_SAMPLE,
@@ -61,7 +61,7 @@ SYSTEMS = {
     "nemotron3-fast128": DIAR_SETS,
     "nemotron3-offline": DIAR_SETS,
     "community1": DIAR_SETS,
-    # The app's pipeline end to end: its words should match parakeet-ultra, its speakers nemotron3-offline.
+    # The app's pipeline end to end: its words should match cohere2-2b, its speakers nemotron3-offline.
     "app": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     # The app's pipeline with the names it suggests (`Pipeline.recurringNames`) as candidates for bench-thresholds: it
     # never applies them, so its words are `app`'s.

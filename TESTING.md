@@ -28,8 +28,8 @@ commands.
    warnings. SwiftLint (`.swiftlint.yml`) keeps force unwraps and `try!` out of loading and saving, bounds
    complexity and refuses skipped tests. ast-grep (`sgconfig.yml`, `rules/`, with examples in `rule-tests/`) keeps
    the network to the files above, writes of the recognized words out of the edit model and `sleep` out of the UI
-   tests, and keeps the windows to `app/DESIGN.md`: Title Case, the spacing scale, colours in `Palette`, text styles
-   and help on icon-only buttons; outside TranscribeKit the compiler refuses to write the recognized words. Ruff
+   tests, and keeps the windows to `app/DESIGN.md`: Title Case, the spacing scale, colours in `Palette`, text styles,
+   help on icon-only buttons and no "·" between facts; outside TranscribeKit the compiler refuses to write the recognized words. Ruff
    checks `bench` and `tools`.
 2. **`TranscribeKitTests`** (`swift test` in `app/TranscribeKit`), on every change: the edit model, the stored
    formats, the places agents give and the export, on checked-in fixtures, without models or the app. Seconds.
