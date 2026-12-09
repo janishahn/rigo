@@ -5,6 +5,15 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-09
+
+### Changed
+- Speech is recognized by Cohere Transcribe 2 (2B on Macs with more than 8 GB of memory, Nano on 8 GB or less) in the 14 languages it knows, with Whisper base detecting the language so Parakeet downloads only for other languages; the dictionary judge scores with whichever model recognized the words, stops candidates at sentence ends and marks clear matches.
+- Windows hold their layout under long names and narrow widths and keep their size, Remove asks before deleting and no longer takes Escape, each label carries one fact (no "·" separators), the sidebar shows only a finished recording's length, and the progress screen builds one picture while the speech models download first and alone and the other models download in the background.
+
+### Fixed
+- `rigo` help and error messages now use `s24` instead of the removed `u24` as a mark example, and the German Smoothing step reads "Glätten".
+
 ## [0.3.1] - 2026-12-07
 
 ### Changed
@@ -54,7 +63,8 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 The first public release.
 
-[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/janishahn/rigo/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/janishahn/rigo/compare/v0.3...v0.3.1
 [0.3]: https://github.com/janishahn/rigo/compare/v0.2...v0.3
 [0.2]: https://github.com/janishahn/rigo/compare/v0.1.1...v0.2
