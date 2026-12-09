@@ -97,7 +97,7 @@ import Testing
 
     @Test func matchFoundLaterOnWordLeftOutCanBeAccepted() throws {
         var t = try Fixture.cleaned.state().transcript!
-        t.add(match: Transcript.Match(words: 11..<12, text: "Alsdorf", term: "Alsdorf", margin: 10))
+        t.add(match: Transcript.Match(words: 11..<12, text: "Alsdorf", term: "Alsdorf", margin: 10, clear: true))
         t.acceptClearMatches()
         #expect(t.text(of: t.paragraphs[1]).contains("Alsdorf"))
     }
@@ -163,7 +163,7 @@ import Testing
         // Transcribed since, with the term checked.
         var transcribed = added
         transcribed.transcript = start.transcript!
-        transcribed.transcript!.matches.append(Transcript.Match(words: 30..<31, text: "Kombinat", term: "Kombinat", margin: -2))
+        transcribed.transcript!.matches.append(Transcript.Match(words: 30..<31, text: "Kombinat", term: "Kombinat", margin: -2, clear: false))
         transcribed.transcript!.judgedTerms.append("Kombinat")
         let undone = transcribed.undoing(waiting, added)
         #expect(undone.interview.dictionary == waiting.interview.dictionary)
@@ -259,8 +259,14 @@ import Testing
             let first = said[min(max((frame - 10) / 50, 0), said.count - 1)].1
             return [first, 1 - first]
         }
-        #expect(Pipeline.speakers(of: words, probabilities: probabilities, speakers: 2) == [0, 0, 0, 0, 1, 0, 0])
-        #expect(Pipeline.speakers(of: words, probabilities: [], speakers: 0) == Array(repeating: 0, count: said.count))
+        for recognizer in [Pipeline.Recognizer.parakeet, .cohere] {
+            #expect(
+                Pipeline.speakers(of: words, probabilities: probabilities, speakers: 2, recognizer: recognizer)
+                    == [0, 0, 0, 0, 1, 0, 0])
+            #expect(
+                Pipeline.speakers(of: words, probabilities: [], speakers: 0, recognizer: recognizer)
+                    == Array(repeating: 0, count: said.count))
+        }
     }
 
     // MARK: Sentence ends at Parakeet's window ends
@@ -336,7 +342,7 @@ import Testing
 
     @Test func acceptingMatchOfTheWordsAsTheyAreStoresNoCorrection() throws {
         var t = start.transcript!
-        t.add(match: Transcript.Match(words: 30..<31, text: t.words[30].text, term: t.words[30].text, margin: 10))
+        t.add(match: Transcript.Match(words: 30..<31, text: t.words[30].text, term: t.words[30].text, margin: 10, clear: true))
         t.acceptClearMatches()
         #expect(t.edits == start.transcript!.edits)
     }

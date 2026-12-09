@@ -89,6 +89,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// How much more likely the audio is with the term than with the recognized words, as a difference of log
         /// likelihoods; nil for a respelling (the same letters with other spaces or hyphens), which is always right.
         public var margin: Double?
+        /// Whether the judge was sure of it, by the thresholds of the speech model that scored it
+        /// (`Judge.Thresholds.auto`): a clear match replaces its words when the transcript is stored. Names never are.
+        public var clear: Bool
         public var state: State
         public var source: Source
 
@@ -99,13 +102,14 @@ public struct Transcript: Codable, Sendable, Equatable {
         public enum Source: String, Codable, Sendable { case dictionary, name }
 
         public init(
-            words: Range<Int>, text: String, term: String, margin: Double?, state: State = .pending,
+            words: Range<Int>, text: String, term: String, margin: Double?, clear: Bool, state: State = .pending,
             source: Source = .dictionary
         ) {
             self.words = words
             self.text = text
             self.term = term
             self.margin = margin
+            self.clear = clear
             self.state = state
             self.source = source
         }
@@ -119,6 +123,8 @@ public struct Transcript: Codable, Sendable, Equatable {
             margin = try c.decodeIfPresent(Double.self, forKey: .margin)
             state = try c.decode(State.self, forKey: .state)
             source = try c.decodeIfPresent(Source.self, forKey: .source) ?? .dictionary
+            // Matches written before Cohere Transcribe 2 are Parakeet's, whose judge was sure above 2.
+            clear = try c.decodeIfPresent(Bool.self, forKey: .clear) ?? (source == .dictionary && (margin ?? .infinity) > 2)
         }
     }
 

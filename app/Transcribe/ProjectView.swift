@@ -658,13 +658,14 @@ struct ProgressDetail: View {
     /// The steps done when the page last updated, nil before it shows: only a step done since draws its tick.
     @State private var wereDone: Set<Step>?
 
-    /// The download size of both speech models, of the dictionary's part of the speech model, and of the cleanup model.
-    nonisolated static let modelMegabytes = 830.0
+    /// The download size of the speaker model, of Parakeet, of its dictionary judge, and of the cleanup model.
+    nonisolated static let speakerMegabytes = Pipeline.speakerModelBytes / 1e6
+    nonisolated static let parakeetMegabytes = 630.0
     nonisolated static let judgeMegabytes = 36.0
     nonisolated static let cleanupMegabytes = 580.0
     nonisolated static let smoothingMegabytes = 5200.0
 
-    /// The words are Parakeet's transcription; the speakers run beside them.
+    /// The words are the speech model's transcription; the speakers run beside them.
     enum Step: CaseIterable { case words, speakers, cleanup, smooth }
     enum State { case todo, now, done, failed }
 
@@ -781,10 +782,10 @@ struct ProgressDetail: View {
     private var failure: Transcriber.Failure? { transcriber.failures[interview.id] }
     private var finished: Bool { transcriber.finished.contains(interview.id) }
 
-    /// Whether a model a transcription with these settings needs is not on the Mac.
+    /// Whether a model a transcription with these settings needs is not on the Mac. Parakeet and its judge are needed
+    /// only in a language Cohere does not know, which the transcription finds out.
     static func missingModels(cleanup: Bool) -> Bool {
-        !Pipeline.speechModelIsDownloaded || !Pipeline.speakerModelIsDownloaded || !Pipeline.judgeIsDownloaded
-            || cleanup && !Pipeline.cleanupIsDownloaded
+        !Pipeline.speechModelIsDownloaded || !Pipeline.speakerModelIsDownloaded || cleanup && !Pipeline.cleanupIsDownloaded
     }
 
     /// Keeps who speaks when and the words to check of a transcript, coloured as the project will colour it.
@@ -1058,7 +1059,7 @@ struct ProgressDetail: View {
     }
 
     /// A download's size, such as "830 MB" or "2.4 GB".
-    static func size(_ megabytes: Double) -> String {
+    nonisolated static func size(_ megabytes: Double) -> String {
         Int64(megabytes * 1_000_000).formatted(.byteCount(style: .file))
     }
 
@@ -1075,7 +1076,7 @@ extension Pipeline.Download {
     /// model of a step that waits to start.
     func blocks(_ stage: Pipeline.Stage) -> Bool {
         switch (model, stage) {
-        case (.speech, _), (.judge, .findingSpeakers), (.cleanup, .cleaningUp(nil)):
+        case (.speech, _), (.parakeet, _), (.judge, .findingSpeakers), (.cleanup, .cleaningUp(nil)):
             true
         default: false
         }
@@ -1084,14 +1085,15 @@ extension Pipeline.Download {
     /// What downloads, as the sidebar and the download line say it. The judge is a part of the speech model.
     var name: String {
         switch model {
-        case .speech, .judge: String(localized: "Downloading speech models")
+        case .speech, .parakeet, .judge: String(localized: "Downloading speech models")
         case .cleanup: String(localized: "Downloading the cleanup model")
         }
     }
 
     var megabytes: Double {
         switch model {
-        case .speech: ProgressDetail.modelMegabytes
+        case .speech: Pipeline.speechDownloadMegabytes
+        case .parakeet: ProgressDetail.parakeetMegabytes
         case .judge: ProgressDetail.judgeMegabytes
         case .cleanup: ProgressDetail.cleanupMegabytes
         }

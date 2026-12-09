@@ -1,22 +1,28 @@
+import CohereTranscribe2
 import FluidAudio
 import Foundation
 import Synchronization
 
-/// Dictionary terms, with Parakeet as the judge. Recognized words that look or sound like a term are scored against
+/// Dictionary terms, with the speech model that recognized the words as the judge (Cohere Transcribe 2, or Parakeet
+/// in the languages Cohere does not know). Recognized words that look or sound like a term are scored against
 /// the audio with the term in their place and as recognized, on the encoder output of the transcription itself:
 /// margin = log P(term | audio) − log P(recognized words | audio). The benchmark's `app+judge` system measures it.
 public enum Judge {
-    /// Matches with a margin above this are applied automatically. At 0, the controls with absent terms on the
-    /// benchmark had "Aber" become "Uber" twice (+1.18, +0.18), and the term sets one right match (+1.49), which is
-    /// suggested.
-    public static let auto = 2.0
-    /// Names used elsewhere in the interview (`Pipeline.recurringNames`) with a margin above this are suggested; they
-    /// are never applied unasked.
-    public static let names = 0.0
-    /// Matches with a margin above this are suggested; the others are left out. On the benchmark's term sets and
-    /// interviews, the 13 matches from −8 to −5 all made the text better, and the controls with absent terms had one
-    /// there; below −8, wrong ones begin.
-    public static let review = -8.0
+    /// The margins a speech model's judge decides by. `auto`: matches above it are clear and replace their words.
+    /// `review`: matches above it are suggested, the others left out. `names`: names used elsewhere in the interview
+    /// (`Pipeline.recurringNames`) above it are suggested; they are never applied unasked.
+    struct Thresholds {
+        let auto: Double, review: Double, names: Double
+
+        /// Parakeet: at an `auto` of 0, the controls with absent terms on the benchmark had "Aber" become "Uber" twice
+        /// (+1.18, +0.18). On the term sets and interviews, the 13 matches from −8 to −5 all made the text better, and
+        /// the controls had one there; below −8, wrong ones begin.
+        static let parakeet = Thresholds(auto: 2, review: -8, names: 0)
+        /// Cohere Transcribe 2, whose decoder favours the words it heard, so right terms score below 0. On the term
+        /// sets and interviews, the 10 matches above −3 all make the text better and the first that makes it worse is
+        /// at −4.8; of the 9 from −7 to −3, 7 make it better; the controls change nothing above −7.5.
+        static let cohere = Thresholds(auto: -3, review: -7, names: 0)
+    }
 
     /// Recognized words scored on each side of a candidate, and words before those that condition the prediction
     /// network without being scored.
@@ -42,38 +48,75 @@ public enum Judge {
         let isRespelling: Bool
     }
 
-    /// The matches of the terms in the words, judged on the encoder windows of their recording: every candidate above
-    /// `review` that no larger margin overlaps, and every respelling, in the order of the words.
-    static func matches(
-        _ words: [Word], terms: [String], windows: [Window], model: JudgeModel, tokenizer: SentencePiece
-    ) throws -> [Transcript.Match] {
+    /// log P(text | audio) of each text of an item in place of its words, by the speech model that recognized them.
+    typealias Scores = ([(words: Range<Int>, texts: [String])]) throws -> [[Double]]
+
+    /// The matches of the terms in the words, judged against the audio by `scores`: every candidate above `review`
+    /// that no larger margin overlaps, and every respelling, in the order of the words.
+    static func matches(_ words: [Word], terms: [String], thresholds: Thresholds, scores: Scores) throws
+        -> [Transcript.Match]
+    {
         let cands = candidates(words, terms: terms)
         try Task.checkCancellation()
         let scoredCands = cands.indices.filter { !cands[$0].isRespelling }
         let candidateScores = Dictionary(
             uniqueKeysWithValues: zip(
-                scoredCands,
-                try scores(
-                    of: scoredCands.map { (cands[$0].words, [cands[$0].span] + cands[$0].variants) }, in: words,
-                    windows: windows, model: model, tokenizer: tokenizer)))
+                scoredCands, try scores(scoredCands.map { (cands[$0].words, [cands[$0].span] + cands[$0].variants) })))
         let judged = cands.enumerated().map { k, c in
             // [original, variants...]
             guard let scores = candidateScores[k] else {
-                return Transcript.Match(words: c.words, text: c.variants[0], term: c.term, margin: nil)
+                return Transcript.Match(words: c.words, text: c.variants[0], term: c.term, margin: nil, clear: true)
             }
             // The likeliest variant; the first of equals.
             let best = scores.indices.dropFirst().max {
                 scores[$0] < scores[$1] || (scores[$0] == scores[$1] && $0 > $1)
             }!
+            let margin = ((scores[best] - scores[0]) * 1000).rounded() / 1000
             return Transcript.Match(
-                words: c.words, text: c.variants[best - 1], term: c.term,
-                margin: ((scores[best] - scores[0]) * 1000).rounded() / 1000)
+                words: c.words, text: c.variants[best - 1], term: c.term, margin: margin, clear: margin > thresholds.auto)
         }
-        return select(judged, above: review).sorted { $0.words.lowerBound < $1.words.lowerBound }
+        return select(judged, above: thresholds.review).sorted { $0.words.lowerBound < $1.words.lowerBound }
     }
 
-    /// log P(text | audio) of each text of an item in place of its words, with `context` recognized words on each
-    /// side scored too. One scoring job per distinct (frames, prefix, text).
+    /// Cohere Transcribe 2's `Scores`: log P(text | audio) of each text of an item in place of its words, with
+    /// `context` recognized words on each side scored too, teacher-forced on the decoder after the words of the window
+    /// before them, on the encoder output of the window where the item's first word starts. One scoring job per
+    /// distinct (window, prefix, text).
+    static func scores(
+        of items: [(words: Range<Int>, texts: [String])], in words: [Word], windows: [Engine.Window], engine: Engine
+    ) throws -> [[Double]] {
+        var jobs: [(window: Int, prefix: [Int], tokens: [Int])] = []
+        var jobIndex: [[Int]: Int] = [:]
+        let itemJobs = try items.map { item in
+            let window = try Self.window(at: words[item.words.lowerBound].start, in: windows)
+            let first = words.firstIndex { $0.start >= windows[window].start } ?? item.words.lowerBound
+            let a = max(first, item.words.lowerBound - context), b = min(words.count, item.words.upperBound + context)
+            let prefix = words[first..<a].isEmpty ? [] : engine.encode(words[first..<a].map(\.text).joined(separator: " "))
+            let left = words[a..<item.words.lowerBound].map(\.text), right = words[item.words.upperBound..<b].map(\.text)
+            return item.texts.map { x in
+                // An empty text is the words left out.
+                let tokens = engine.encode((left + [x] + right).filter { !$0.isEmpty }.joined(separator: " "))
+                let key = [window, prefix.count] + prefix + tokens
+                if let hit = jobIndex[key] { return hit }
+                jobIndex[key] = jobs.count
+                jobs.append((window, prefix, tokens))
+                return jobs.count - 1
+            }
+        }
+        try Task.checkCancellation()
+        let ll = try engine.scores(jobs)
+        return itemJobs.map { $0.map { ll[$0] } }
+    }
+
+    /// The window whose encoder output Cohere's `Scores` uses for an item whose first word starts at `start`: the last
+    /// that starts at or before it.
+    static func window(at start: Double, in windows: [Engine.Window]) throws -> Int {
+        guard let window = windows.lastIndex(where: { $0.start <= start }) else { throw JudgeError.wordsAfterRecording }
+        return window
+    }
+
+    /// Parakeet's `Scores`: log P(text | audio) of each text of an item in place of its words, with `context`
+    /// recognized words on each side scored too. One scoring job per distinct (frames, prefix, text).
     static func scores(
         of items: [(words: Range<Int>, texts: [String])], in words: [Word], windows: [Window], model: JudgeModel,
         tokenizer: SentencePiece
@@ -280,16 +323,15 @@ public enum Judge {
                 let count = letterCount[i + m] - letterCount[i]
                 let ratio = Double(count) / Double(t.count)
                 guard count > 0, 0.65 <= ratio, ratio <= 1.5 else { continue }
+                // Not across the end of a sentence: "eine E Mail. Adresse steht" is no "E-Mail-Adresse", and "sie
+                // hatten. Ausweis," no "Hartenstein,".
+                guard !punct[i..<i + m - 1].contains(where: { $0.trail.contains(where: ".?!".contains) }) else { continue }
                 let s = Array(wordLetters[i..<i + m].joined())
                 let span = words[i..<i + m].map(\.text).joined(separator: " ")
                 if s == t {
                     let stripped = string(
                         span.unicodeScalars.filter { isWord($0) || $0.properties.isWhitespace || $0 == "-" })
-                    // Not across the end of a sentence: "eine E Mail. Adresse steht" is no "E-Mail-Adresse".
-                    let ends = punct[i..<i + m - 1].contains { $0.trail.contains(where: ".?!".contains) }
-                    if stripped.lowercased() != term.lowercased() && !span.lowercased().contains(term.lowercased())
-                        && !ends
-                    {
+                    if stripped.lowercased() != term.lowercased() && !span.lowercased().contains(term.lowercased()) {
                         out.append(Candidate(
                             words: i..<i + m, term: term, span: span,
                             variants: [punct[i].lead + term + punct[i + m - 1].trail], isRespelling: true))

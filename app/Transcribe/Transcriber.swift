@@ -411,7 +411,7 @@ extension Pipeline.Stage {
         }
     }
 
-    /// Whether the stage is the words' step: Parakeet's transcription.
+    /// Whether the stage is the words' step: the speech model's transcription.
     var isWords: Bool {
         if case .transcribing = self { true } else { false }
     }

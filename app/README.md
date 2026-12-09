@@ -1,14 +1,19 @@
 # Rigo
 
-Rigo is a macOS app that transcribes interviews on the Mac. Parakeet Ultra recognizes the words and NVIDIA Nemotron 3
-tells the speakers apart, both through [FluidAudio](https://github.com/FluidInference/FluidAudio) on the Neural Engine
-and GPU. Parakeet Ultra is [Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA
-Parakeet TDT 0.6B v3 (CC BY 4.0), in FluidInference's Core ML conversion. Nothing is uploaded; the models download
-once, about 870 MB, 580 MB more for the cleanup of German transcripts and 5.2 GB for their smoothing if it is turned
-on, from their authors under their own licences: Parakeet Ultra CC BY 4.0, Nemotron 3 the OpenMDW License 1.1,
-mmBERT-small MIT and Gemma 4 Apache 2.0
-(`../THIRD-PARTY-NOTICES.md`). The speech models download first and alone, so the first transcription starts as soon
-as they are in; the others download one after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
+Rigo is a macOS app that transcribes interviews on the Mac. Whisper base, cut down to its language detection in our
+Core ML conversion (`../tools/whisper-lid-coreml`), detects which language a recording is in. In the 14 languages
+[Cohere Transcribe 2](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) knows, it recognizes the words: the 2B
+on Macs with more than 8 GB of memory, Nano with less. Its encoder runs on the Neural Engine in our Core ML conversion
+(`../tools/cohere-coreml`) and its decoder runs in MLX on the GPU. In other languages, Parakeet Ultra
+([Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA Parakeet TDT 0.6B v3 in
+FluidInference's Core ML conversion) recognizes the words. NVIDIA Nemotron 3 tells the speakers apart through
+[FluidAudio](https://github.com/FluidInference/FluidAudio). Nothing is uploaded. The models download once: about 2.6 GB
+on first use (1.2 GB with Nano), 630 MB more the first time a recording is in a language Cohere does not know, 580 MB
+for the cleanup of German transcripts, and 5.2 GB for their smoothing if it is turned on. Each comes under its own
+licence: Cohere Transcribe 2 under Apache 2.0, Whisper under MIT, Parakeet Ultra under CC BY 4.0, Nemotron 3 under the
+OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The speech
+models download first and alone, so the first transcription starts as soon as they are in; the others download one
+after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo`; at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and
 downloads a newer version to offer it. The channels of a stereo recording are mixed, so that an interview recorded with a
@@ -34,17 +39,19 @@ new project and leaves the `.transcript` as it was.
 
 ## Design
 
-The design is a typed page with pencil marks, only where a word waits for a decision: suggestions have a dotted
+The design is a typed page with pencil marks, drawn only where a word waits for a decision: suggestions get a dotted
 underline. Corrections and smoothing changes leave the page clean; Review lists them. A stroke down the margin marks
 each speaker's turn, and the recording is a pencil waveform coloured by speaker.
 
 ## Names used elsewhere
 
-Names the transcript has more than once (Apple's NaturalLanguage tags them) are judged like dictionary terms. Where
-Parakeet finds one of them likelier than other words, the name is suggested there ("Name used elsewhere in this
-interview") but never applied unasked. On the benchmark's 40 hours of conversations and interviews it suggests 35
-names: 26 make the text better and 1 makes it worse (`bench-thresholds --system app+names`). 30 are in 26 hours of oral
-history full of place names. With Parakeet v3 it was 51 names, 6 of them worse.
+Names that appear more than once in the transcript (tagged by Apple's NaturalLanguage) are judged like dictionary
+terms. Where the speech model finds one of them likelier than other words, Rigo suggests the name ("Name used
+elsewhere in this interview") without applying it unasked. On the benchmark's 40 hours of conversations and interviews,
+it suggests 14 names with Cohere Transcribe 2: 7 improve the text, 3 make it worse and 4 change nothing the benchmark
+scores (`bench-thresholds --system app+names`); 9 are in 26 hours of oral history full of place names. Cohere gets
+more names right in the first place: with Parakeet Ultra's words and judge it suggested 35 (26 improved the text and 1
+made it worse).
 
 ## Corrections carried to later words
 
@@ -232,6 +239,8 @@ After changes to the pipeline or the windows, while developing, two tests run th
   with ↓, and swaps the roles of interviewer and participant. Run it with `xcodebuild -project Transcribe.xcodeproj
   -scheme Transcribe -skipPackagePluginValidation test`; macOS asks once for permission to let the test control the app,
   and the tests take over the keyboard for about two minutes.
-- The benchmark's `app` system runs the `transcribe` command on the benchmark's conversation and interview sets. Its
-  WER must match `parakeet-ultra`, and its DER `nemotron3-offline`, where they have rows. To check, in `../bench` remove
-  `results/*/app`, then run `uv run bench-run parakeet-ultra nemotron3-offline app` and `uv run bench-score`.
+- The benchmark's `app` system runs `transcribe` on the conversation and interview sets. Its words must match
+  `cohere2-2b` and its DER `nemotron3-offline` on every set where they have results. To check, from `../bench`, remove
+  `results/*/app`, generate `cohere2-2b` with `cohere2-bench` (`../bench/README.md`), and run `uv run bench-run
+  nemotron3-offline app`; then compare the WER with `uv run bench-compare SET app cohere2-2b` and the DER with `uv run
+  bench-score`.

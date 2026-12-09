@@ -419,7 +419,7 @@ func acceptOutside(_ session: inout Session, term: String, using r: inout Seeded
         let token = r.pick(t.tokens(of: p).filter { !$0.changed })
     else { return [] }
     let i = token.recognized.lowerBound
-    let match = Transcript.Match(words: i..<i + 1, text: term, term: term, margin: 5)
+    let match = Transcript.Match(words: i..<i + 1, text: term, term: term, margin: 5, clear: true)
     var accepted: [Transcript.Match] = []
     session.changeOutside { transcript in
         let added = !transcript.matches.contains { $0.words.overlaps(match.words) }

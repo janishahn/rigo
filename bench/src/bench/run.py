@@ -72,8 +72,9 @@ SYSTEMS = {
     # The confidence of laughter in each window, from the app's classifier.
     "apple-laughter": LAUGH_SETS,
 }
-# Margins above which the app applies a match (Judge.auto) and lists it (Judge.review).
-AUTO, REVIEW, NAMES = 2.0, -8.0, 0.0
+# Margins above which the app lists a dictionary match and suggests a name, with Cohere Transcribe 2
+# (Judge.Thresholds.cohere); the judge marks the matches it applies as clear.
+REVIEW, NAMES = -7.0, 0.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
     "parakeet-ultra",
@@ -123,7 +124,7 @@ def candidates(transcript, source):
     words = transcript["words"]
     return [
         {"i": i, "j": j, "span": " ".join(w["text"] for w in words[i:j]), "term": m["term"], "best": m["text"]}
-        | {"kind": "judge" if "margin" in m else "respell", "margin": m.get("margin")}
+        | {"kind": "judge" if "margin" in m else "respell", "margin": m.get("margin"), "clear": m["clear"]}
         for m in sorted(transcript["matches"], key=lambda m: m["words"][0])
         if m["source"] == source
         for i, j in [m["words"]]
@@ -131,14 +132,15 @@ def candidates(transcript, source):
 
 
 def judged(transcript, terms):
-    """The app's transcript as a judge result: the words with the dictionary matches above AUTO applied, each new word
-    with the time of the words it replaces and their speaker, and the matches as `candidates` for bench.thresholds.
+    """The app's transcript as a judge result: the words with the clear dictionary matches applied, each new word
+    with the time of the words it replaces and their speaker, the matches as `candidates` for bench.thresholds, and
+    the words as recognized, which the candidates index.
     The app keeps only the candidates above REVIEW, which are enough for any threshold above it: a threshold selects a
     prefix of the candidates in the order of their margins."""
     words, out, k = transcript["words"], [], 0
     found = candidates(transcript, "dictionary")
     for c in found:
-        if c["kind"] == "respell" or c["margin"] > AUTO:
+        if c["clear"]:
             i, j, new = c["i"], c["j"], c["best"].split()
             start, step = words[i]["start"], (words[j - 1]["end"] - words[i]["start"]) / len(new)
             out += words[k:i] + [
@@ -146,7 +148,13 @@ def judged(transcript, terms):
                 for n, w in enumerate(new)
             ]
             k = j
-    return {"words": out + words[k:], "candidates": found, "candidates_above": REVIEW, "terms": terms}
+    return {
+        "words": out + words[k:],
+        "recognized": words,
+        "candidates": found,
+        "candidates_above": REVIEW,
+        "terms": terms,
+    }
 
 
 def timed(argv):

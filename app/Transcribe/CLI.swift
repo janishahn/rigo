@@ -593,19 +593,28 @@ enum CLI {
         }
         let models = [
             Model(
-                name: "Parakeet, the speech model", downloaded: Pipeline.speechModelIsDownloaded, size: "630 MB",
+                name: "\(Pipeline.speechModelName), the speech model (with language detection)",
+                downloaded: Pipeline.speechModelIsDownloaded,
+                size: ProgressDetail.size(Pipeline.speechDownloadMegabytes - ProgressDetail.speakerMegabytes),
                 needed: "with the first transcription"),
             Model(
-                name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded, size: "200 MB",
-                needed: "with the first transcription"),
+                name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded,
+                size: ProgressDetail.size(ProgressDetail.speakerMegabytes), needed: "with the first transcription"),
             Model(
-                name: "the word-checking model", downloaded: Pipeline.judgeIsDownloaded, size: "36 MB",
-                needed: "with the first transcription, or the first dictionary check"),
+                name: "Parakeet, the speech model for languages Cohere Transcribe 2 does not know",
+                downloaded: Pipeline.parakeetIsDownloaded, size: ProgressDetail.size(ProgressDetail.parakeetMegabytes),
+                needed: "with the first transcription or dictionary check of a recording in one of those languages"),
             Model(
-                name: "the cleanup model", downloaded: Pipeline.cleanupIsDownloaded, size: "580 MB",
+                name: "Parakeet's word-checking model", downloaded: Pipeline.judgeIsDownloaded,
+                size: ProgressDetail.size(ProgressDetail.judgeMegabytes),
+                needed: "with the first transcription or dictionary check of a recording in a language Cohere Transcribe 2 does not know"),
+            Model(
+                name: "the cleanup model", downloaded: Pipeline.cleanupIsDownloaded,
+                size: ProgressDetail.size(ProgressDetail.cleanupMegabytes),
                 needed: "with the first German transcription while the cleanup setting is on (it is \(Agent.setting("cleanup")))"),
             Model(
-                name: "the smoothing model (Gemma 4)", downloaded: Pipeline.smoothingIsDownloaded, size: "5.2 GB",
+                name: "the smoothing model (Gemma 4)", downloaded: Pipeline.smoothingIsDownloaded,
+                size: ProgressDetail.size(ProgressDetail.smoothingMegabytes),
                 needed: "with the first German transcription while the smooth setting is on (it is \(Agent.setting("smooth"))), or the first `rigo smooth`"),
         ]
         let note = "Laughter is heard by macOS's sound classifier, which needs no download."

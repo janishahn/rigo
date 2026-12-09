@@ -790,13 +790,10 @@ extension Transcript {
 }
 
 extension Transcript {
-    /// Accepts pending dictionary matches the judge is sure of: respellings and margins above `Judge.auto`, where the
-    /// recognized words are still as recognized. Names are only suggested.
+    /// Accepts pending dictionary matches the judge is sure of (`Match.clear`), where the recognized words are still
+    /// as recognized. Names are only suggested.
     public mutating func acceptClearMatches() {
-        for i in matches.indices
-        where matches[i].source == .dictionary && matches[i].state == .pending
-            && (matches[i].margin ?? .infinity) > Judge.auto
-        {
+        for i in matches.indices where matches[i].source == .dictionary && matches[i].state == .pending && matches[i].clear {
             if accept(match: i) { matches[i].state = .accepted }
         }
     }

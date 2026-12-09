@@ -207,7 +207,7 @@ import Testing
         var reverted = start
         try reverted.apply(.mark("r24-26", .revert))
         var now = reverted
-        now.transcript!.add(match: Transcript.Match(words: 16..<17, text: "Papa", term: "Papa", margin: 5))
+        now.transcript!.add(match: Transcript.Match(words: 16..<17, text: "Papa", term: "Papa", margin: 5, clear: true))
         now.transcript!.acceptClearMatches()
         #expect(text(now, at: 15) == "Mein Papa war bei der Forschunk. Die Forschunk hat uns geholfen.")
         let undone = now.undoing(start, reverted)

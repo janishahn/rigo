@@ -7,10 +7,10 @@ interviews and handles English as well, and its speech models run on the Mac, so
 Drop a recording into a project and Rigo writes the transcript, tells the speakers apart and names them Interviewer and
 Participant when it can tell who asks the questions. Playback follows the words as you read, and the sidebar tracks how
 much of each recording you have listened to. A correction made once carries forward to the same misheard word later in
-the interview, and names used elsewhere in the recording, or terms in the interview's dictionary, are suggested where
-they were misheard: Rigo underlines them and plays each one in context so you can accept or dismiss it on the spot.
-German transcripts are cleaned up for reading: fillers, repeated words
-and restarted sentences are left out, while Show Original Transcript brings back every spoken word.
+the interview. Names used elsewhere in the recording and terms from the interview's dictionary are suggested where they
+were misheard: Rigo underlines them and plays each one in context so you can accept or dismiss it on the spot. German
+transcripts are cleaned up for reading: fillers, repeated words and restarted sentences are left out, while Show
+Original Transcript brings back every spoken word.
 
 ![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
 and time, and the player at the bottom draws the recording's waveform.](docs/screenshot.png)
@@ -35,7 +35,7 @@ them in its own guide.
 3. **Read along and check the marks.** Press Escape or ⌘K to play and pause, ⌘↩ to play from the caret or Option-click
    any word to play from there; playback follows the text as it goes. Open Review in the toolbar, step through flagged
    words with Edit › Next Word to Check (⌘U), or click one. Each mark plays in context with a popover: Return dismisses
-   a suggestion, Tab takes it, and typing corrects the words. For names or technical terms, add them in the
+   the suggestion, Tab accepts it, and typing corrects the words. For names or technical terms, add them in the
    Dictionary tab (or select a word and press ⌘D for Add to Dictionary) so Rigo searches the recording for them.
 4. **Fix speakers and track listening.** Click a speaker's name in the margin to rename them, pick a colour or toggle
    the Interviewer role. When words landed with the wrong speaker, select them and choose Speaker of Selection from
@@ -55,8 +55,9 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
 2. Open it. macOS refuses the first time, because Rigo is not signed by a registered Apple developer: open System
    Settings › Privacy & Security, scroll down to the message about Rigo and choose Open Anyway. macOS asks again after
    each update.
-3. The first transcription downloads the speech models once, about 870 MB. German transcripts add 580 MB for the
-   cleanup; Settings can switch it off, which deletes its model.
+3. The first transcription downloads the speech models once, about 2.6 GB (1.2 GB on a Mac with 8 GB of memory). A
+   recording in a language Cohere Transcribe 2 does not know also downloads Parakeet and its word-checking model, about
+   670 MB. German transcripts add 580 MB for the cleanup; Settings can switch it off, which deletes its model.
 
 To remove Rigo, delete the app and its models' folder, `~/Library/Application Support/Rigo`.
 
@@ -70,13 +71,14 @@ and a link to each recording, not the recording itself.
 
 ## How it works
 
-Parakeet Ultra recognizes the words and NVIDIA Nemotron 3 tells the speakers apart, both running locally on the Neural
-Engine and GPU through FluidAudio.
+Whisper base detects the recording's language. Cohere Transcribe 2 recognizes the words in the 14 languages it knows
+(the 2B on Macs with more than 8 GB of memory, Nano with less), Parakeet Ultra handles the others, and NVIDIA Nemotron 3
+tells the speakers apart, all running locally on the Neural Engine and GPU.
 
-Apple's sound classifier marks laughter. On German transcripts, a local word tagger (mmBERT-small with a fine-tuned adapter) leaves out fillers,
-repeated words and restarted sentences without adding or rewording anything; the recognized words stay underneath so
-playback and Show Original Transcript keep working. See [`app/README.md`](app/README.md) for the full pipeline
-details and benchmark measurements.
+Apple's sound classifier marks laughter. On German transcripts, a local word tagger (mmBERT-small with a fine-tuned
+adapter) leaves out fillers, repeated words and restarted sentences without adding or rewording anything; the recognized
+words stay underneath so playback and Show Original Transcript keep working. See [`app/README.md`](app/README.md) for
+the full pipeline details and benchmark measurements.
 
 ## This repository
 
@@ -93,6 +95,6 @@ Help › Report an Issue….
 
 Rigo is licensed under the [Apache License 2.0](LICENSE). The cleanup's adapter weights
 (`app/TranscribeKit/Sources/TranscribeKit/Cleanup.safetensors`) are licensed under CC BY-SA 4.0, as they were trained
-on transcripts published under that licence. The speech models are not part of this repository: Rigo downloads them
-from their authors under their own licences, which [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists along with
-the libraries the app is built on.
+on transcripts published under that licence. The models themselves are not part of this repository; Rigo downloads them
+from Hugging Face under their own licences. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists those licences along
+with the libraries the app is built on.

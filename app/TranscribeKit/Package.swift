@@ -11,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "TranscribeKit", targets: ["TranscribeKit"]),
         .executable(name: "transcribe", targets: ["transcribe"]),
+        .executable(name: "cohere2-bench", targets: ["cohere2-bench"]),
     ],
     dependencies: [
         // FluidAudio 0.17.2 with our changes, the fork's `rigo` branch. Without its default trait, which links a text
@@ -28,7 +29,7 @@ let package = Package(
         .target(
             name: "TranscribeKit",
             dependencies: [
-                .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "FluidAudio", package: "FluidAudio"), "CohereTranscribe2",
                 .product(name: "MLX", package: "mlx-swift"), .product(name: "MLXLLM", package: "mlx-swift-lm"),
                 .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
             ],
@@ -38,6 +39,15 @@ let package = Package(
             // Accelerate's current BLAS interface; the judge's matrix products use it.
             cSettings: [.define("ACCELERATE_NEW_LAPACK")], swiftSettings: strict),
         .executableTarget(name: "transcribe", dependencies: ["TranscribeKit"], swiftSettings: strict),
+        // Cohere Transcribe 2: the encoder on the Neural Engine (our Core ML conversion), the decoder in MLX.
+        .target(
+            name: "CohereTranscribe2",
+            dependencies: [.product(name: "MLX", package: "mlx-swift"), .product(name: "MLXNN", package: "mlx-swift")],
+            swiftSettings: strict),
+        // Writes the benchmark's results for a set with CohereTranscribe2, for its gate and timing.
+        .executableTarget(
+            name: "cohere2-bench", dependencies: ["CohereTranscribe2", .product(name: "MLX", package: "mlx-swift")],
+            swiftSettings: strict),
         // The edit model, the stored formats and the export, on fixtures; no models. See TESTING.md.
         .testTarget(
             name: "TranscribeKitTests", dependencies: ["TranscribeKit", .product(name: "FluidAudio", package: "FluidAudio")],

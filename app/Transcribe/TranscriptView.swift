@@ -1858,7 +1858,7 @@ struct CheckPopover: View {
                 Group {
                     if match.source == .name {
                         Text("Name used elsewhere in this interview")
-                    } else if (match.margin ?? .infinity) > Judge.auto {
+                    } else if match.clear {
                         Text("Clear match from the dictionary")
                     } else {
                         Text("Likely match from the dictionary")

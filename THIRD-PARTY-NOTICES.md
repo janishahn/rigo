@@ -40,15 +40,20 @@ licence.
 
 ## Models the app downloads
 
-The app does not include these. It downloads them from their authors' Hugging Face repositories on first use, under
-these licences:
+The app does not include these. It downloads them from Hugging Face on first use, under these licences:
 
+- Cohere Transcribe 2 and Cohere Transcribe 2 Nano by Cohere Labs (https://huggingface.co/CohereLabs/cohere-transcribe-2.0,
+  https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), Apache License 2.0; Core ML encoder conversion by Rigo
+  (https://huggingface.co/j-m-h/cohere-transcribe-2-coreml, tools/cohere-coreml), Apache License 2.0.
+- Whisper base by OpenAI (https://huggingface.co/openai/whisper-base), MIT License; Core ML conversion of its language
+  detection by Rigo (https://huggingface.co/j-m-h/whisper-base-language-coreml, tools/whisper-lid-coreml), MIT License.
 - Parakeet Ultra by Moondream (https://huggingface.co/moondream/parakeet-ultra), trained further from NVIDIA Parakeet
   TDT 0.6B v3 (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), CC BY 4.0
   (https://creativecommons.org/licenses/by/4.0/); Core ML conversion by FluidInference
   (https://huggingface.co/FluidInference/parakeet-ultra-coreml), CC BY 4.0. Tokenizer from
-  https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3, CC BY 4.0. For the dictionary judge, the app extracts
-  some of Parakeet Ultra's tensors and converts them to fp32 on the Mac.
+  https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3, CC BY 4.0. Used only for languages Cohere Transcribe 2
+  does not know; for the dictionary judge in those languages, the app extracts some of Parakeet Ultra's tensors and
+  converts them to fp32 on the Mac.
 - NVIDIA Nemotron 3 Diarization (https://huggingface.co/nvidia/Nemotron-3-Diarization), OpenMDW License Agreement
   1.1 (https://openmdw.ai/license/1-1/); Core ML conversion by FluidInference
   (https://huggingface.co/FluidInference/nemotron-3-diarization-coreml).

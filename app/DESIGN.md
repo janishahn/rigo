@@ -140,8 +140,8 @@ waveform: its place stays empty at its full height, and no placeholder shape sta
   speech in it, in paragraphs broken where it is quietest; the speakers' colours wipe over both; and the words to
   check appear once, dotted under their lines, when the words and speakers are done. A later step never draws the
   picture again from the start.
-- **The steps** are Recognizing words (Parakeet), Finding speakers, which runs beside
-  the words, and Removing fillers when the cleanup is on. A running step has a small system progress indicator with its
+- **The steps** are Recognizing words, Finding speakers (which runs beside the words), and Removing fillers when the
+  cleanup is on. A running step has a small system progress indicator with its
   percent at the row's end, a finished one a `checkmark` that draws itself, a failed one a red `xmark`, and a waiting
   one nothing in the same place. Each step is one line, a skipped step's reason beside its title, so the steps and the
   button stay where they are.
