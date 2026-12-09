@@ -19,17 +19,12 @@ public struct Transcript: Codable, Sendable, Equatable {
     public var roles: [Role?]
     /// Corrected paragraphs.
     public var edits: [Edit]
-    /// Recognized words the user marked as right although they were recognized with little confidence.
-    public var confirmed: Set<Int>
     /// Each speaker's colour, an index into the app's palette, by speaker number; nil for the default.
     public var speakerColors: [Int?]
     /// Dictionary terms and the interview's own names the judge heard in place of recognized words.
     public var matches: [Match]
     /// The dictionary terms this recording was checked for, so terms added later are checked once.
     public var judgedTerms: [String]
-    /// Where a second recognizer heard the recording differently; nil until it has listened, or where it does not
-    /// know the language.
-    public var alternatives: [Alternative]?
     /// Laughter heard in the recording (`Laughter`) and laughter the user added; nil until it has been listened for.
     public var laughs: [Laugh]?
     /// The words the user gave to another speaker, in the order they did; the recognized words keep the speakers
@@ -50,8 +45,6 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// The lowest confidence of the word's tokens, from 0 to 1; 1 for a word the user typed.
         public var confidence: Float
         public var speaker: Int
-        /// Whether Cohere Transcribe wrote the word where Parakeet heard other words or none (`Cohere.merge`).
-        public var retranscribed = false
     }
 
     public struct Turn: Codable, Sendable, Equatable {
@@ -96,6 +89,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         /// How much more likely the audio is with the term than with the recognized words, as a difference of log
         /// likelihoods; nil for a respelling (the same letters with other spaces or hyphens), which is always right.
         public var margin: Double?
+        /// Whether the judge was sure of it, by the thresholds of the speech model that scored it
+        /// (`Judge.Thresholds.auto`): a clear match replaces its words when the transcript is stored. Names never are.
+        public var clear: Bool
         public var state: State
         public var source: Source
 
@@ -106,13 +102,14 @@ public struct Transcript: Codable, Sendable, Equatable {
         public enum Source: String, Codable, Sendable { case dictionary, name }
 
         public init(
-            words: Range<Int>, text: String, term: String, margin: Double?, state: State = .pending,
+            words: Range<Int>, text: String, term: String, margin: Double?, clear: Bool, state: State = .pending,
             source: Source = .dictionary
         ) {
             self.words = words
             self.text = text
             self.term = term
             self.margin = margin
+            self.clear = clear
             self.state = state
             self.source = source
         }
@@ -126,53 +123,8 @@ public struct Transcript: Codable, Sendable, Equatable {
             margin = try c.decodeIfPresent(Double.self, forKey: .margin)
             state = try c.decode(State.self, forKey: .state)
             source = try c.decodeIfPresent(Source.self, forKey: .source) ?? .dictionary
-        }
-    }
-
-    /// Recognized words a second recognizer (`SecondOpinion`) heard differently.
-    public struct Alternative: Codable, Sendable, Equatable {
-        public var words: Range<Int>
-        /// What it heard instead, with its punctuation; empty where it heard nothing.
-        public var text: String
-        public var state: Match.State
-        /// The recognizer's confidence in the text from 0 to 1, the lowest of its words; nil where it heard nothing.
-        public var confidence: Float?
-        /// How much likelier the judge finds the text than the words (`Judge.margins`); nil when it did not judge, in
-        /// transcripts from before or without its model.
-        public var margin: Double?
-        /// Whether the spell checker of the transcript's language rejects one of the words
-        /// (`SecondOpinion.checkingSpelling`).
-        public var misspelled: Bool
-
-        /// Where the judge finds the text this much less likely than the words, the text is not offered: on the
-        /// benchmark's conversations and interviews Apple is right in 1–5 % of those, though the words are wrong in
-        /// most of them, so they stay marked.
-        public static let rejectedBelow = -10.0
-
-        /// Whether the text is offered in place of the words: Apple heard something, and the judge did not reject it.
-        public var isProposal: Bool { !text.isEmpty && (margin ?? 0) >= Self.rejectedBelow }
-
-        public init(
-            words: Range<Int>, text: String, state: Match.State = .pending, confidence: Float? = nil,
-            margin: Double? = nil, misspelled: Bool = false
-        ) {
-            self.words = words
-            self.text = text
-            self.state = state
-            self.confidence = confidence
-            self.margin = margin
-            self.misspelled = misspelled
-        }
-
-        // Alternatives written before spelling was checked count as spelled right.
-        public init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            words = try c.decode(Range<Int>.self, forKey: .words)
-            text = try c.decode(String.self, forKey: .text)
-            state = try c.decode(Match.State.self, forKey: .state)
-            confidence = try c.decodeIfPresent(Float.self, forKey: .confidence)
-            margin = try c.decodeIfPresent(Double.self, forKey: .margin)
-            misspelled = try c.decodeIfPresent(Bool.self, forKey: .misspelled) ?? false
+            // Matches written before Cohere Transcribe 2 are Parakeet's, whose judge was sure above 2.
+            clear = try c.decodeIfPresent(Bool.self, forKey: .clear) ?? (source == .dictionary && (margin ?? .infinity) > 2)
         }
     }
 
@@ -269,15 +221,15 @@ public struct Transcript: Codable, Sendable, Equatable {
         speakerNames = []
         roles = Self.roles(in: words)
         edits = []
-        confirmed = []
         speakerColors = []
         matches = []
         judgedTerms = []
         speakerChanges = []
     }
 
-    // Transcripts written before names, edits, bookmarks, the dictionary, the second opinion, laughter and speaker
-    // changes existed have none; roles are told from their words, which the user's corrections never change.
+    // Transcripts written before names, edits, bookmarks, the dictionary, laughter and speaker changes existed have
+    // none; roles are told from their words, which the user's corrections never change. What earlier versions stored
+    // of Apple's second opinion, Cohere's words and the words said to be right is not read.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         recording = try c.decode(String.self, forKey: .recording)
@@ -288,11 +240,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         speakerNames = try c.decodeIfPresent([String?].self, forKey: .speakerNames) ?? []
         roles = try c.decodeIfPresent([Role?].self, forKey: .roles) ?? Self.roles(in: words)
         edits = try c.decodeIfPresent([Edit].self, forKey: .edits) ?? []
-        confirmed = try c.decodeIfPresent(Set<Int>.self, forKey: .confirmed) ?? []
         speakerColors = try c.decodeIfPresent([Int?].self, forKey: .speakerColors) ?? []
         matches = try c.decodeIfPresent([Match].self, forKey: .matches) ?? []
         judgedTerms = try c.decodeIfPresent([String].self, forKey: .judgedTerms) ?? []
-        alternatives = try c.decodeIfPresent([Alternative].self, forKey: .alternatives)
         laughs = try c.decodeIfPresent([Laugh].self, forKey: .laughs)
         speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
         cleanup = try c.decodeIfPresent([Int: String].self, forKey: .cleanup)
@@ -609,30 +559,5 @@ public struct Transcript: Codable, Sendable, Equatable {
             let list = names.dropLast().joined(separator: ", ") + (german ? " und " : " and ") + names.last!
             return german ? "(\(list) lachen)" : "(\(list) laugh)"
         }
-    }
-}
-
-extension Transcript.Word {
-    private enum CodingKeys: String, CodingKey { case text, start, end, confidence, speaker, retranscribed }
-
-    // Words written before Cohere are Parakeet's, and only Cohere's words carry the key.
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        text = try c.decode(String.self, forKey: .text)
-        start = try c.decode(TimeInterval.self, forKey: .start)
-        end = try c.decode(TimeInterval.self, forKey: .end)
-        confidence = try c.decode(Float.self, forKey: .confidence)
-        speaker = try c.decode(Int.self, forKey: .speaker)
-        retranscribed = try c.decodeIfPresent(Bool.self, forKey: .retranscribed) ?? false
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(text, forKey: .text)
-        try c.encode(start, forKey: .start)
-        try c.encode(end, forKey: .end)
-        try c.encode(confidence, forKey: .confidence)
-        try c.encode(speaker, forKey: .speaker)
-        if retranscribed { try c.encode(true, forKey: .retranscribed) }
     }
 }

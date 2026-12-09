@@ -178,7 +178,7 @@ func randomChange(_ state: InterviewState, seen: inout Seen, using r: inout Seed
         return (.text([text]), r.chance(0.5) ? range.lowerBound : nil, !current.contains(range))
     case 40..<55:
         let address = r.chance(0.15) ? r.pick(seen.marks) ?? "u0" : r.chance(0.05) ? r.pick(["u", "x12", "c+0", "s-1"])! : r.pick(marks) ?? "u0"
-        let action = r.pick([Change.MarkAction.confirm, .accept, .dismiss, .revert])!
+        let action = r.pick([Change.MarkAction.accept, .dismiss, .revert])!
         return (.mark(address, action), nil, !marks.contains(address))
     case 55..<58:
         return (t.smoothing != nil && r.chance(0.5) ? .revertSmoothing : .revertAll, nil, false)
@@ -241,19 +241,15 @@ func checkEffect(of change: Change, from before: InterviewState, to after: Inter
         #expect(!new.smoothing!.changes.contains { $0.state == .applied }, "\(step): smoothing left after reverting it")
     case .revertAll:
         #expect(new.edits.isEmpty, "\(step): corrections left after reverting all")
-        #expect(!new.matches.contains { $0.state == .accepted } && !(new.alternatives ?? []).contains { $0.state == .accepted },
-            "\(step): accepted marks left after reverting all")
+        #expect(!new.matches.contains { $0.state == .accepted }, "\(step): accepted marks left after reverting all")
     case .mark(let address, .accept) where address.hasPrefix("r"):
         let change = old.smoothing?.changes.firstIndex { address == ($0.words.count == 1 ? "r\($0.words.lowerBound)" : "r\($0.words.lowerBound)-\($0.words.upperBound - 1)") }
         #expect(change.map { new.smoothing!.changes[$0].state == .applied } ?? true, "\(step): \(address) not applied")
     case .mark(let address, let action):
         guard let found = old.mark(at: address) else { return }
         switch (action, found.mark.kind) {
-        case (.confirm, .uncertain(let words, _)): #expect(new.confirmed.isSuperset(of: words), "\(step): \(address) not confirmed")
         case (.accept, .suggestion(let m)): #expect(new.matches[m].state == .accepted, "\(step): \(address) not accepted")
         case (.dismiss, .suggestion(let m)): #expect(new.matches[m].state == .dismissed, "\(step): \(address) not dismissed")
-        case (.accept, .heard(let a)): #expect(new.alternatives![a].state == .accepted, "\(step): \(address) not accepted")
-        case (.dismiss, .heard(let a)): #expect(new.alternatives![a].state == .dismissed, "\(step): \(address) not dismissed")
         case (.revert, .smoothed(let c)): #expect(new.smoothing!.changes[c].state == .reverted, "\(step): \(address) not reverted")
         default: break
         }
@@ -423,7 +419,7 @@ func acceptOutside(_ session: inout Session, term: String, using r: inout Seeded
         let token = r.pick(t.tokens(of: p).filter { !$0.changed })
     else { return [] }
     let i = token.recognized.lowerBound
-    let match = Transcript.Match(words: i..<i + 1, text: term, term: term, margin: 5)
+    let match = Transcript.Match(words: i..<i + 1, text: term, term: term, margin: 5, clear: true)
     var accepted: [Transcript.Match] = []
     session.changeOutside { transcript in
         let added = !transcript.matches.contains { $0.words.overlaps(match.words) }

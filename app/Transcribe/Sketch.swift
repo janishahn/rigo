@@ -6,8 +6,6 @@ import TranscribeKit
 enum Palette {
     /// The transcript's page: a warm off-white, a warm near-black in Dark Mode.
     static let paper = NSColor(light: 0xFAF9F6, dark: 0x1B1A18)
-    /// Uncertain words and words heard differently, and nothing else.
-    static let attention = NSColor(light: 0xB27A12, dark: 0xE0A83A)
     /// Speaker colours: terracotta, moss, plum, teal, rose and olive. Blue is left to the accent, so a speaker never
     /// looks like a control.
     /// As many as `Transcript.colorCount`.
@@ -35,11 +33,10 @@ enum Palette {
         return (0..<count).map { ($0 + first) % speakers.count }
     }
 
-    /// A mark's ink, the same in the transcript and the Review list: words to check in amber or graphite; changes,
-    /// which only Review underlines, in pencil.
+    /// A mark's ink, the same in the transcript and the Review list: words to check in graphite; changes, which only
+    /// Review underlines, in pencil.
     static func ink(_ kind: Mark.Kind) -> NSColor {
         switch kind {
-        case .uncertain, .heard: attention
         case .suggestion: .secondaryLabelColor
         case .correction, .smoothed: NSColor.tertiaryLabelColor.withAlphaComponent(0.8)
         }

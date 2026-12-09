@@ -556,7 +556,7 @@ struct InterviewRow: View {
             case _ where job.kind == .laughter: return (String(localized: "Finding laughter"), false, nil)
             case .downloadingSmoothing: step = String(localized: "Downloading the smoothing model")
             case .preparing: step = String(localized: "Loading models")
-            case .transcribing, .checkingWords, .retranscribing: step = String(localized: "Recognizing words")
+            case .transcribing: step = String(localized: "Recognizing words")
             case .findingSpeakers: step = String(localized: "Finding speakers")
             case .cleaningUp: step = String(localized: "Removing fillers")
             case .smoothing: step = String(localized: "Smoothing")
@@ -648,7 +648,7 @@ struct ProgressDetail: View {
     /// Whether a model this transcription needs was missing, so the download line keeps its place.
     @State private var downloads = false
     /// The settings of the transcription under way or just finished, as the settings may change meanwhile.
-    @State private var settings: (cohere: Bool, cleanup: Bool, smooth: Bool)?
+    @State private var settings: (cleanup: Bool, smooth: Bool)?
     @State private var levels: [Float]?
     /// Who speaks when and where the words to check are, from the transcript before its cleanup, or the finished one
     /// for a page opened after: kept once known, so the picture does not change when the cleanup is done.
@@ -658,15 +658,14 @@ struct ProgressDetail: View {
     /// The steps done when the page last updated, nil before it shows: only a step done since draws its tick.
     @State private var wereDone: Set<Step>?
 
-    /// The download size of both speech models, of the dictionary's part of the speech model, of Cohere Transcribe, and
-    /// of the cleanup model.
-    nonisolated static let modelMegabytes = 830.0
+    /// The download size of the speaker model, of Parakeet, of its dictionary judge, and of the cleanup model.
+    nonisolated static let speakerMegabytes = Pipeline.speakerModelBytes / 1e6
+    nonisolated static let parakeetMegabytes = 630.0
     nonisolated static let judgeMegabytes = 36.0
-    nonisolated static let cohereMegabytes = 2400.0
     nonisolated static let cleanupMegabytes = 580.0
     nonisolated static let smoothingMegabytes = 5200.0
 
-    /// The words cover Parakeet's transcription, Apple's second opinion and Cohere's; the speakers run beside them.
+    /// The words are the speech model's transcription; the speakers run beside them.
     enum Step: CaseIterable { case words, speakers, cleanup, smooth }
     enum State { case todo, now, done, failed }
 
@@ -739,12 +738,12 @@ struct ProgressDetail: View {
         .onChange(of: Set(Step.allCases.filter { state($0) == .done }), initial: true) { _, done in wereDone = done }
         .onChange(of: job?.stage, initial: true) { _, stage in
             guard let job else { return }
-            settings = (job.cohere, job.cleanup, job.smooth)
+            settings = (job.cleanup, job.smooth)
             // A transcription that starts again draws its picture again, with the settings it runs with.
             if stage == .preparing, job.draft == nil {
                 drawn = nil
                 // A line the queued page kept stays, though another job has downloaded the models since.
-                downloads = downloads || Self.missingModels(cohere: job.cohere, cleanup: job.cleanup)
+                downloads = downloads || Self.missingModels(cleanup: job.cleanup)
             }
         }
         .onChange(of: job?.draft != nil, initial: true) { _, drafted in
@@ -758,11 +757,10 @@ struct ProgressDetail: View {
             if finished, drawn == nil, let transcript { draw(transcript) }
         }
         .task(id: interview.id) {
-            settings = job.map { ($0.cohere, $0.cleanup, $0.smooth) }
+            settings = job.map { ($0.cleanup, $0.smooth) }
             if let transcript, transcriber.finished.contains(interview.id) { draw(transcript) }
             // Once the page shows, so the line does not appear when the transcription starts.
-            let (cohere, cleanup) = settings.map { ($0.cohere, $0.cleanup) } ?? (Transcriber.cohere, Transcriber.cleanup)
-            downloads = interview.queued != nil && Self.missingModels(cohere: cohere, cleanup: cleanup)
+            downloads = interview.queued != nil && Self.missingModels(cleanup: settings?.cleanup ?? Transcriber.cleanup)
         }
         // Again once the missing recording was found, not when the queue lets go of it.
         .task(id: interview.queued?.bookmark) {
@@ -784,10 +782,10 @@ struct ProgressDetail: View {
     private var failure: Transcriber.Failure? { transcriber.failures[interview.id] }
     private var finished: Bool { transcriber.finished.contains(interview.id) }
 
-    /// Whether a model a transcription with these settings needs is not on the Mac.
-    static func missingModels(cohere: Bool, cleanup: Bool) -> Bool {
-        !Pipeline.speechModelIsDownloaded || !Pipeline.speakerModelIsDownloaded || !Pipeline.judgeIsDownloaded
-            || cohere && !Pipeline.cohereIsDownloaded || cleanup && !Pipeline.cleanupIsDownloaded
+    /// Whether a model a transcription with these settings needs is not on the Mac. Parakeet and its judge are needed
+    /// only in a language Cohere does not know, which the transcription finds out.
+    static func missingModels(cleanup: Bool) -> Bool {
+        !Pipeline.speechModelIsDownloaded || !Pipeline.speakerModelIsDownloaded || cleanup && !Pipeline.cleanupIsDownloaded
     }
 
     /// Keeps who speaks when and the words to check of a transcript, coloured as the project will colour it.
@@ -927,12 +925,10 @@ struct ProgressDetail: View {
             : job.secondsLeft.flatMap { $0 > 0 ? String(localized: "about \(Self.remaining($0)) left") : nil }
         switch job.stage {
         case .preparing: return (String(localized: "Loading models"), nil)
-        case .checkingWords(nil): return (String(localized: "Loading the speech recognizer…"), nil)
-        case .retranscribing(nil): return (String(localized: "Loading Cohere Transcribe…"), nil)
         case .findingSpeakers(nil): return (String(localized: "Loading the speaker model…"), nil)
         case .cleaningUp(nil): return (String(localized: "Loading the cleanup model…"), nil)
         case .smoothing(nil): return (String(localized: "Loading the smoothing model…"), nil)
-        case .transcribing, .checkingWords, .retranscribing, .findingSpeakers, .cleaningUp, .smoothing: return (" ", left)
+        case .transcribing, .findingSpeakers, .cleaningUp, .smoothing: return (" ", left)
         case .downloadingSmoothing(let fraction):
             return (String(localized: "\(Self.percent(fraction)) of \(Self.size(Self.smoothingMegabytes))"), left)
         }
@@ -1063,7 +1059,7 @@ struct ProgressDetail: View {
     }
 
     /// A download's size, such as "830 MB" or "2.4 GB".
-    static func size(_ megabytes: Double) -> String {
+    nonisolated static func size(_ megabytes: Double) -> String {
         Int64(megabytes * 1_000_000).formatted(.byteCount(style: .file))
     }
 
@@ -1076,12 +1072,11 @@ struct ProgressDetail: View {
 }
 
 extension Pipeline.Download {
-    /// Whether the work waits for it: the speech models; the judge, which Cohere's download and what follows the
-    /// speakers wait for; or the model of a step that waits to start.
+    /// Whether the work waits for it: the speech models; the judge, which what follows the speakers waits for; or the
+    /// model of a step that waits to start.
     func blocks(_ stage: Pipeline.Stage) -> Bool {
         switch (model, stage) {
-        case (.speech, _), (.judge, .retranscribing(nil)), (.judge, .findingSpeakers), (.cohere, .retranscribing(nil)),
-            (.cleanup, .cleaningUp(nil)):
+        case (.speech, _), (.parakeet, _), (.judge, .findingSpeakers), (.cleanup, .cleaningUp(nil)):
             true
         default: false
         }
@@ -1090,17 +1085,16 @@ extension Pipeline.Download {
     /// What downloads, as the sidebar and the download line say it. The judge is a part of the speech model.
     var name: String {
         switch model {
-        case .speech, .judge: String(localized: "Downloading speech models")
-        case .cohere: String(localized: "Downloading Cohere Transcribe")
+        case .speech, .parakeet, .judge: String(localized: "Downloading speech models")
         case .cleanup: String(localized: "Downloading the cleanup model")
         }
     }
 
     var megabytes: Double {
         switch model {
-        case .speech: ProgressDetail.modelMegabytes
+        case .speech: Pipeline.speechDownloadMegabytes
+        case .parakeet: ProgressDetail.parakeetMegabytes
         case .judge: ProgressDetail.judgeMegabytes
-        case .cohere: ProgressDetail.cohereMegabytes
         case .cleanup: ProgressDetail.cleanupMegabytes
         }
     }

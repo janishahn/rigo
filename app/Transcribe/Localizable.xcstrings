@@ -224,16 +224,6 @@
     ".txt": {
       "shouldTranslate": false
     },
-    "Downloads %@ and needs about %@ of memory.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lädt %@ herunter und braucht etwa %@ Arbeitsspeicher."
-          }
-        }
-      }
-    },
     "Apply Smoothing": {
       "localizations": {
         "de": {
@@ -1314,26 +1304,6 @@
         }
       }
     },
-    "Heard differently": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anders gehört"
-          }
-        }
-      }
-    },
-    "Heard differently: “%@”": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anders gehört: „%@“"
-          }
-        }
-      }
-    },
     "More": {
       "localizations": {
         "de": {
@@ -1434,36 +1404,6 @@
         }
       }
     },
-    "Keep": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Behalten"
-          }
-        }
-      }
-    },
-    "Keep Words": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beibehaltung der Wörter"
-          }
-        }
-      }
-    },
-    "Keep “%@”": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ behalten"
-          }
-        }
-      }
-    },
     "Kuckartz & Rädiker": {
       "localizations": {
         "de": {
@@ -1480,16 +1420,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lacherkennung"
-          }
-        }
-      }
-    },
-    "Loading Cohere Transcribe…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cohere Transcribe wird geladen …"
           }
         }
       }
@@ -1520,16 +1450,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Modell für die Personen wird geladen …"
-          }
-        }
-      }
-    },
-    "Loading the speech recognizer…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Spracherkennung wird geladen …"
           }
         }
       }
@@ -1570,16 +1490,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufnahme suchen …"
-          }
-        }
-      }
-    },
-    "Looks Right": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stimmt"
           }
         }
       }
@@ -2113,26 +2023,6 @@
         }
       }
     },
-    "Replace": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzen"
-          }
-        }
-      }
-    },
-    "Replace with “%@”": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durch „%@“ ersetzen"
-          }
-        }
-      }
-    },
     "Report an Issue…": {
       "localizations": {
         "de": {
@@ -2486,16 +2376,6 @@
         }
       }
     },
-    "Transcribe unclear passages again with a larger model": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unklare Stellen mit einem größeren Modell noch einmal transkribieren"
-          }
-        }
-      }
-    },
     "Transcribed, but couldn’t be smoothed.": {
       "localizations": {
         "de": {
@@ -2572,26 +2452,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingabe"
-          }
-        }
-      }
-    },
-    "Uncertain Words (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsichere Wörter (%lld)"
-          }
-        }
-      }
-    },
-    "Uncertain": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsicher"
           }
         }
       }
@@ -2752,54 +2612,12 @@
         }
       }
     },
-    "Heard Differently (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anders gehört (%lld)"
-          }
-        }
-      }
-    },
     "Term": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Begriff"
-          }
-        }
-      }
-    },
-    "Looks Right (undo name)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bestätigung"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Looks Right"
-          }
-        }
-      }
-    },
-    "Replace (undo name)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzung"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replace"
           }
         }
       }
@@ -3094,16 +2912,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Füllwörter entfernen"
-          }
-        }
-      }
-    },
-    "Downloading Cohere Transcribe": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download von Cohere Transcribe"
           }
         }
       }

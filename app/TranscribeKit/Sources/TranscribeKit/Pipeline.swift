@@ -1,30 +1,25 @@
 @preconcurrency import AVFoundation
-import CohereTranscribe
+import CohereTranscribe2
 import FluidAudio
 import Foundation
 import MLX
 import NaturalLanguage
 import Synchronization
 
-/// Transcribes a recording on the device: Parakeet Ultra (`ModelFiles.parakeet`) for the words and Nemotron 3 for the
-/// speakers, at the same time, and Apple's sound classifier listens for laughter meanwhile. The words get their
-/// speakers from the speaker model's probabilities and the words' sentences (`speakers(of:probabilities:speakers:)`).
+/// Transcribes a recording on the device: Cohere Transcribe 2 (`ModelFiles.speech`) for the words, or Parakeet Ultra
+/// (`ModelFiles.parakeet`) in the languages Cohere does not know (`SpokenLanguage` tells which), and Nemotron 3 for
+/// the speakers, at the same time,
+/// and Apple's sound classifier listens for laughter meanwhile. The words get their speakers from the speaker model's
+/// probabilities and the words' sentences (`speakers(of:probabilities:speakers:)`).
 public enum Pipeline {
     public enum Stage: Sendable, Equatable {
         /// Loading the models, downloading the speech models the first time, and reading the recording.
         case preparing
         case transcribing(Double)
-        /// With Cohere on, the words are done, and Apple has heard them if it listens: how much of the stretches
-        /// Parakeet is least sure of Cohere has transcribed again, or nil while it loads or downloads.
-        case retranscribing(Double?)
         /// The words are done and the speakers are not: how far the speaker model has read the recording and gone
         /// through it, or nil while the model still loads. It started with the transcription, so it can be well on its
         /// way.
         case findingSpeakers(Double?)
-        /// The words are done: how much of the recording Apple's recognizer has heard for a second opinion on them
-        /// (`SecondOpinion`), which also tells Cohere where to transcribe again, or nil while it still loads. It started
-        /// with the transcription, so it can be well on its way.
-        case checkingWords(Double?)
         /// Everything else is done: how much of the transcript the cleanup has gone through, or nil while its model
         /// loads or downloads.
         case cleaningUp(Double?)
@@ -50,13 +45,14 @@ public enum Pipeline {
     /// after the other while the recording is transcribed.
     public struct Download: Sendable, Equatable {
         public enum Model: Sendable {
-            /// Parakeet and the speaker model, about 830 MB, one after the other; or in a dictionary check the part of
-            /// the speech model that judges dictionary terms, names and Apple's words (`Judge`), about 36 MB.
+            /// Cohere Transcribe 2, the language detection and the speaker model, one after the other
+            /// (`speechDownloadMegabytes`).
             case speech
+            /// Parakeet, about 630 MB, the first time a recording is in a language Cohere does not know, or in a
+            /// dictionary check of such a recording.
+            case parakeet
             /// The judge, about 36 MB.
             case judge
-            /// Cohere Transcribe (`Cohere`), with Cohere on, about 2.4 GB.
-            case cohere
             /// The cleanup's tagger (`Cleanup`), with the cleanup on and once the words are German, about 580 MB.
             case cleanup
         }
@@ -74,30 +70,21 @@ public enum Pipeline {
     /// Parakeet's decoder runs on the CPU while its encoder runs on the Neural Engine. Six chunk workers instead of
     /// FluidAudio's four keep the encoder busy on an M3: the same text, about 7 % faster.
     static let parakeetWorkers = 6
-    /// The speech model's share of the download: about 630 of 830 MB.
-    static let speechDownloadShare = 0.76
-
-    /// Transcribes the recording, reporting each stage and what goes on beside it. With `secondOpinion`, it has Apple's
-    /// recognizer listen too, in `alternatives`, each judged against the words it would replace (`Judge`). With
-    /// `cohere`, Cohere Transcribe transcribes again the stretches Parakeet is least sure of, where Apple heard most
-    /// differently if it listened, and its words replace Parakeet's there (`Cohere`). With dictionary terms, it then
-    /// finds the words that may be one of them and judges them against the audio, in `matches`; it does the same for
-    /// names the transcript has more than once (`recurringNames`). The matches are not applied. With `cleanup`, a German
-    /// transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be downloaded.
-    /// The first time, the speech models download first and alone, so the transcription starts as soon as it can; the
-    /// models of the later stages download one after the other meanwhile, and a stage that needs one waits for it.
-    /// Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph, and stops
-    /// the downloads.
+    /// Transcribes the recording, reporting each stage and what goes on beside it. With dictionary terms, it then
+    /// finds the words that may be one of them and judges them against the audio (`Judge`), in `matches`; it does the
+    /// same for names the transcript has more than once (`recurringNames`). The matches are not applied. With
+    /// `cleanup`, a German transcript is then cleaned up for reading (`Cleanup`), if its model is on the Mac or can be
+    /// downloaded. The first time, the speech models download first and alone, so the transcription starts as soon as
+    /// it can; the models of the later stages download one after the other meanwhile, and a stage that needs one waits
+    /// for it. Cancelling the calling task stops it within a model load, a chunk of audio, a stretch or a paragraph,
+    /// and stops the downloads.
     public static func transcribe(
-        _ audio: URL, terms: [String] = [], cohere: Bool = false, secondOpinion: Bool = false, cleanup: Bool = false,
-        report: @escaping @Sendable (Report) -> Void
+        _ audio: URL, terms: [String] = [], cleanup: Bool = false, report: @escaping @Sendable (Report) -> Void
     ) async throws -> Transcript {
         let downloads = Downloads()
         do {
             let transcript = try await withTaskCancellationHandler {
-                try await transcribing(
-                    audio, terms: terms, cohere: cohere, secondOpinion: secondOpinion, cleanup: cleanup,
-                    downloads: downloads, report: report)
+                try await transcribing(audio, terms: terms, cleanup: cleanup, downloads: downloads, report: report)
             } onCancel: {
                 downloads.cancel()
             }
@@ -140,8 +127,7 @@ public enum Pipeline {
 
     /// `transcribe`, with the models downloading beside it in `downloads`.
     static func transcribing(
-        _ audio: URL, terms: [String], cohere: Bool, secondOpinion: Bool, cleanup: Bool, downloads: Downloads,
-        report: @escaping @Sendable (Report) -> Void
+        _ audio: URL, terms: [String], cleanup: Bool, downloads: Downloads, report: @escaping @Sendable (Report) -> Void
     ) async throws -> Transcript {
         let stage = { @Sendable (stage: Stage) in report(.stage(stage)) }
         stage(.preparing)
@@ -155,72 +141,64 @@ public enum Pipeline {
                 if $0.reporting { stage(.findingSpeakers(fraction)) }
             }
         }
-        // The speaker model and Cohere hear the recording at 16 kHz. It is read once, from the start, while the
-        // models download and load and Parakeet transcribes; reading is most of the speaker stage's progress.
+        // The speaker model hears the recording at 16 kHz. It is read once, from the start, while the models download
+        // and load and Parakeet transcribes; reading is most of the speaker stage's progress.
         let reading = Task { try samples(of: audio) { reportSpeakers(readShare * $0) } }
         defer { reading.cancel() }
         let recording = { @Sendable in
             try await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
         }
-        let (asrModels, speakerModels) = try await speechModels(report: report)
-        // The judge is needed for dictionary terms, Cohere when it is on: the downloads after a needed one that
-        // failed do not start.
-        let judgeDownload = downloads.add(laterDownload(.judge, after: nil, needed: false, report: report))
-        let cohereDownload =
-            cohere ? downloads.add(laterDownload(.cohere, after: judgeDownload, needed: !terms.isEmpty, report: report)) : nil
+        let speakerModels = try await speechModels(report: report)
         stage(.preparing)
-        // Apple's recognizer needs the language. The first minute tells it, so it can listen from the start; its
-        // progress is the stage's once the words are done.
-        let wordsProgress = Mutex((fraction: Double?.none, reporting: false))
-        // Reported under the lock, so that no report comes after the stage has moved on.
-        let reportWords = { @Sendable (fraction: Double) in
-            wordsProgress.withLock {
-                $0.fraction = fraction
-                if $0.reporting { stage(.checkingWords(fraction)) }
-            }
-        }
-        let early = secondOpinion ? await firstMinuteLocale(audio, models: asrModels) : nil
-        let earlyWords = early.map { locale in
-            Task { try await SecondOpinion.words(of: audio, locale: locale, progress: reportWords) }
-        }
-        defer { earlyWords?.cancel() }
         async let speakers = speakerTurns(recording, models: speakerModels, progress: reportSpeakers)
-        // The judge is needed for dictionary terms. Names it only suggests, and Apple's words it only weighs, so
-        // without its model there are no name suggestions and Apple's words are offered unweighed.
-        async let judge = judgeFiles(after: judgeDownload)
         // Laughter takes seconds, and the transcription goes on without it.
         async let laughs = try? Laughter.laughs(in: audio)
+        // Cohere Transcribe 2 recognizes the languages it knows, and judges dictionary terms and names itself. Parakeet
+        // recognizes the others, downloaded the first time one is heard.
+        let spoken = try await SpokenLanguage.language(of: recording())
+        let language = Engine.languages.contains(spoken) ? spoken : nil
+        let asrModels =
+            language == nil
+            ? try await speechModels(downloadShare: 1) { report(.download(Download(model: .parakeet, fraction: $0))) } : nil
+        if language == nil { report(.download(nil)) }
+        // Parakeet's judge is needed for dictionary terms: the downloads after a needed one that failed do not start.
+        let judgeDownload =
+            language == nil ? downloads.add(laterDownload(.judge, after: nil, needed: false, report: report)) : nil
+        // Names it only suggests, so without its model there are no name suggestions.
+        async let judge: (model: JudgeModel, tokenizer: SentencePiece)? =
+            language == nil ? try await judgeFiles(after: judgeDownload) : nil
 
-        let windows = Judge.Windows()
-        // Parakeet's models go before Cohere's load.
-        let result = try await recognize(audio, models: consume asrModels, encoderOutput: windows, stage: stage)
-        var recognized = words(result.tokenTimings ?? []).map {
-            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
+        var recognized: [Transcript.Word], windowEnds: [Double], duration: Double
+        var engine: Engine?, cohereWindows: [Engine.Window] = []
+        let parakeetWindows = Judge.Windows()
+        if let language {
+            let samples = try await recording()
+            let loaded = try await cohereEngine()
+            let result = try await loaded.transcribe(
+                samples, language: language, mode: .verbatim, keepingEncoderOutput: true
+            ) { stage(.transcribing($0)) }
+            // The judge needs only the decoder, so the encoder's memory is freed while the speakers are found.
+            loaded.releaseEncoder()
+            recognized = result.words.map {
+                Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence ?? 1, speaker: 0)
+            }
+            windowEnds = result.windows.dropLast().map(\.end)
+            duration = Double(samples.count) / 16000
+            (engine, cohereWindows) = (loaded, result.windows)
+        } else {
+            // Loaded above for every language Cohere does not know.
+            let result = try await recognize(audio, models: asrModels!, encoderOutput: parakeetWindows, stage: stage)
+            recognized = words(result.tokenTimings ?? []).map {
+                Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
+            }
+            windowEnds = parakeetWindows.ends
+            duration = result.duration
         }
         // The cleanup is for German only, so its model downloads once the words say the language.
         var cleanupDownload: Task<Void, any Error>?
         if cleanup, Transcript(recording: "", duration: 0, words: recognized, turns: []).language == .german {
             cleanupDownload = downloads.add(laterDownload(
-                .cleanup, after: cohereDownload ?? judgeDownload, needed: cohereDownload != nil || !terms.isEmpty,
-                report: report))
-        }
-        // Apple's words tell Cohere where to transcribe again, so it waits for them.
-        var heard: (locale: Locale, words: [SecondOpinion.Word])?
-        if secondOpinion {
-            wordsProgress.withLock {
-                $0.reporting = true
-                stage(.checkingWords($0.fraction))
-            }
-            heard = await hear(
-                audio, words: recognized, early: early.flatMap { locale in earlyWords.map { (locale, $0) } },
-                progress: reportWords)
-            wordsProgress.withLock { $0.reporting = false }
-            try Task.checkCancellation()
-        }
-        var replaced: [Range<Double>] = []
-        if cohere {
-            (recognized, replaced) = try await retranscribed(
-                recognized, heard: heard?.words, recording: recording, download: cohereDownload, stage: stage)
+                .cleanup, after: judgeDownload, needed: !terms.isEmpty, report: report))
         }
         speakersProgress.withLock {
             $0.reporting = true
@@ -228,78 +206,90 @@ public enum Pipeline {
         }
 
         let (turns, probabilities, speakerCount) = try await speakers
-        let assigned = Self.speakers(of: recognized, probabilities: probabilities, speakers: speakerCount)
+        let assigned = Self.speakers(
+            of: recognized, probabilities: probabilities, speakers: speakerCount,
+            recognizer: language == nil ? .parakeet : .cohere)
         for i in recognized.indices { recognized[i].speaker = assigned[i] }
-        recognized = withoutWindowEnds(recognized, windowEnds: windows.ends, outside: replaced)
+        recognized = withoutWindowEnds(recognized, windowEnds: windowEnds)
 
-        let transcribed = recognized, heardWords = heard
-        async let opinion = Self.opinion(on: transcribed, heard: heardWords)
-        let checked = await opinion
-        let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
-        do {
-            judgeFiles = try await judge
-        } catch _ where terms.isEmpty {
-            judgeFiles = nil
-        }
         let times = recognized.map { ($0.text, $0.start, $0.end) }
+        var scores: Judge.Scores?
+        if let engine {
+            scores = { try Judge.scores(of: $0, in: times, windows: cohereWindows, engine: engine) }
+        } else {
+            let judgeFiles: (model: JudgeModel, tokenizer: SentencePiece)?
+            do {
+                judgeFiles = try await judge
+            } catch _ where terms.isEmpty {
+                judgeFiles = nil
+            }
+            scores = judgeFiles.map { files in
+                {
+                    try Judge.scores(
+                        of: $0, in: times, windows: parakeetWindows.sorted, model: files.model, tokenizer: files.tokenizer)
+                }
+            }
+        }
+        let thresholds = language == nil ? Judge.Thresholds.parakeet : .cohere
         let matches =
             try terms.isEmpty
-            ? []
-            : judgeFiles.map {
-                try Judge.matches(times, terms: terms, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
-            } ?? []
+            ? [] : scores.map { try Judge.matches(times, terms: terms, thresholds: thresholds, scores: $0) } ?? []
         // A name recognized elsewhere is suggested where the judge finds it likelier than the words, outside the
         // dictionary's matches. Respellings are left out: "er, ich" has the letters of "Erich".
         let names = recurringNames(in: recognized).filter { !terms.contains($0) }
-        let heardNames = judgeFiles.flatMap {
-            try? Judge.matches(times, terms: names, windows: windows.sorted, model: $0.model, tokenizer: $0.tokenizer)
-        } ?? []
+        let heardNames = scores.flatMap { try? Judge.matches(times, terms: names, thresholds: thresholds, scores: $0) } ?? []
         let nameMatches = heardNames.filter { match in
-            (match.margin ?? -.infinity) > Judge.names && !matches.contains { $0.words.overlaps(match.words) }
-        }.map { Transcript.Match(words: $0.words, text: $0.text, term: $0.term, margin: $0.margin, source: .name) }
-        var alternatives = checked
-        if let judgeFiles, let checked,
-            let margins = try? Judge.margins(
-                of: checked, in: times, windows: windows.sorted, model: judgeFiles.model,
-                tokenizer: judgeFiles.tokenizer)
-        {
-            alternatives = zip(checked, margins).map { alternative, margin in
-                var alternative = alternative
-                alternative.margin = margin
-                return alternative
-            }
+            (match.margin ?? -.infinity) > thresholds.names && !matches.contains { $0.words.overlaps(match.words) }
+        }.map {
+            Transcript.Match(words: $0.words, text: $0.text, term: $0.term, margin: $0.margin, clear: false, source: .name)
         }
+        // The engine's models and kept encoder output go before the cleanup's model loads.
+        (scores, engine) = (nil, nil)
+        Memory.clearCache()
         try Task.checkCancellation()
-        var transcript = Transcript(
-            recording: audio.lastPathComponent, duration: result.duration, words: recognized, turns: turns)
+        var transcript = Transcript(recording: audio.lastPathComponent, duration: duration, words: recognized, turns: turns)
         transcript.matches = matches + nameMatches
-        transcript.alternatives = alternatives
         transcript.laughs = await laughs
         report(.draft(transcript))
         transcript.cleanup = cleanup ? try await cleanedUp(transcript, download: cleanupDownload, report: report) : nil
         return transcript
     }
 
-    /// Parakeet and the speaker model, downloaded first and alone the first time, one after the other, so the
-    /// progress is one bar. Loading the speaker model takes seconds, so it loads while the speech model transcribes
-    /// (nil), unless it has to be downloaded first.
-    static func speechModels(report: @escaping @Sendable (Report) -> Void) async throws
-        -> (AsrModels, Nemotron3Models?)
-    {
+    /// The language detection, Cohere Transcribe 2 and the speaker model, downloaded first and alone the first time,
+    /// one after the other, so the progress is one bar. Loading the speaker model takes seconds, so it loads while the
+    /// speech model transcribes (nil), unless it has to be downloaded first.
+    static func speechModels(report: @escaping @Sendable (Report) -> Void) async throws -> Nemotron3Models? {
         let downloading = { @Sendable (fraction: Double) in report(.download(Download(model: .speech, fraction: fraction))) }
-        let asrModels = try await speechModels(downloadShare: speechDownloadShare, progress: downloading)
+        // Shares of the bar by size.
+        let models = [ModelFiles.language, ModelFiles.speech.files]
+        let sizes = models.map { Double($0.files.map(\.1).reduce(0, +)) }
+        let speechBytes = sizes.reduce(0, +), total = speechBytes + speakerModelBytes
+        for (i, files) in models.enumerated() where !files.areDownloaded {
+            let before = sizes[..<i].reduce(0, +)
+            try await download { try await files.download { downloading((before + sizes[i] * $0) / total) } }
+        }
         let speakerModels =
             speakerModelIsCached()
             ? nil
             : try await download {
                 try await Nemotron3Models.loadFromHuggingFace(config: .offline) { progress in
                     if case .downloading(_, let files) = progress.phase, files > 0 {
-                        downloading(speechDownloadShare + (1 - speechDownloadShare) * progress.fractionCompleted)
+                        downloading((speechBytes + speakerModelBytes * progress.fractionCompleted) / total)
                     }
                 }
             }
         report(.download(nil))
-        return (asrModels, speakerModels)
+        return speakerModels
+    }
+
+    /// Cohere Transcribe 2 (`ModelFiles.speech`), loaded from its files.
+    static func cohereEngine() async throws -> Engine {
+        let (files, folder) = ModelFiles.speech
+        let model = files.directory.appending(path: folder)
+        // MLX would otherwise keep the decoder's freed buffers for reuse without limit. With 256 MB, the 2B's
+        // footprint over a 108-minute recording peaks at 1.9 GB instead of 2.7 GB with 1 GB, as fast.
+        Memory.cacheLimit = 256 << 20
+        return try await Engine(encoder: folder == "2b" ? .twoB(in: model) : .nano(in: model), checkpoint: model)
     }
 
     /// Downloads a model beside the work, unless it is on the Mac, once the download `after` it is done or failed,
@@ -311,8 +301,7 @@ public enum Pipeline {
     ) -> Task<Void, any Error>? {
         let progress = { @Sendable (fraction: Double) in report(.download(Download(model: model, fraction: fraction))) }
         let files: ModelFiles? = switch model {
-        case .speech, .judge: nil
-        case .cohere: .cohere
+        case .speech, .parakeet, .judge: nil
         case .cleanup: .cleanup
         }
         guard files.map({ !$0.areDownloaded }) ?? !JudgeFiles.areDownloaded else { return nil }
@@ -382,93 +371,45 @@ public enum Pipeline {
         }
     }
 
-    /// The words with Cohere's in place of the stretches Parakeet is least sure of (`Cohere.unsure`), where Cohere
-    /// knows their language, and the times of the stretches whose words it changed, from their `Cohere.clip`. Waits for
-    /// Cohere's `download` beside the work first.
-    static func retranscribed(
-        _ words: [Transcript.Word], heard: [SecondOpinion.Word]?, recording: @Sendable () async throws -> [Float],
-        download: Task<Void, any Error>?, stage: @escaping @Sendable (Stage) -> Void
-    ) async throws -> (words: [Transcript.Word], replaced: [Range<Double>]) {
-        // Its download is needed even with nothing to transcribe again, as the transcription fails without it.
-        if let download {
-            if !ModelFiles.cohere.areDownloaded { stage(.retranscribing(nil)) }
-            try await wait(for: download)
-        }
-        guard let language = Cohere.language(of: words), case let unsure = Cohere.unsure(words, heard: heard),
-            !unsure.isEmpty
-        else { return (words, []) }
-        stage(.retranscribing(nil))
-        let retranscribed = try Cohere.retranscribe(
-            words, stretches: unsure, samples: try await recording(), language: language,
-            model: CohereTranscribeModel.fromDirectory(ModelFiles.cohere.directory)
-        ) { stage(.retranscribing($0)) }
-        // MLX would otherwise keep the model's freed buffers, up to 2 GB, for reuse.
-        Memory.clearCache()
-        let replaced = unsure.map { Cohere.clip($0, of: words) }.map { $0.from..<$0.to }.filter { clip in
-            let texts = { (words: [Transcript.Word]) in words.filter { clip.contains($0.start) }.map(\.text) }
-            return texts(retranscribed) != texts(words)
-        }
-        return (retranscribed, replaced)
-    }
-
-    /// What Apple heard, in the language of the words, or nil where there is no second opinion: a language it does not
-    /// know, or no model for it and no connection to download one. It never stops the transcription. What Apple heard
-    /// from the start is used when the whole transcript is in the language the first minute was.
-    static func hear(
-        _ audio: URL, words: [Transcript.Word], early: (locale: Locale, words: Task<[SecondOpinion.Word], Error>)?,
-        progress: @escaping @Sendable (Double) -> Void
-    ) async -> (locale: Locale, words: [SecondOpinion.Word])? {
-        guard let locale = await SecondOpinion.locale(of: words) else { return nil }
-        if let early, early.locale == locale,
-            let value = try? await withTaskCancellationHandler(
-                operation: { try await early.words.value }, onCancel: { early.words.cancel() })
-        {
-            return (locale, value)
-        }
-        early?.words.cancel()
-        guard !Task.isCancelled else { return nil }
-        return (try? await SecondOpinion.words(of: audio, locale: locale, progress: progress)).map { (locale, $0) }
-    }
-
-    /// Apple's second opinion on the words, from what it `heard`: where Apple heard them differently.
-    static func opinion(on words: [Transcript.Word], heard: (locale: Locale, words: [SecondOpinion.Word])?) async
-        -> [Transcript.Alternative]?
-    {
-        guard let heard else { return nil }
-        let alternatives = SecondOpinion.alternatives(words, heard.words)
-        return await SecondOpinion.checkingSpelling(alternatives, of: words, locale: heard.locale)
-    }
-
-    /// The language of the recording's first minute, as Apple's recognizer knows it, from Parakeet's words for it.
-    static func firstMinuteLocale(_ audio: URL, models: AsrModels) async -> Locale? {
-        guard let file = try? AVAudioFile(forReading: audio) else { return nil }
-        let frames = AVAudioFrameCount(min(file.length, AVAudioFramePosition(file.processingFormat.sampleRate * 60)))
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames),
-            (try? file.read(into: buffer, frameCount: frames)) != nil
-        else { return nil }
-        let version = AsrModelVersion.v3
-        let asr = AsrManager(
-            config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize))
-        guard (try? await asr.loadModels(models)) != nil else { return nil }
-        var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
-        guard let result = try? await asr.transcribe(buffer, decoderState: &state) else { return nil }
-        return await SecondOpinion.locale(of: words(result.tokenTimings ?? []).map {
-            Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
-        })
-    }
-
     /// The matches of dictionary terms added after the recording was transcribed. The judge needs the encoder output
-    /// of the recording, so Parakeet transcribes it again, reporting `.transcribing`; the transcription is
-    /// deterministic, so its frames line up with `words` and the matches are those `transcribe` finds with these
-    /// terms. Cancelling the calling task stops it within a model load or a chunk of audio.
+    /// of the recording, so the speech model transcribes it again, reporting `.transcribing`; the transcription is
+    /// deterministic, so its windows and frames line up with `words` and the matches are those `transcribe` finds with
+    /// these terms. Cancelling the calling task stops it within a model load or a chunk of audio.
     public static func judge(
         _ audio: URL, words: [Transcript.Word], terms: [String], report: @escaping @Sendable (Report) -> Void
     ) async throws -> [Transcript.Match] {
         guard !terms.isEmpty else { return [] }
         let stage = { @Sendable (stage: Stage) in report(.stage(stage)) }
         stage(.preparing)
+        let times = words.map { ($0.text, $0.start, $0.end) }
+        let language = Transcript(recording: "", duration: 0, words: words, turns: []).language.map {
+            String($0.rawValue.prefix { $0 != "-" })
+        }
+        if let language, Engine.languages.contains(language) {
+            // Only the windows where a candidate to score starts are encoded, as the transcription cut them; without
+            // one, no model loads.
+            let samples = try samples(of: audio) { _ in }
+            let windows = Engine.windows(of: samples)
+            let needed = try Set(Judge.candidates(times, terms: terms).filter { !$0.isRespelling }.map {
+                try Judge.window(at: words[$0.words.lowerBound].start, in: windows)
+            })
+            var engine: Engine?
+            if !needed.isEmpty {
+                // The speech models a transcription needs, if another version's are all that was on the Mac.
+                _ = try await speechModels(report: report)
+                let loaded = try await cohereEngine()
+                try await loaded.keepEncoderOutput(of: samples, windows: needed.sorted(), language: language, mode: .verbatim)
+                loaded.releaseEncoder()
+                engine = loaded
+            }
+            defer { Memory.clearCache() }
+            return try Judge.matches(times, terms: terms, thresholds: .cohere) { items in
+                guard let engine else { return [] }
+                return try Judge.scores(of: items, in: times, windows: windows, engine: engine)
+            }
+        }
         let asrModels = try await speechModels(downloadShare: 1) {
-            report(.download(Download(model: .speech, fraction: $0)))
+            report(.download(Download(model: .parakeet, fraction: $0)))
         }
         if !JudgeFiles.areDownloaded {
             try await download { try await JudgeFiles.download { report(.download(Download(model: .judge, fraction: $0))) } }
@@ -478,9 +419,9 @@ public enum Pipeline {
         let windows = Judge.Windows()
         _ = try await recognize(audio, models: asrModels, encoderOutput: windows, stage: stage)
         let (model, tokenizer) = try await judge
-        return try Judge.matches(
-            words.map { ($0.text, $0.start, $0.end) }, terms: terms, windows: windows.sorted, model: model,
-            tokenizer: tokenizer)
+        return try Judge.matches(times, terms: terms, thresholds: .parakeet) {
+            try Judge.scores(of: $0, in: times, windows: windows.sorted, model: model, tokenizer: tokenizer)
+        }
     }
 
     /// Parakeet Ultra (`ModelFiles.parakeet`), downloaded the first time; the download is `downloadShare` of the
@@ -522,11 +463,23 @@ public enum Pipeline {
         return result
     }
 
+    /// The speaker model's download, about 200 MB.
+    public static let speakerModelBytes = 200e6
+    /// The first download (`Download.Model.speech`): the language detection, Cohere Transcribe 2 for this Mac's memory
+    /// and the speaker model, about 2.6 GB with the 2B and 1.2 GB with Nano.
+    public static var speechDownloadMegabytes: Double {
+        Double([ModelFiles.language, ModelFiles.speech.files].flatMap(\.files).map(\.1).reduce(0, +)) / 1e6
+            + speakerModelBytes / 1e6
+    }
+
+    /// "Cohere Transcribe 2" with more than 8 GB of memory, "Cohere Transcribe 2 Nano" with less.
+    public static var speechModelName: String { ModelFiles.speech.files.name }
+
     /// Whether each model the app downloads the first time it needs it is on this Mac, by its files.
-    public static var speechModelIsDownloaded: Bool { ModelFiles.parakeet.areDownloaded }
+    public static var speechModelIsDownloaded: Bool { ModelFiles.language.areDownloaded && ModelFiles.speech.files.areDownloaded }
+    public static var parakeetIsDownloaded: Bool { ModelFiles.parakeet.areDownloaded }
     public static var speakerModelIsDownloaded: Bool { speakerModelIsCached() }
     public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }
-    public static var cohereIsDownloaded: Bool { ModelFiles.cohere.areDownloaded }
     public static var cleanupIsDownloaded: Bool { ModelFiles.cleanup.areDownloaded }
     public static var smoothingIsDownloaded: Bool { ModelFiles.gemma.areDownloaded }
 
@@ -549,12 +502,13 @@ public enum Pipeline {
     }
 
     /// The folder of each model in Rigo's folder, with the commit of its files this version uses.
-    private static let modelFolders = [ModelFiles.parakeet, .cohere, .cleanup, .gemma].map { ($0.name, $0.directory.lastPathComponent) }
+    private static let modelFolders = [ModelFiles.parakeet, .cohere2, .cohere2Nano, .language, .cleanup, .gemma].map { ($0.name, $0.directory.lastPathComponent) }
         + [("Judge", JudgeFiles.commit)]
 
     /// Deletes the models' files that other versions of the app downloaded into its own folder and this one does not
-    /// use: in each model's folder, those of every other commit. Parakeet v3, which earlier versions had FluidAudio
-    /// download into its folder, stays: other apps share that folder, and nothing tells whose copy it is.
+    /// use: in each model's folder, those of every other commit, and the folder of Cohere Transcribe, which earlier
+    /// versions used. Parakeet v3, which earlier versions had FluidAudio download into its folder, stays: other apps
+    /// share that folder, and nothing tells whose copy it is.
     public static func removeOtherModelVersions(in support: URL = .applicationSupportDirectory) {
         for (name, commit) in modelFolders {
             let folder = support.appending(path: "Rigo/\(name)")
@@ -563,16 +517,13 @@ public enum Pipeline {
                 try? FileManager.default.removeItem(at: other)
             }
         }
+        try? FileManager.default.removeItem(at: support.appending(path: "Rigo/Cohere"))
     }
 
-    /// Deletes the models of the steps that are off, given whether each is on, with all their files. The smoothing's
-    /// model stays: Smooth uses it whatever its setting says.
-    public static func removeSwitchedOffModels(
-        in support: URL = .applicationSupportDirectory, cohere: Bool, cleanup: Bool
-    ) {
-        for (model, on) in [(ModelFiles.cohere, cohere), (.cleanup, cleanup)] where !on {
-            try? FileManager.default.removeItem(at: support.appending(path: "Rigo/\(model.name)"))
-        }
+    /// Deletes the cleanup's model, with all its files, when the cleanup is off. The smoothing's model stays: Smooth
+    /// uses it whatever its setting says.
+    public static func removeSwitchedOffModels(in support: URL = .applicationSupportDirectory, cleanup: Bool) {
+        if !cleanup { try? FileManager.default.removeItem(at: support.appending(path: "Rigo/\(ModelFiles.cleanup.name)")) }
     }
 
     /// Whether the speaker model is downloaded, by FluidAudio's own test: the marker of the current weights and the
@@ -677,7 +628,7 @@ public enum Pipeline {
 
     /// The words of names the transcript has at least twice, tagged as a name in at least half of their occurrences.
     /// Judged as terms, they find where a name was misheard that was recognized elsewhere. On the benchmark's 40
-    /// hours of conversations and interviews, of the 35 matches above `Judge.names`, 26 make the text better and 1
+    /// hours of conversations and interviews, of the 35 matches above Parakeet's `Judge.Thresholds.names`, 26 make the text better and 1
     /// worse; 30 are in its 26 hours of oral history, full of place names.
     static func recurringNames(in words: [Transcript.Word]) -> [String] {
         let core = { (word: Substring) in
@@ -703,18 +654,14 @@ public enum Pipeline {
 
     /// The words without the sentence ends Parakeet writes because a window of the recording it hears ends there,
     /// while the sentence goes on in the next window: a word's ".", "?" or "!" goes when a window ends within 0.5 s
-    /// after it and the next word, of the same speaker, follows within 2 s in lowercase. Words in the stretches Cohere
-    /// `replaced` keep Cohere's marks. On the benchmark's oral history and interviews, the references judge 117 of
-    /// these changes and 89 of them right; with Cohere on, on the full Zenodo and Forschergeist sets, 27 of 27.
-    static func withoutWindowEnds(
-        _ words: [Transcript.Word], windowEnds: [Double], outside replaced: [Range<Double>]
-    ) -> [Transcript.Word] {
+    /// after it and the next word, of the same speaker, follows within 2 s in lowercase. On the
+    /// benchmark's oral history and interviews, the references judge 117 of these changes and 89 of them right.
+    static func withoutWindowEnds(_ words: [Transcript.Word], windowEnds: [Double]) -> [Transcript.Word] {
         var words = words
         for i in words.indices.dropLast() {
             let (word, next) = (words[i], words[i + 1])
             guard Sentence.ends(word.text), Sentence.startsLowercase(next.text), word.speaker == next.speaker,
-                next.start - word.end < 2, !replaced.contains(where: { $0.contains(word.start) }),
-                let end = windowEnds.first(where: { $0 >= word.end }), end - word.end <= 0.5
+                next.start - word.end < 2, let end = windowEnds.first(where: { $0 >= word.end }), end - word.end <= 0.5
             else { continue }
             let closing = word.text.reversed().prefix { "\"'»«“”)".contains($0) }
             let mark = word.text.dropLast(closing.count)
@@ -723,24 +670,44 @@ public enum Pipeline {
         return words
     }
 
+    /// The speech model whose word times `speakers(of:probabilities:speakers:recognizer:)` lines up with the speaker
+    /// model's.
+    enum Recognizer {
+        case parakeet, cohere
+
+        /// How far each word is moved to meet the speaker model's frames, the cost of changing speaker after a
+        /// sentence's end, and the pause after which changing is free. Parakeet's times are about 0.1 s ahead of the
+        /// speaker model's. Cohere's start with it, but leave more than twice as many pauses of 0.5 s; for its words,
+        /// +0.05 s, a free change after a sentence's end and after 1 s give 6 % fewer words the wrong speaker on the
+        /// benchmark's oral history and podcast (31 hours) than Parakeet's constants, with the 2B and with Nano.
+        var timing: (shift: Double, sentenceEnd: Double, pause: Double) {
+            switch self {
+            case .parakeet: (0.1, 0.05, 0.5)
+            case .cohere: (0.05, 0, 1)
+            }
+        }
+    }
+
     /// Each word's speaker: the likeliest run of speakers through the words, by each speaker's mean probability over
     /// the frames of a word (`probabilities`, a row of one for each of the `speakers` in each frame of 10 ms), where
-    /// changing speaker costs 0.6 within a sentence, 0.05 after a sentence's end, and nothing after a pause of 0.5 s or
-    /// more. So a short reply keeps its own speaker where its sentence ends ("Ja."), and the first or last word of a
-    /// sentence is not split off to the other speaker. Parakeet's times are about 0.1 s ahead of the speaker model's,
-    /// so each word is moved by that much. Speaker 0 when no speaker has a turn. Against giving each word the speaker
-    /// whose turn overlaps it most, on the benchmark's interviews and oral history (37 hours), 811 words get the right
-    /// speaker and 67 the wrong one; the cpWER of the interview test set goes from 7.00 to 6.35 %, that of the oral
-    /// history from 20.01 to 19.67 %.
-    static func speakers(of words: [Transcript.Word], probabilities: [Float], speakers: Int) -> [Int] {
+    /// changing speaker costs 0.6 within a sentence, less or nothing after a sentence's end, and nothing after a pause
+    /// (`Recognizer.timing`). So a short reply keeps its own speaker where its sentence ends ("Ja."), and the first or
+    /// last word of a sentence is not split off to the other speaker. Speaker 0 when no speaker has a turn. Against
+    /// giving each word the speaker whose turn overlaps it most, on the benchmark's interviews and oral history (37
+    /// hours), with Parakeet's words 811 words get the right speaker and 67 the wrong one; the cpWER of the interview
+    /// test set goes from 7.00 to 6.35 %, that of the oral history from 20.01 to 19.67 %.
+    static func speakers(
+        of words: [Transcript.Word], probabilities: [Float], speakers: Int, recognizer: Recognizer
+    ) -> [Int] {
+        let timing = recognizer.timing
         let frames = speakers > 0 ? probabilities.count / speakers : 0
         guard frames > 0, !words.isEmpty else { return words.map { _ in 0 } }
         // Sums from the first frame, so that a word's mean is a difference.
         var sums = [Double](repeating: 0, count: (frames + 1) * speakers)
         for (n, probability) in probabilities.enumerated() { sums[n + speakers] = sums[n] + Double(probability) }
         let scores = words.map { word in
-            let a = min(max(Int(((word.start + 0.1) * 100).rounded()), 0), frames - 1)
-            let b = min(max(Int(((word.end + 0.1) * 100).rounded()), a + 1), frames)
+            let a = min(max(Int(((word.start + timing.shift) * 100).rounded()), 0), frames - 1)
+            let b = min(max(Int(((word.end + timing.shift) * 100).rounded()), a + 1), frames)
             return (0..<speakers).map { (sums[b * speakers + $0] - sums[a * speakers + $0]) / Double(b - a) }
         }
         // The best score of a run ending with each speaker, and for each word the speaker before it on that run. On
@@ -749,8 +716,8 @@ public enum Pipeline {
         var before = [[Int]](repeating: [], count: words.count)
         for i in 1..<words.count {
             let cost =
-                words[i].start - words[i - 1].end >= 0.5 ? 0
-                : words[i - 1].text.last.map(".?!".contains) == true ? 0.05 : 0.6
+                words[i].start - words[i - 1].end >= timing.pause ? 0
+                : words[i - 1].text.last.map(".?!".contains) == true ? timing.sentenceEnd : 0.6
             let leader = best.indices.max { best[$0] < best[$1] }!
             let changed = best[leader] - cost
             before[i] = best.indices.map { best[$0] < changed ? leader : $0 }

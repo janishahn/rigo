@@ -3,8 +3,7 @@ import AppKit
 import XCTest
 
 /// End to end through the app's windows, on a short interview of two synthetic German voices that the tests record
-/// first (`speak()`). The first run downloads the models: about 1.4 GB, and
-/// 2.4 GB more where Cohere Transcribe is on.
+/// first (`speak()`). The first run downloads the models: about 2.6 GB (1.2 GB with 8 GB of memory).
 final class TranscribeUITests: XCTestCase {
     static let interview = Result { try speak() }
     var recording: URL { get throws { try Self.interview.get() } }
@@ -44,15 +43,15 @@ final class TranscribeUITests: XCTestCase {
         transcript.click()
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText(" Ende")
-        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört Ende") }, value(of: transcript))
+        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört. Ende") }, value(of: transcript))
         app.typeKey("z", modifierFlags: .command)
         XCTAssert(wait { !self.value(of: transcript).contains("Ende") }, "undo did not remove the correction")
         app.typeKey("z", modifierFlags: [.command, .shift])
-        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört Ende") }, "redo did not bring it back")
+        XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört. Ende") }, "redo did not bring it back")
         screenshot("edited", of: app)
 
-        // Saving writes a project package: the name, the correction, the second opinion and the recording's bookmark,
-        // with the recognized words as they were.
+        // Saving writes a project package: the name, the correction, the cleanup and the recording's bookmark, with the
+        // recognized words as they were.
         app.typeKey("s", modifierFlags: .command)
         let saveName = app.sheets.textFields.firstMatch
         XCTAssert(saveName.waitForExistence(timeout: 10))
@@ -70,9 +69,8 @@ final class TranscribeUITests: XCTestCase {
         XCTAssertFalse(words.contains("Ende"))
         XCTAssertEqual((document["speakerNames"] as? [Any])?.first as? String, "Interviewerin")
         let edits = document["edits"] as? [[String: Any]] ?? []
-        XCTAssert(edits.contains { ($0["text"] as? String)?.hasSuffix("zuhört Ende") == true }, "\(edits)")
+        XCTAssert(edits.contains { ($0["text"] as? String)?.hasSuffix("zuhört. Ende") == true }, "\(edits)")
         XCTAssertNotNil(document["recordingBookmark"])
-        XCTAssertNotNil(document["alternatives"], "no second opinion in the saved transcript")
         XCTAssertNotNil(document["cleanup"], "no cleanup in the saved transcript")
 
         // After a relaunch, the saved project finds its recording again through the bookmark.
@@ -81,7 +79,7 @@ final class TranscribeUITests: XCTestCase {
         open(saved, in: app)
         select("interview", in: app)
         XCTAssert(transcript.waitForExistence(timeout: 10), "the saved transcript did not open")
-        XCTAssert(value(of: transcript).hasSuffix("zuhört Ende"), value(of: transcript))
+        XCTAssert(value(of: transcript).hasSuffix("zuhört. Ende"), value(of: transcript))
         XCTAssert(app.buttons["Interviewerin"].exists, "the name was not saved")
         XCTAssert(plays(app), "no playback after a relaunch")
         // Option-click plays from the clicked word, here in the second paragraph, which starts at 0:05.
@@ -139,7 +137,7 @@ final class TranscribeUITests: XCTestCase {
             time += 1
         }
         let transcript: [String: Any] = [
-            "recording": "Zufall.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+            "recording": "Zufall.m4a", "duration": time, "words": words, "turns": [], "laughs": [],
         ]
         try JSONSerialization.data(withJSONObject: transcript).write(to: file)
 
@@ -180,7 +178,7 @@ final class TranscribeUITests: XCTestCase {
             time += 1
         }
         let transcript: [String: Any] = [
-            "recording": "Wende.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+            "recording": "Wende.m4a", "duration": time, "words": words, "turns": [], "laughs": [],
             "edits": [["words": [0, 5], "text": "Genau. Wie war das damals?"]],
         ]
         try JSONSerialization.data(withJSONObject: transcript).write(to: file)
@@ -241,7 +239,7 @@ final class TranscribeUITests: XCTestCase {
             time += 1
         }
         let transcript: [String: Any] = [
-            "recording": "Suche.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+            "recording": "Suche.m4a", "duration": time, "words": words, "turns": [], "laughs": [],
         ]
         try JSONSerialization.data(withJSONObject: transcript).write(to: file)
 
@@ -283,7 +281,7 @@ final class TranscribeUITests: XCTestCase {
             time += 1
         }
         let transcript: [String: Any] = [
-            "recording": "Rollen.m4a", "duration": time, "words": words, "turns": [], "laughs": [], "alternatives": [],
+            "recording": "Rollen.m4a", "duration": time, "words": words, "turns": [], "laughs": [],
         ]
         try JSONSerialization.data(withJSONObject: transcript).write(to: file)
 

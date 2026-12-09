@@ -26,7 +26,7 @@ enum ReviewFilter: Hashable {
     /// The marks that wait for a decision: what Review lists first, and what ⌘U steps through without it.
     case toCheck
     /// Every mark but the smoothing's changes, which are many and need no check, as `rigo review list` lists them.
-    case everything, uncertain, heard, suggestions, names, corrections
+    case everything, suggestions, names, corrections
     /// The smoothing's applied changes.
     case smoothing
     /// Every suggestion, of a dictionary term or of a name, as Review's menu puts them.
@@ -38,7 +38,7 @@ enum ReviewFilter: Hashable {
         switch (self, mark.kind) {
         case (.toCheck, _): mark.needsCheck
         case (.everything, .smoothed): false
-        case (.everything, _), (.uncertain, .uncertain), (.heard, .heard), (.corrections, .correction), (.smoothing, .smoothed): true
+        case (.everything, _), (.corrections, .correction), (.smoothing, .smoothed): true
         case (.allSuggestions, .suggestion): true
         case (.suggestions, .suggestion(let m)): transcript.matches[m].source == .dictionary
         case (.names, .suggestion(let m)): transcript.matches[m].source == .name

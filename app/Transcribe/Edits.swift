@@ -15,11 +15,8 @@ extension Change {
         case .words: String(localized: "Edit Text")
         case .mark(let address, let action):
             switch (action, address.first) {
-            case (.confirm, _): String(localized: "Looks Right (undo name)", defaultValue: "Looks Right")
-            case (.accept, "h"): String(localized: "Replace (undo name)", defaultValue: "Replace")
             case (.accept, "r"): String(localized: "Apply Smoothing")
             case (.accept, _): String(localized: "Accept Suggestion")
-            case (.dismiss, "h"): String(localized: "Keep Words")
             case (.dismiss, _): String(localized: "Dismiss Suggestion (undo name)", defaultValue: "Dismiss Suggestion")
             case (.revert, "r"): String(localized: "Revert Smoothing")
             case (.revert, _): String(localized: "Revert Correction")
@@ -61,6 +58,25 @@ extension Transcript {
                 of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
             ).location != NSNotFound
         }
+    }
+}
+
+extension NSSpellChecker {
+    /// Waits, at most 10 s, until the spell checker's service has loaded all its words of the language, blocking the
+    /// thread meanwhile. It loads most of them, names and colloquial forms among them, in the background when it first
+    /// checks a language, and rejects them until then; macOS stops the service when memory runs short, so it often
+    /// starts afresh. Completions are answered from those words, loaded first, so it is asked for them every 50 ms
+    /// until it answers. Some languages never answer, French and Italian among them on macOS 27, and wait the full
+    /// 10 s.
+    fileprivate func loadWordsBlocking(of language: String) {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !hasLoadedWords(of: language), ContinuousClock.now < deadline { Thread.sleep(forTimeInterval: 0.05) }
+    }
+
+    private func hasLoadedWords(of language: String) -> Bool {
+        !(completions(
+            forPartialWordRange: NSRange(location: 0, length: 0), in: "", language: language, inSpellDocumentWithTag: 0
+        ) ?? []).isEmpty
     }
 }
 

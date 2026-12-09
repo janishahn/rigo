@@ -20,9 +20,6 @@ uv run bench-run            # run all systems; add names to run only some, --set
 uv run bench-score          # print the tables and write results/summary.md
 uv run bench-thresholds     # the app's dictionary judge's results at other margin thresholds; --absent for the
                             # control, --system app+names for the names it suggests
-uv run bench-second-opinion # the app's marks on uncertain words with and without Apple's recognizer (app+second),
-                            # and what applying Apple's proposals by the judge's margin would do; --system app+cohere
-                            # for the app with Cohere on
 uv run bench-laughter       # laughter tags found and false laughs per hour, for the app and at other thresholds
 uv run bench-compare de-public-sample  # systems on the same files: content WER and errors by kind, errors only
                             # one makes, errors all make, stretches where a system leaves German;
@@ -51,12 +48,11 @@ changed system again, delete its folders in `results/`.
 
 Without the private `de-interviews`, a full run is 8 hours of audio for each ASR system, 2.7 hours for each `+vad`
 system and 9.6 hours for each diarization system (`SYSTEMS` in `src/bench/run.py`). `parakeet-v3`, `parakeet-ultra`
-and `apple` also run on the 36 hours of public interviews and on their 3.3-hour sample, `whisper-turbo` and
-`cohere-transcribe` on the sample only. `app`, `app+names`, `app+second` and `app+cohere` run on the conversations
-(`de-conv-phone`, `de-long-conv-phone`, `de-interviews`) instead of the ASR sets: the first three also on the public
-interviews and the sample, `app+second` also on the `de-terms` sets, and `app+cohere` on the sample. `app+judge` and
-`app+judge-absent` run on the `de-terms` sets and `de-interviews`, and `apple-laughter` on the 57 hours of sets with
-laughter tags. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it
+and `apple` also run on the 36 hours of public interviews and on their 3.3-hour sample; `whisper-turbo` and
+`cohere-transcribe` run on the sample only. `app` and `app+names` run on the conversations (`de-conv-phone`,
+`de-long-conv-phone`, `de-interviews`) instead of the ASR sets, as well as on the public interviews and the sample.
+`app+judge` and `app+judge-absent` run on the `de-terms` sets and `de-interviews`, and `apple-laughter` on the 57
+hours of sets with laughter tags. `bench-data` downloads about 32 GB; 24 GB of it are the Wismut videos, which it
 deletes once it has their audio.
 
 ## Systems
@@ -64,21 +60,20 @@ deletes once it has their audio.
 | Name | Model | Runtime |
 |---|---|---|
 | `parakeet-v3` | NVIDIA Parakeet TDT 0.6B v3. The Parakeet systems transcribe 6 windows at a time instead of FluidAudio's 4: the same text, faster on the M3 | FluidAudio (Core ML) |
-| `parakeet-ultra` | Parakeet Ultra, Moondream's further training of v3 (CC BY 4.0) and the app's speech model, in FluidInference's Core ML conversion at the app's commit, which `bench-run` downloads to the Hugging Face cache | FluidAudio (Core ML) |
+| `parakeet-ultra` | Parakeet Ultra, Moondream's further training of v3 (CC BY 4.0) and the app's speech model for languages Cohere Transcribe 2 does not know; FluidInference's Core ML conversion at the app's commit, which `bench-run` downloads to the Hugging Face cache | FluidAudio (Core ML) |
 | `apple` | Apple `SpeechTranscriber` | Speech framework |
 | `whisper-turbo` | Whisper large-v3-turbo | mlx-whisper |
 | `qwen3-asr-1.7b` | Qwen3-ASR 1.7B with Qwen3-ForcedAligner | mlx-qwen3-asr |
 | `whisper-turbo-german` | Whisper large-v3-turbo fine-tuned on German (primeline) | mlx-whisper |
 | `canary-1b-v2` | NVIDIA Canary 1B v2, source language forced; word times from Qwen3-ForcedAligner on 30 s pieces | mlx-audio |
-| `cohere-transcribe` | Cohere Transcribe 03-2026 (2B); word times as for Canary. Gated: accept the terms on Hugging Face. FluidAudio's Core ML port of the same model (int8 encoder, fp16 decoder), on pieces of at most 20 s cut in pauses, scored 16.5 % WER on `de-public-sample` against 14.6 % for this; its mel front end equals mlx-audio's, so the loss is in the converted model, and the app runs Cohere on MLX | mlx-audio |
+| `cohere-transcribe` | Cohere Transcribe 03-2026 (2B); word times as for Canary. Gated: accept the terms on Hugging Face. FluidAudio's Core ML port of the same model (int8 encoder, fp16 decoder), on pieces of at most 20 s cut in pauses, scored 16.5 % WER on `de-public-sample` against 14.6 % for this; its mel front end equals mlx-audio's, so the loss is in the converted model | mlx-audio |
+| `cohere2-2b`, `cohere2-nano` | Cohere Transcribe 2 (2B and Nano, Apache 2.0), run verbatim in the app's engine alone (`CohereTranscribe2`): the encoder runs on the Neural Engine in our Core ML conversion (`tools/cohere-coreml`, with 8-bit palettes for the 2B) and the decoder in MLX. Not run by `bench-run`; from `bench`, run `swift run -c release --package-path ../app/TranscribeKit cohere2-bench 2b MODEL cohere2-2b SET ...`, where MODEL is the folder the app downloads under `~/Library/Application Support/Rigo/` (`Cohere Transcribe 2/COMMIT/2b` for 2B, or `Cohere Transcribe 2 Nano/COMMIT/nano` for Nano) | Core ML (Neural Engine), MLX |
 | `nemotron3-fast128` | NVIDIA Nemotron 3 diarization (Sortformer), `fast128` preset | FluidAudio (Core ML, Neural Engine) |
 | `nemotron3-offline` | The same model, `offline` preset: 27 s chunks and fewer speaker-cache updates | FluidAudio (Core ML, GPU) |
 | `community1` | pyannote community-1 | FluidAudio (Core ML) |
-| `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Parakeet Ultra and Nemotron 3 offline at the same time, each word with the speaker the speaker model's probabilities and the words' sentences give it (`Pipeline.speakers`). It should match `parakeet-ultra` and `nemotron3-offline` | FluidAudio (Core ML) |
-| `app+judge`, `app+judge-absent` | The app's pipeline with a dictionary, `transcribe --terms`: each file's terms, or for `-absent` terms that are not in the file (the other interviews' terms, or the other term set's terms), so that every change is a false replacement. Parakeet judges the terms: words that look or sound like a term are scored against the encoder output of the same transcription with and without the term, on Parakeet Ultra's weights with the joint's output layer in fp32 on the CPU. The words have its matches above margin 2 applied, and its matches are the candidates, which it keeps only above −8 | FluidAudio (Core ML), then Swift (Accelerate) |
-| `app+second` | The app's pipeline as the app runs it, with Apple's recognizer as a second opinion on the words, `transcribe --second-opinion`: where Apple heard the recording differently, stored as `alternatives`, each with Apple's confidence, the judge's `margin` (log P(Apple's text) − log P(ours) on the transcription's encoder output; the app does not offer Apple's text below −10) and whether the system spell checker rejects one of our words in it (`misspelled`). Its words are `app`'s; `bench-second-opinion` scores the marks the app shows | FluidAudio (Core ML), then Speech framework and Swift (Accelerate) |
-| `app+cohere` | The app's pipeline as the app runs it with Cohere on (the default with more than 8 GB of memory), `transcribe --second-opinion --cohere`: `app+second` with Cohere Transcribe (speech-swift's 8-bit MLX conversion, at a fixed commit) transcribing again the stretches of up to 30 s where at least 0.09 of Apple's words per word of Parakeet's are missing from Parakeet's or different, not counting words Apple left out (without Apple's words, where they have a mean confidence below 0.9457); its words replace Parakeet's there, unless Cohere runs in a loop or writes fewer than nine in ten of Parakeet's words, before the speakers and Apple's alternatives. Its words where Parakeet heard other words or none have `retranscribed: true`; the app does not offer Apple's text on them | FluidAudio (Core ML), MLX, then Speech framework and Swift (Accelerate) |
-| `app+names` | The app's pipeline as `app`, with the names it suggests: words of names the transcript has at least twice (NaturalLanguage's name tagger), judged as terms on the transcription's encoder output; it keeps the judged matches above margin 0 outside the dictionary's and never applies them, so its words are `app`'s and its matches are the candidates for `bench-thresholds --system app+names`. At margin 0, as the app keeps them, 35 suggestions in 40 hours: 26 make the text better, 1 worse; 30 are on `de-wismut` | FluidAudio (Core ML), then NaturalLanguage and Swift (Accelerate) |
+| `app` | The app's pipeline end to end (`app/TranscribeKit`, its `transcribe` command): Cohere Transcribe 2 (the 2B, as on a Mac with more than 8 GB of memory) and Nemotron 3 offline running together, assigning each word to a speaker from the speaker model's probabilities and the word's sentence (`Pipeline.speakers`). Its words should match `cohere2-2b`, and its speakers `nemotron3-offline` | Core ML, MLX, FluidAudio (Core ML) |
+| `app+judge`, `app+judge-absent` | The app's pipeline with a dictionary (`transcribe --terms`): each file's terms, or for `-absent` terms not in the file (from the other interviews or the other term set) so every change is a false replacement. Cohere Transcribe 2's decoder judges each term by scoring words that look or sound like it, with and without the term, on the encoder output the transcription kept for the window where those words start. Its words have the clear matches (above margin −3) applied, and its matches hold the candidates kept above −7 | Core ML, MLX, FluidAudio (Core ML) |
+| `app+names` | The app's pipeline as in `app`, adding name suggestions: names appearing at least twice in the transcript (NaturalLanguage's name tagger), judged as terms on the transcription's encoder output. It keeps judged matches above margin 0 outside the dictionary and never applies them, so its words match `app` and its matches are the candidates for `bench-thresholds --system app+names`. At margin 0, as the app keeps them, it makes 14 suggestions in 40 hours: 7 improve the text, 3 make it worse and 4 change nothing the benchmark scores; 9 are on `de-wismut`. With Parakeet Ultra's words and judge it made 35: 26 improved the text and 1 made it worse | Core ML, MLX, FluidAudio (Core ML), then NaturalLanguage |
 | `apple-laughter` | The confidence of Apple's sound classifier (SoundAnalysis, version 1) in its laughter classes, for one-second windows every half second, as the app's `Laughter` runs it. The app keeps windows from 0.4: on `de-wismut` they find 45 % of the tags with 27.7 false laughs per hour. [Gillick et al.'s laughter detector](https://github.com/jrgillick/laughter-detection) (the ResNet trained on Switchboard phone calls), which the benchmark no longer runs, found 34 % with 40.2 at 0.6 and 22 % with 14.0 at 0.7 | SoundAnalysis |
 | `<asr>+vad` | The ASR system on speech only: Silero VAD removes pauses of 2 s or more, and the words get their original times back | FluidAudio (Core ML) for the VAD |
 
@@ -158,10 +153,10 @@ from this repository.
 - Some VoxPopuli clips start or stop in the middle of a word, which increases the WER of all systems.
 - Synthetic speech is clearer than real speech. Use `de-terms-tts-phone` to compare systems, not for
   absolute accuracy.
-- The judge's thresholds were chosen on these sets with an earlier MLX prototype that ran the encoder again in
-  fp32; the interviews have only 32 missed term occurrences. The judge scores with the transcription's own encoder
-  output (6-bit weights, fp16, 15 s windows). Near the thresholds its margins are about 1 lower than the
-  prototype's, with a spread of about 4. The app applies a match only above margin 2: above 0, the controls with
-  absent terms replace "Aber" with "Uber" twice (margins 1.2 and 0.2). With Parakeet Ultra, the review threshold went
-  down from −5 to −8: the 13 matches there all made the text better, and the controls with absent terms had one.
-  Check the thresholds with `bench-thresholds` on more data before trusting them.
+- The judge's thresholds for Cohere Transcribe 2 (`Judge.Thresholds.cohere`) were chosen on these sets, which hold
+  few judged matches: 20 on the term sets and interviews. Cohere's decoder favours the words it heard, so right terms
+  score below 0. The app applies matches above margin −3: all 10 matches there improve the text, and the first that
+  makes it worse is at −4.8. It suggests matches above −7: of the 9 from −7 to −3, 7 improve the text. The controls
+  with absent terms change nothing above −7.5, their one false match. Parakeet's thresholds, for languages Cohere does
+  not know, stay as measured with Parakeet Ultra (apply above 2, suggest above −8). Check the thresholds with
+  `bench-thresholds` on more data before trusting them.

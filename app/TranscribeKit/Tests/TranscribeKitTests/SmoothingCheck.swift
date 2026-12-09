@@ -121,16 +121,6 @@ import Testing
         #expect(all.transcript!.smoothing == start.transcript!.smoothing && text(all, at: 15) == text(start, at: 15))
     }
 
-    @Test func wordsSaidToBeRightWhileSmoothingAreNotChanged() throws {
-        let smoothed = try Fixture.smoothed.state().transcript!
-        var transcript = smoothed
-        transcript.smoothing = nil
-        transcript.confirmed.insert(40)
-        transcript.add(smoothing: smoothed.smoothing!)
-        let change = transcript.smoothing!.changes.first { $0.words == 40..<41 }
-        #expect(change?.state == .held && change?.reason == "confirmed")
-    }
-
     @Test func changesInACorrectedParagraphKeepTheCorrection() throws {
         let start = try Fixture.smoothed.state()
         var state = start
@@ -157,15 +147,6 @@ import Testing
         try state.apply(.mark("r24-26", .accept))
         #expect(text(state, at: 15) == "Mein Vater war schon bei der Forschunk. Die Forschunk hatte uns geholfen.")
         #expect(state.transcript!.smoothing!.changes[1].state == .applied)
-    }
-
-    /// Words heard differently that run into a change's words leave them to its mark.
-    @Test func marksOfRecognizedWordsStopAtSmoothedWords() throws {
-        var t = try Fixture.smoothed.state().transcript!
-        t.alternatives!.append(.init(words: 23..<25, text: "Forschung hat"))
-        let p = t.paragraphs[2], tokens = t.tokens(of: p)
-        let addresses = t.marks(in: p, tokens: tokens).map { t.address(of: $0, in: p, tokens: tokens) }
-        #expect(addresses.contains("r24-26") && addresses.contains("u23"), "\(addresses)")
     }
 
     /// A correction of one word of a change that reads as fewer words reverts to that word alone.
@@ -226,7 +207,7 @@ import Testing
         var reverted = start
         try reverted.apply(.mark("r24-26", .revert))
         var now = reverted
-        now.transcript!.add(match: Transcript.Match(words: 16..<17, text: "Papa", term: "Papa", margin: 5))
+        now.transcript!.add(match: Transcript.Match(words: 16..<17, text: "Papa", term: "Papa", margin: 5, clear: true))
         now.transcript!.acceptClearMatches()
         #expect(text(now, at: 15) == "Mein Papa war bei der Forschunk. Die Forschunk hat uns geholfen.")
         let undone = now.undoing(start, reverted)

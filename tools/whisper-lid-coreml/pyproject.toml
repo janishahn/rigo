@@ -1,0 +1,38 @@
+[project]
+name = "whisper-lid-coreml"
+version = "0.1.0"
+description = "Core ML conversion of Whisper base's spoken language detection, for the app"
+requires-python = ">=3.12,<3.13"
+# Pinned: the converted files depend on torch and coremltools; the reference on transformers.
+dependencies = [
+    "coremltools==9.0",
+    "huggingface-hub==2.6.0",
+    "numpy==2.5.5",
+    "soundfile==0.14.0",
+    "torch==2.7.0",
+    "torchaudio==2.7.0",
+    "transformers @ git+https://github.com/huggingface/transformers@4d3c8dcf9064055d92f5ff36b6b5e25706cb79c0",
+]
+
+[project.scripts]
+convert = "whisper_lid_coreml.convert:main"
+check = "whisper_lid_coreml.check:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4"]
+ignore = ["E501", "B905"]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.8",
+]

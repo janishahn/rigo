@@ -28,9 +28,8 @@ public enum Smoother {
         """
 
     /// The smoothing of the transcript's paragraphs that have no correction, reporting the fraction of words done.
-    /// Changes of words the user said are right, or of words marked to check or with a suggestion (`Cleanup.kept`),
-    /// are held back too, as those marks need the words as recognized. Cancelling the calling task stops it within a
-    /// piece.
+    /// Changes of words with a suggestion (`Cleanup.kept`) are held back too, as those marks need the words as
+    /// recognized. Cancelling the calling task stops it within a piece.
     static func smoothing(of transcript: Transcript, model: Gemma, progress: (Double) -> Void) throws
         -> Transcript.Smoothing
     {
@@ -44,9 +43,7 @@ public enum Smoother {
             let limit = min(3000, Int(Double(model.count(piece.words.joined(separator: " "))) * 1.5) + 30)
             let answer = try model.answer(system: system, user: request(piece), limit: limit, stop: "</absatz")
             for var change in Self.changes(of: piece, answer: answer.text, hitLimit: answer.hitLimit, known: known.contains) {
-                if change.state == .applied, change.words.contains(where: transcript.confirmed.contains) {
-                    (change.state, change.reason) = (.held, "confirmed")
-                } else if change.state == .applied, change.words.contains(where: marked.contains) {
+                if change.state == .applied, change.words.contains(where: marked.contains) {
                     (change.state, change.reason) = (.held, "marked")
                 }
                 changes.append(change)

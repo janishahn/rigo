@@ -24,7 +24,6 @@ bench-run = "bench.run:main"
 bench-score = "bench.score:main"
 bench-interview-set = "bench.interviews:build_set"
 bench-thresholds = "bench.thresholds:main"
-bench-second-opinion = "bench.second:main"
 bench-laughter = "bench.laughter:main"
 bench-compare = "bench.compare:main"
 

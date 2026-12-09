@@ -42,7 +42,7 @@ run app build_app
 run tests test_kit
 run swiftlint swiftlint lint --strict --quiet
 run ast-grep sh -c 'ast-grep test --skip-snapshot-tests && ast-grep scan --error'
-run ruff sh -c 'cd bench && uv run --only-group dev ruff check'
+run ruff sh -c 'cd bench && uv run --only-group dev ruff check . ../tools'
 wait
 
 failed=0

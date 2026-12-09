@@ -42,8 +42,8 @@ def sweep(set_name, system):
     files = []
     for path in sorted((RESULTS / set_name / system).glob("*.json")):
         result = json.loads(path.read_text())
-        # Candidates index the words before replacement: Parakeet's of the same file.
-        words = json.loads((RESULTS / set_name / "parakeet-ultra" / path.name).read_text())["words"]
+        # Candidates index the words before replacement; app+names never replaces any.
+        words = result["recognized"] if system.startswith("app+judge") else result["words"]
         for c in result["candidates"]:
             assert " ".join(w["text"] for w in words[c["i"] : c["j"]]) == c["span"], (path, c)
         files.append((rows[path.stem], words, result))

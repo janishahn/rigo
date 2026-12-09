@@ -22,7 +22,7 @@ public enum Change: Codable, Sendable {
     case words(Range<Int>, String)
     /// What a mark offers, by its address.
     case mark(String, MarkAction)
-    /// The recognized text everywhere again; what accepted suggestions and differences put in counts as dismissed.
+    /// The recognized text everywhere again; what accepted suggestions put in counts as dismissed.
     /// The smoothing's changes stay.
     case revertAll
     /// Every applied smoothing change taken back.
@@ -69,7 +69,7 @@ public enum Change: Codable, Sendable {
     }
 
     public enum MarkAction: String, Codable, Sendable {
-        case confirm, accept, dismiss, revert
+        case accept, dismiss, revert
     }
 }
 
@@ -169,8 +169,6 @@ extension InterviewState {
                 if edit.text != now.baseText(edit.words) { now.edits.append(edit) }
             }
         }
-        now.confirmed.subtract(new.confirmed.subtracting(old.confirmed))
-        now.confirmed.formUnion(old.confirmed.subtracting(new.confirmed))
         if old.laughs != new.laughs {
             let laughs = Self.reverting(now.laughs ?? [], from: new.laughs ?? [], to: old.laughs ?? [])
             // Laughs that start at the same moment keep the order they had, and with it their addresses: the second of
@@ -194,9 +192,6 @@ extension InterviewState {
         now.matches.removeAll { m in new.matches.contains { key($0) == key(m) } && !old.matches.contains { key($0) == key(m) } }
         now.matches += old.matches.filter { m in
             !new.matches.contains { key($0) == key(m) } && !now.matches.contains { key($0) == key(m) }
-        }
-        if let o = old.alternatives, let n = new.alternatives, now.alternatives?.count == o.count, n.count == o.count {
-            for i in o.indices where o[i].state != n[i].state { now.alternatives![i].state = o[i].state }
         }
         now.judgedTerms = Self.reverting(now.judgedTerms, from: new.judgedTerms, to: old.judgedTerms)
         now.forget(lost)
@@ -302,7 +297,6 @@ extension Transcript {
         case .revertAll:
             edits = []
             for i in matches.indices where matches[i].state == .accepted { matches[i].state = .dismissed }
-            for i in alternatives?.indices ?? 0..<0 where alternatives![i].state == .accepted { alternatives![i].state = .dismissed }
         case .revertSmoothing:
             for c in smoothing?.changes.indices ?? 0..<0 where smoothing!.changes[c].state == .applied {
                 try set(smoothing: c, to: .reverted)
@@ -445,8 +439,7 @@ extension Transcript {
         try replace(tokens: first..<last + 1, of: paragraph, with: text)
     }
 
-    /// Does what a mark offers: says uncertain words are right, accepts or dismisses a suggestion or what the second
-    /// opinion heard, or puts back the recognized words of a correction.
+    /// Does what a mark offers: accepts or dismisses a suggestion, or puts back the recognized words of a correction.
     private mutating func act(on address: String, _ action: Change.MarkAction) throws {
         if address.hasPrefix("r"), let c = smoothing?.changes.indices.first(where: { "r" + Self.span(smoothing!.changes[$0].words) == address }) {
             switch (action, smoothing!.changes[c].state) {
@@ -470,35 +463,22 @@ extension Transcript {
                 : "\(numbered.count) corrections are on \(address) now: \(numbered.joined(separator: ", ")). Give one of these.")
         }
         switch (action, mark.kind) {
-        case (.confirm, .uncertain(let words, _)):
-            confirmed.formUnion(words)
         case (.accept, .suggestion(let m)):
             try replace(tokens: mark.tokens, of: paragraph, with: matches[m].text)
             matches[m].state = .accepted
-        case (.accept, .heard(let a)):
-            try replace(tokens: mark.tokens, of: paragraph, with: alternatives![a].text)
-            alternatives![a].state = .accepted
         case (.dismiss, .suggestion(let m)):
             matches[m].state = .dismissed
-        case (.dismiss, .heard(let a)):
-            alternatives![a].state = .dismissed
         case (.revert, .correction(let original, _)):
             let recognized = tokens[mark.tokens.lowerBound].recognized
             let text = tokens[mark.tokens].map(\.word.text).joined(separator: " ")
             try replace(tokens: mark.tokens, of: paragraph, with: original)
-            // A dictionary match or a second opinion that made the change is set aside.
+            // A dictionary match that made the change is set aside.
             for i in matches.indices where matches[i].words == recognized && matches[i].text == text {
                 matches[i].state = .dismissed
             }
-            for i in alternatives?.indices ?? 0..<0
-            where alternatives![i].words == recognized && alternatives![i].text == text {
-                alternatives![i].state = .dismissed
-            }
         default:
             let marks: [Change.MarkAction: String] = [
-                .confirm: "uncertain words (u)", .accept: "suggestions (s) and words heard differently (h)",
-                .dismiss: "suggestions (s) and words heard differently (h)",
-                .revert: "corrections (c) and smoothing changes (r)",
+                .accept: "suggestions (s)", .dismiss: "suggestions (s)", .revert: "corrections (c) and smoothing changes (r)",
             ]
             throw Refusal(message: "\(action.rawValue.capitalized) is for \(marks[action]!), not for \(address).")
         }
@@ -671,9 +651,7 @@ extension Transcript {
         let span = Self.span
         switch mark.kind {
         case .smoothed(let change): return "r" + span(smoothing!.changes[change].words)
-        case .uncertain(let words, _): return "u" + span(words)
         case .suggestion(let match): return "s" + span(matches[match].words)
-        case .heard(let alternative): return "h" + span(alternatives![alternative].words)
         case .correction:
             let name = { (replaced: Range<Int>) in
                 if !replaced.isEmpty { return "c" + span(replaced) }
@@ -750,7 +728,7 @@ extension Transcript {
     }
 
     /// The corrections made in a paragraph since `earlier` of its word corrections, applied to the same recognized word
-    /// further on, where nobody has changed it or said it is right. A correction counts when it replaces a word of at
+    /// further on, where nobody has changed it. A correction counts when it replaces a word of at
     /// least 4 letters that the spell checker knows neither in the transcript's language nor in English, whatever the
     /// case of its first letter, with a name or a word the spell checker does not know: a word the recognizer made
     /// up, which it makes up again where the same is said. Words are compared with their case, apart from the first
@@ -790,7 +768,7 @@ extension Transcript {
         for q in p..<paragraphs.count {
             for token in self.tokens(of: paragraphs[q]) where !token.changed && token.smoothed == nil {
                 let i = token.recognized.lowerBound, parts = Self.parts(of: token.word.text)
-                guard let rule = rules[Self.key(parts.core)], i > rule.after, !confirmed.contains(i) else { continue }
+                guard let rule = rules[Self.key(parts.core)], i > rule.after else { continue }
                 out.append(Change.Correction(words: i..<i + 1, text: parts.prefix + rule.word + parts.suffix))
             }
         }
@@ -812,13 +790,10 @@ extension Transcript {
 }
 
 extension Transcript {
-    /// Accepts pending dictionary matches the judge is sure of: respellings and margins above `Judge.auto`, where the
-    /// recognized words are still as recognized. Names are only suggested.
+    /// Accepts pending dictionary matches the judge is sure of (`Match.clear`), where the recognized words are still
+    /// as recognized. Names are only suggested.
     public mutating func acceptClearMatches() {
-        for i in matches.indices
-        where matches[i].source == .dictionary && matches[i].state == .pending
-            && (matches[i].margin ?? .infinity) > Judge.auto
-        {
+        for i in matches.indices where matches[i].source == .dictionary && matches[i].state == .pending && matches[i].clear {
             if accept(match: i) { matches[i].state = .accepted }
         }
     }
@@ -835,8 +810,7 @@ extension Transcript {
     }
 
     /// Takes a smoothing made since the transcript was read, as Smooth gives it, outside the history: its changes in
-    /// paragraphs corrected since, or in two paragraphs now, are left out, and those on words said to be right since
-    /// are held back, with the others in their sentences. A smoothed transcript keeps its smoothing.
+    /// paragraphs corrected since, or in two paragraphs now, are left out. A smoothed transcript keeps its smoothing.
     public mutating func add(smoothing new: Smoothing) {
         guard smoothing == nil else { return }
         let paragraphs = paragraphs
@@ -845,10 +819,6 @@ extension Transcript {
             guard let paragraph = paragraphs.first(where: { $0.words.contains(change.words.lowerBound) }) else { return true }
             return !paragraph.words.contains(change.words.upperBound - 1) || edits.contains { $0.words.overlaps(paragraph.words) }
         }
-        for c in new.changes.indices where new.changes[c].state == .applied && new.changes[c].words.contains(where: confirmed.contains) {
-            (new.changes[c].state, new.changes[c].reason) = (.held, "confirmed")
-        }
-        new.changes = Smoother.holdingSentences(new.changes, in: paragraphs.map { kept($0.words) })
         smoothing = new
     }
 

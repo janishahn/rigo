@@ -7,22 +7,21 @@ import TranscribeKit
 /// command line does the rest itself.
 enum Agent {
     /// Raised when a request or reply changes, so a command line of one version does not misread an app of another.
-    static let protocolVersion = 8
+    static let protocolVersion = 9
     static let socketPath = URL.applicationSupportDirectory.appending(path: "Rigo/agent.sock").path
     /// Set (`-launchedByAgent YES`) when the command line starts the app, which then leaves news of an update for a
     /// launch by the user.
     static let launchedKey = "launchedByAgent"
 
-    /// The settings the command line reads and changes, by name, with their values: Cohere Transcribe, the cleanup
-    /// and the smoothing in Settings, and how far the player goes back when it resumes ("Rewind on Resume").
+    /// The settings the command line reads and changes, by name, with their values: the cleanup and the smoothing in
+    /// Settings, and how far the player goes back when it resumes ("Rewind on Resume").
     static let settings: [(name: String, values: [String])] = [
-        ("cohere", ["on", "off"]), ("cleanup", ["on", "off"]), ("smooth", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
+        ("cleanup", ["on", "off"]), ("smooth", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
     ]
 
     /// A setting's value as the app has it.
     static func setting(_ name: String) -> String {
         switch name {
-        case "cohere": Transcriber.cohere ? "on" : "off"
         case "cleanup": Transcriber.cleanup ? "on" : "off"
         case "smooth": Transcriber.smooth ? "on" : "off"
         default: String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
@@ -32,7 +31,6 @@ enum Agent {
     /// Stores a setting, one of `settings` with one of its values, in this process's defaults, which are the app's.
     static func store(_ name: String, _ value: String) {
         switch name {
-        case "cohere": UserDefaults.standard.set(value == "on", forKey: Transcriber.cohereKey)
         case "cleanup": UserDefaults.standard.set(value == "on", forKey: Transcriber.cleanupKey)
         case "smooth": UserDefaults.standard.set(value == "on", forKey: Transcriber.smoothKey)
         default: UserDefaults.standard.set(Double(value)!, forKey: "resumeRewind")

@@ -200,19 +200,17 @@ struct ReviewPanel: View {
         }
     }
 
-    /// The words to check, uncertain words, suggestions, words heard differently, corrections, smoothing changes, and
-    /// each dictionary term found here, with their numbers.
+    /// The words to check, suggestions, corrections, smoothing changes, and each dictionary term found here, with
+    /// their numbers.
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
         Text("To Check (\(count(.toCheck)))").tag(ReviewFilter.toCheck)
-        ForEach([ReviewFilter.uncertain, .allSuggestions, .heard, .corrections, .smoothing], id: \.self) { filter in
+        ForEach([ReviewFilter.allSuggestions, .corrections, .smoothing], id: \.self) { filter in
             let n = count(filter)
             if n > 0 || editor.reviewFilter == filter {
                 switch filter {
-                case .uncertain: Text("Uncertain Words (\(n))").tag(filter)
                 case .allSuggestions: Text("Suggestions (\(n))").tag(filter)
-                case .heard: Text("Heard Differently (\(n))").tag(filter)
                 case .smoothing: Text("Smoothing (\(n))").tag(filter)
                 default: Text("Corrections (\(n))").tag(filter)
                 }
@@ -243,14 +241,9 @@ struct ReviewPanel: View {
         let ink = Color(nsColor: Palette.ink(item.mark.kind))
         let marked: Text
         switch item.mark.kind {
-        case .uncertain:
-            marked = Text(item.text).underline(pattern: .dash, color: ink)
         case .suggestion(let m):
             let word = Text(item.text).underline(pattern: .dot, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.matches[m].text)").foregroundStyle(.secondary))")
-        case .heard(let a):
-            let word = Text(item.text).underline(pattern: .dot, color: ink)
-            marked = Text("\(word)\(Text(" → \(transcript.alternatives![a].text)").foregroundStyle(.secondary))")
         case .correction(let original, _):
             let was = original.isEmpty ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.tertiary)
             marked = Text("\(was)\(Text(item.text).underline(color: ink))")

@@ -35,13 +35,33 @@ struct ModelFiles: Sendable {
             ("Preprocessor.mlmodelc/weights/weight.bin", 491_072), ("parakeet_vocab.json", 151_122),
         ])
 
-    /// Cohere Transcribe (`Cohere`): speech-swift's 8-bit MLX conversion.
-    static let cohere = ModelFiles(
-        name: "Cohere", repository: "aufklarer/Cohere-Transcribe-2B-MLX-8bit",
-        commit: "924ad09b5bc13619c16248d2c6b625b430e9e192",
+    /// Cohere Transcribe 2, the speech model for the 14 languages it knows (`Engine`): our Core ML conversion of its
+    /// encoder with the word timestamp heads (`tools/cohere-coreml`), the decoder's weights, the configuration and the
+    /// tokenizer, from Cohere's model (Apache 2.0). The 2B with more than 8 GB of memory, Nano with less; each is a
+    /// folder of the files.
+    static let cohere2 = ModelFiles(
+        name: "Cohere Transcribe 2", repository: cohere2Repository, commit: cohere2Commit, files: cohere2Files("2b"))
+    static let cohere2Nano = ModelFiles(
+        name: "Cohere Transcribe 2 Nano", repository: cohere2Repository, commit: cohere2Commit,
+        files: cohere2Files("nano"))
+    static var speech: (files: ModelFiles, folder: String) {
+        ProcessInfo.processInfo.physicalMemory > 8 << 30 ? (cohere2, "2b") : (cohere2Nano, "nano")
+    }
+
+    /// Whisper base's spoken language detection (`SpokenLanguage`), from OpenAI's model (MIT): our Core ML conversion
+    /// (`tools/whisper-lid-coreml`, `--compress`), its features in fp32 and the rest in 8-bit palettes.
+    static let language = ModelFiles(
+        name: "Language", repository: "j-m-h/whisper-base-language-coreml",
+        commit: "530714bfca146ceda303c47b01b22431fedc5c47",
         files: [
-            ("config.json", 4906), ("tokenizer.model", 492_827), ("tokenizer_config.json", 48138),
-            ("model.safetensors", 2_420_195_133),
+            ("whisper-base-features.mlmodelc/analytics/coremldata.bin", 243),
+            ("whisper-base-features.mlmodelc/coremldata.bin", 151),
+            ("whisper-base-features.mlmodelc/model.mil", 6_801),
+            ("whisper-base-features.mlmodelc/weights/weight.bin", 707_712),
+            ("whisper-base-language.mlmodelc/analytics/coremldata.bin", 243),
+            ("whisper-base-language.mlmodelc/coremldata.bin", 477),
+            ("whisper-base-language.mlmodelc/model.mil", 156_432),
+            ("whisper-base-language.mlmodelc/weights/weight.bin", 42_072_326),
         ])
 
     /// mmBERT-small for the cleanup (`Tagger`): the weights the tagger was trained from, as the Hub's safetensors
