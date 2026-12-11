@@ -1,12 +1,3 @@
-// Writes the benchmark's results for sets with CohereTranscribe2 alone, for its timing and to compare the app's words
-// with. Run from `bench`.
-//
-//   cohere2-bench nano|2b MODEL SYSTEM SET [SET ...] [--batch N] [--sequential] [--bits 8|4] [--mode verbatim|clean]
-//                 [--only ID ...] [--bench DIR] [--cache-mb N] [--no-placement-check]
-//
-// MODEL is the model's folder as `tools/cohere-coreml` writes it and the app downloads it. Writes
-// BENCH/results/SET/SYSTEM/ID.json: words (text, start, end, conf), windows, wall_s (model load not counted), duration,
-// and the stages' busy seconds.
 import AVFoundation
 import CohereTranscribe2
 import Foundation
@@ -59,7 +50,6 @@ func parse() -> Options {
     return options
 }
 
-/// 16 kHz samples, channels averaged.
 func readAudio(_ url: URL) throws -> [Float] {
     let file = try AVAudioFile(forReading: url)
     guard file.processingFormat.sampleRate == 16_000,
@@ -89,7 +79,6 @@ func seconds(_ duration: Duration) -> Double {
 
 func run() async throws {
     let options = parse()
-    // The freed buffers MLX keeps for reuse; the app keeps 256 MB.
     Memory.cacheLimit = options.cacheLimitMB << 20
     let files =
         options.model == "nano"

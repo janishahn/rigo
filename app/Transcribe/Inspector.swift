@@ -5,7 +5,6 @@ enum InspectorTab: Hashable {
     case review, dictionary
 }
 
-/// The inspector: what to check in the open transcript, and the open interview's dictionary.
 struct Inspector: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID?
@@ -22,10 +21,7 @@ struct Inspector: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            // As wide as the inspector: at its own width, the control measures narrower in the inspector than
-            // elsewhere, and SwiftUI picks up the narrower width only when the inspector next updates.
             .buttonSizing(.flexible)
-            // Large controls are capsules, as the window's toolbar buttons and search field are.
             .controlSize(.large)
             .padding(.vertical, Space.m)
             .padding(.horizontal, Space.l)
@@ -53,16 +49,12 @@ struct Inspector: View {
     }
 }
 
-// MARK: - Review
-
 struct ReviewPanel: View {
     let interview: Interview
     let transcript: Transcript
     let dictionary: [String]
     @Bindable var editor: EditorModel
     @Binding var showsOriginal: Bool
-    /// The list shown last, kept while the interview's last check is gone, so the tick draws itself for the check that
-    /// went here and not for a list that was empty when shown.
     @State private var before: Listed?
 
     private struct Listed: Equatable {
@@ -76,7 +68,6 @@ struct ReviewPanel: View {
         let filter = editor.reviewFilter
         let shown = items.filter { filter.shows($0.mark, in: transcript) }
         let checks = shown.filter(\.mark.needsCheck).count
-        // The interview's: a filter can be clear while others wait.
         let left = items.filter(\.mark.needsCheck).count
         let listed = Listed(interview: interview.id, filter: filter, checks: left)
         let emptied = before.map { $0.interview == listed.interview && $0.filter == filter && $0.checks > 0 } == true
@@ -85,7 +76,6 @@ struct ReviewPanel: View {
         }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                // As wide as the row leaves it, and as large as the tabs above; a long term's name ends in an ellipsis.
                 Picker("Show", selection: $editor.reviewFilter) {
                     options(items)
                 }
@@ -94,8 +84,6 @@ struct ReviewPanel: View {
                 .monospacedDigit()
                 .buttonSizing(.flexible)
                 .controlSize(.large)
-                // Each revert is one change that can be undone, so it acts at once; neither can be asked of the
-                // original transcript.
                 Menu {
                     Toggle("Show Original Transcript", isOn: $showsOriginal)
                     let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
@@ -116,9 +104,7 @@ struct ReviewPanel: View {
             }
             .padding(.horizontal, Space.l)
             ScrollViewReader { proxy in
-                // Shows the mark being checked; a click on a row opens its check, which selects it.
                 List(selection: .constant(current)) {
-                    // By the whole item: a smoothing change that left words out starts where the next one does.
                     ForEach(shown, id: \.self) { item in
                         Button {
                             editor.transcriptView?.review(paragraph: item.paragraph, mark: item.mark)
@@ -136,13 +122,9 @@ struct ReviewPanel: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.vertical, Space.xxs)
-                        // The plain list adds 8 pt of its own: the rows start at Space.l, as the controls above do.
                         .listRowInsets(.horizontal, Space.s)
                     }
-                    // After the marks left, so they stay where they are when it appears.
                     if checks == 0, filter != .corrections, filter != .smoothing {
-                        // The tick is for the interview: a clear filter with others left leads on to them, in the
-                        // place the tick and its lines keep.
                         VStack(spacing: Space.s) {
                             if left > 0 {
                                 Color.clear.frame(width: 28, height: 28)
@@ -156,7 +138,6 @@ struct ReviewPanel: View {
                                 if case .term(let term) = filter {
                                     Text("No suggestions left for “\(term)”.")
                                 } else {
-                                    // Marks find a part of the wrong words only; what played says how much was heard.
                                     let (played, toEnd) = interview.listening(to: transcript)
                                     Text("Nothing left to check.")
                                     if toEnd {
@@ -189,7 +170,6 @@ struct ReviewPanel: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                // At once: ⌘U steps here.
                 .onChange(of: current, initial: true) { if let current { proxy.scrollTo(current) } }
             }
         }
@@ -200,8 +180,6 @@ struct ReviewPanel: View {
         }
     }
 
-    /// The words to check, suggestions, corrections, smoothing changes, and each dictionary term found here, with
-    /// their numbers.
     @ViewBuilder
     private func options(_ items: [ReviewItem]) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
@@ -226,10 +204,7 @@ struct ReviewPanel: View {
         }
     }
 
-    /// The marked words in their context, marked the way the text marks them.
     private func row(_ item: ReviewItem) -> Text {
-        // A long word, such as a link, would fill the two lines and leave the marked words out: the row keeps the
-        // whole words of the last 30 characters, or their end when one word is longer.
         let tail = item.before.suffix(30)
         let words = item.before.suffix(31).drop { $0 != " " }.drop { $0 == " " }
         let context = item.before.count <= 30 ? (item.startsParagraph ? "" : "… ") + item.before
@@ -256,14 +231,11 @@ struct ReviewPanel: View {
     }
 }
 
-// MARK: - Dictionary
-
 struct DictionaryPanel: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID?
     let editor: EditorModel
     @Binding var tab: InspectorTab
-    /// Whether the open interview is being checked for new terms right now.
     let checking: Bool
     @Environment(\.undoManager) private var undoManager
     @State private var term = ""
@@ -294,7 +266,6 @@ struct DictionaryPanel: View {
                 Button("Add", action: add)
                     .disabled(Style.term(term).isEmpty)
             }
-            // As large as the tabs above.
             .controlSize(.large)
             .padding(.horizontal, Space.l)
             if terms.isEmpty {
@@ -311,7 +282,6 @@ struct DictionaryPanel: View {
                             let toCheck = transcript.map { DictionaryPanel.counts(term, in: $0, items: items).toCheck } ?? 0
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(term).lineLimit(1).truncationMode(.middle)
-                                // A line kept for what the term found, so the row keeps its height when that comes or goes.
                                 Text(found ?? " ").font(.caption).foregroundStyle(.secondary)
                             }
                             if let transcript, items.contains(where: { ReviewFilter.term(term).shows($0.mark, in: transcript) }) {
@@ -321,7 +291,6 @@ struct DictionaryPanel: View {
                                     HStack {
                                         label
                                         Spacer()
-                                        // As the sidebar counts an interview's words to check.
                                         if toCheck > 0 {
                                             Text("\(toCheck)")
                                                 .foregroundStyle(.secondary)
@@ -367,7 +336,6 @@ struct DictionaryPanel: View {
         _ = try? document.apply(.dictionary(add: [new], remove: []), to: id, by: .user, undoManager: undoManager)
     }
 
-    /// Review, showing only the term's suggestions and corrections, at its first suggestion.
     private func review(_ term: String, in transcript: Transcript, items: [ReviewItem]) {
         editor.reviewFilter = .term(term)
         tab = .review
@@ -376,8 +344,6 @@ struct DictionaryPanel: View {
         editor.transcriptView?.review(paragraph: first.paragraph, mark: first.mark)
     }
 
-    /// The words the term corrected in the open transcript, or that it is being looked for; nil when there is nothing
-    /// to say. Its words to check are counted at the row's end.
     private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
         guard let transcript else { return nil }
         guard transcript.judgedTerms.contains(term) else { return checking ? String(localized: "Looking for it…") : nil }
@@ -385,7 +351,6 @@ struct DictionaryPanel: View {
         return corrected > 0 ? String(localized: "\(corrected) corrected") : nil
     }
 
-    /// The term's words to check and its corrections, counted from what Review shows.
     static func counts(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> (toCheck: Int, corrected: Int) {
         let shown = items.filter { ReviewFilter.term(term).shows($0.mark, in: transcript) }
         let toCheck = shown.filter(\.mark.needsCheck).count

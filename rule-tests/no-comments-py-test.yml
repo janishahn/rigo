@@ -1,0 +1,15 @@
+id: no-comments-py
+valid:
+  - |
+    #!/usr/bin/env python3
+    x = 1  # noqa: E501
+  - |
+    y = 2  # ast-grep-ignore: some-rule
+  - |
+    s = "not # a comment"
+invalid:
+  - |
+    # Explains the next line.
+    x = 1
+  - |
+    x = 1  # trailing comment

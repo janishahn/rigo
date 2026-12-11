@@ -18,7 +18,6 @@ SWIFT = BENCH / "swift"
 SWIFT_BIN = SWIFT / ".build/release/bench-swift"
 APP_KIT = BENCH.parent / "app" / "TranscribeKit"
 APP_BIN = APP_KIT / ".build/release/transcribe"
-# The commit of the app's Parakeet model, `ModelFiles.parakeet`.
 ULTRA = ("FluidInference/parakeet-ultra-coreml", "95eaa59a39d4394f047a4dc5cce480388a60d1b6")
 
 ASR_SETS = [
@@ -37,17 +36,11 @@ VAD_SETS = ["de-read-phone", "de-conv-phone", "de-events-phone"]
 VOCAB_SETS = ["de-terms", "de-terms-tts-phone", "de-interviews"]
 DIAR_SETS = ["de-conv", "de-conv-phone", "de-long-conv-phone", "de-interviews", "voxconverse", "ami-sdm", "ami-mhm"]
 CONV_SETS = ["de-conv-phone", "de-long-conv-phone", "de-interviews"]
-# Real interviews from openly licensed recordings and transcripts (bench.public_interviews): 36 hours, so only fast
-# systems run on them.
 PUBLIC_SETS = ["de-zenodo-vr", "de-wismut", "de-forschergeist"]
-# One excerpt of each of their recordings, 3.3 hours, so that slow systems can be compared with them (`bench-compare`).
 PUBLIC_SAMPLE = ["de-public-sample"]
-# Sets with laughter tags (scored by bench-laughter), and the largest of them through a simulated phone.
 LAUGH_SETS = ["de-interviews", "de-zenodo-vr", "de-wismut", "de-wismut-phone"]
 SYSTEMS = {
     "parakeet-v3": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
-    # Moondream's further training of v3, the app's fallback speech model, from FluidInference's Core ML conversion at
-    # the app's commit (`ModelFiles.parakeet`).
     "parakeet-ultra": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "apple": ASR_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
     "whisper-turbo": ASR_SETS + PUBLIC_SAMPLE,
@@ -61,19 +54,12 @@ SYSTEMS = {
     "nemotron3-fast128": DIAR_SETS,
     "nemotron3-offline": DIAR_SETS,
     "community1": DIAR_SETS,
-    # The app's pipeline end to end: its words should match cohere2-2b, its speakers nemotron3-offline.
     "app": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
-    # The app's pipeline with the names it suggests (`Pipeline.recurringNames`) as candidates for bench-thresholds: it
-    # never applies them, so its words are `app`'s.
     "app+names": CONV_SETS + PUBLIC_SETS + PUBLIC_SAMPLE,
-    # The app's pipeline with each file's dictionary, and with terms that are not in the file (absent_vocabulary).
     "app+judge": VOCAB_SETS,
     "app+judge-absent": VOCAB_SETS,
-    # The confidence of laughter in each window, from the app's classifier.
     "apple-laughter": LAUGH_SETS,
 }
-# Margins above which the app lists a dictionary match and suggests a name, with Cohere Transcribe 2
-# (Judge.Thresholds.cohere); the judge marks the matches it applies as clear.
 REVIEW, NAMES = -7.0, 0.0
 SWIFT_SYSTEMS = {
     "parakeet-v3",
@@ -86,7 +72,6 @@ SWIFT_SYSTEMS = {
     "apple-laughter",
 }
 
-
 def command(system, audio, lang, out, *extra):
     if system in SWIFT_SYSTEMS:
         argv = [SWIFT_BIN, system, audio, lang, out, *extra]
@@ -96,16 +81,14 @@ def command(system, audio, lang, out, *extra):
         argv = [sys.executable, "-m", "bench.workers", system, audio, lang, out, *extra]
     return [str(a) for a in argv]
 
-
 def vocabulary(row):
     """The words a user would enter for this file: the set's dictionary, or the terms marked in its segments."""
     return row.get("vocabulary") or sorted({t for s in row["segments"] for t in s.get("terms", [])})
 
-
 def absent_vocabulary(set_name, row):
     """Terms that are not in the file: the other interviews' terms, or the other term set's terms. Every change
     a dictionary system makes with them is a false replacement."""
-    from bench.score import normalize, occurrences  # bench.score imports this module
+    from bench.score import normalize, occurrences
 
     if set_name == "de-interviews":
         rows = [json.loads(line) for line in (SETS / set_name / "manifest.jsonl").read_text().splitlines()]
@@ -116,7 +99,6 @@ def absent_vocabulary(set_name, row):
         pool = {t for r in rows for t in vocabulary(r)}
     ref = normalize(row["text"], "de")
     return sorted(t for t in pool if not occurrences(normalize(t, "de"), ref))
-
 
 def candidates(transcript, source):
     """The app's matches of terms from `source`, "dictionary" or "name", as candidates for bench.thresholds, in the
@@ -129,7 +111,6 @@ def candidates(transcript, source):
         if m["source"] == source
         for i, j in [m["words"]]
     ]
-
 
 def judged(transcript, terms):
     """The app's transcript as a judge result: the words with the clear dictionary matches applied, each new word
@@ -156,7 +137,6 @@ def judged(transcript, terms):
         "terms": terms,
     }
 
-
 def timed(argv):
     proc = subprocess.run(["/usr/bin/time", "-l", *argv], capture_output=True, text=True, check=False)
     if proc.returncode != 0:
@@ -164,12 +144,10 @@ def timed(argv):
     wall = float(re.search(r"([\d.]+) real", proc.stderr)[1])
     return wall, int(re.search(r"(\d+)\s+peak memory footprint", proc.stderr)[1]) // 2**20
 
-
 def swapped_out_mb():
     """Memory swapped out since boot. Swapping during a run makes its time and memory numbers unreliable."""
     stat = subprocess.run(["vm_stat"], capture_output=True, text=True, check=True).stdout
     return int(re.search(r"Swapouts:\s+(\d+)", stat)[1]) * int(re.search(r"page size of (\d+) bytes", stat)[1]) // 2**20
-
 
 def speech_only(system, audio, lang, out, tmp):
     """Time of the whole pipeline; memory of the larger of the two workers."""
@@ -192,15 +170,12 @@ def speech_only(system, audio, lang, out, tmp):
     out.write_text(json.dumps(result | {"speech": speech}, ensure_ascii=False))
     return time.perf_counter() - started, max(vad_mb, mb)
 
-
 def build_swift():
     subprocess.run(["swift", "build", "-c", "release", "--package-path", SWIFT], check=True)
     subprocess.run(["swift", "build", "-c", "release", "--package-path", APP_KIT], check=True)
 
-
 def run(system, set_name):
     manifest = SETS / set_name / "manifest.jsonl"
-    # de-interviews is built from private recordings and is missing for everyone else.
     if not manifest.exists():
         print(f"{set_name}: no manifest, skipped")
         return
@@ -245,13 +220,10 @@ def run(system, set_name):
                 continue
             result = json.loads(out.read_text())
             if system == "app":
-                # The app's transcript document has the speaker turns as turns.
                 result["segments"] = result.pop("turns")
             elif system.startswith("app+judge"):
-                # Its speakers are checked by `app`.
                 result = judged(result, terms)
             elif system == "app+names":
-                # The app keeps the names above NAMES.
                 names = candidates(result, "name")
                 terms = sorted({c["term"] for c in names})
                 result = {"words": result["words"], "candidates": names, "candidates_above": NAMES, "terms": terms}
@@ -266,7 +238,6 @@ def run(system, set_name):
                 f"{set_name}/{system}/{row['id']}: {row['duration'] / wall:.0f}x real time, {footprint_mb} MB, "
                 f"{result['swap_mb']} MB swapped out"
             )
-
 
 def main():
     parser = argparse.ArgumentParser(description="Run systems over their sets. Finished files are skipped.")

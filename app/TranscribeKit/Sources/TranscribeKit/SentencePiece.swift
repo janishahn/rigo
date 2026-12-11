@@ -1,9 +1,5 @@
 import Foundation
 
-/// SentencePiece BPE encoding as in sentencepiece's bpe_model.cc, for Parakeet's tokenizer.model: NFKC, spaces
-/// as "▁" with one in front, then the highest-scoring adjacent pair is merged until no pair is a piece.
-/// User-defined pieces (the digits and tags) are matched first and never merged.
-/// No piece has "▁" after its first character, so merges stay inside words and words are encoded once each.
 struct SentencePiece: Sendable {
     private var ids: [String: Int] = [:]
     private var scores: [Float] = []
@@ -24,7 +20,6 @@ struct SentencePiece: Sendable {
                 shift += 7
             }
         }
-        // ModelProto field 1: repeated SentencePiece { 1: piece, 2: score (float), 3: type }.
         while position < bytes.count {
             let key = varint()
             switch key & 7 {
@@ -69,7 +64,6 @@ struct SentencePiece: Sendable {
 
     mutating func encode(_ text: String) -> [Int] {
         guard !text.isEmpty else { return [] }
-        // nmt_nfkc: NFKC, and whitespace such as tabs becomes a space.
         let normal = String(
             String.UnicodeScalarView(
                 text.precomposedStringWithCompatibilityMapping.unicodeScalars.map {
@@ -95,7 +89,6 @@ struct SentencePiece: Sendable {
                 k += 1
             }
         }
-        // Merge the best pair until none is left; ties go to the leftmost pair.
         while true {
             var best = -1
             var bestScore = -Float.infinity
@@ -110,7 +103,6 @@ struct SentencePiece: Sendable {
             pieces.remove(at: best + 1)
             frozen.remove(at: best + 1)
         }
-        // Unknown pieces next to each other become one.
         var out: [Int] = []
         for id in pieces.map({ ids[$0] ?? unknown }) where !(id == unknown && out.last == unknown) { out.append(id) }
         cache[String(word)] = out

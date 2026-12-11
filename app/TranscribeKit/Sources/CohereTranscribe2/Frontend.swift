@@ -1,19 +1,13 @@
 import Accelerate
 import Foundation
 
-/// mlx-audio's Cohere front end (`CohereAudioFrontend`, mlx-audio 0.6.10) on the CPU: the windows of a recording and
-/// their log-mel features. Its waveform normalization only makes the samples float32 mono, which they already are.
 public enum Frontend {
     public static let sampleRate = 16_000
-    /// The encoder's fixed input: 35 s of 10 ms frames.
     public static let frames = 3500
     public static let bins = 128
     static let hop = 160
     static let fftSize = 512
 
-    /// mlx-audio's cuts of a recording into windows: at most 35 s, each cut at the quietest 1600-sample stretch
-    /// (lowest mean square) of the last 5 s, the first of equals. A recording shorter than one frame (160 samples) has
-    /// none; a window after a cut has at least 3201 samples.
     public static func windows(_ samples: [Float]) -> [Range<Int>] {
         guard samples.count >= hop else { return [] }
         var windows: [Range<Int>] = []
@@ -41,8 +35,6 @@ public enum Frontend {
         return windows
     }
 
-    /// One window's features: frame-major `frames` x `bins` log-mel, normalized per bin over the valid frames and zero
-    /// from `frames` on, and the number of valid frames (one per 160 samples). A window holds at most 35 s.
     public static func features(_ samples: ArraySlice<Float>) -> (values: [Float], frames: Int) {
         let count = samples.count
         precondition(count <= frames * hop, "a window holds at most 35 s")
@@ -55,7 +47,6 @@ public enum Frontend {
         for i in 0..<count { x[i] = x[i] + Float(1e-5) * noise[i] }
         for i in stride(from: count - 1, to: 0, by: -1) { x[i] = x[i] - Float(0.97) * x[i - 1] }
 
-        // Power spectra of the frames centered every 160 samples (zero padding at the ends), 257 bins each.
         let fftBins = fftSize / 2 + 1
         var power = [Float](repeating: 0, count: valid * fftBins)
         guard let setup = vDSP_DFT_zrop_CreateSetup(nil, vDSP_Length(fftSize), .FORWARD) else {
@@ -72,7 +63,6 @@ public enum Frontend {
                 odds[j] = odd >= 0 && odd < count ? x[odd] * window[2 * j + 1] : 0
             }
             vDSP_DFT_Execute(setup, evens, odds, &real, &imaginary)
-            // vDSP's real DFT gives twice the transform, the last bin's real part in the first imaginary one.
             let row = frame * fftBins
             power[row] = real[0] * real[0] / 4
             power[row + fftSize / 2] = imaginary[0] * imaginary[0] / 4
@@ -107,14 +97,11 @@ public enum Frontend {
         return (values, valid)
     }
 
-    /// A symmetric 400-sample Hann window in the middle of 512.
     static let window: [Float] = {
         let hann = (0..<400).map { Float(0.5 * (1 - cos(2 * Double.pi * Double($0) / 399))) }
         return [Float](repeating: 0, count: 56) + hann + [Float](repeating: 0, count: 56)
     }()
 
-    /// The 128 triangular filters over the 257 FFT bins, Slaney mel scale and Slaney norm: each filter's first bin and
-    /// its nonzero weights.
     static let (filterStarts, filterWeights): ([Int], [[Float]]) = {
         let spacing = 200.0 / 3, minLogMel = 1000 / spacing, logStep = log(6.4) / 27
         let maxMel = minLogMel + log(8000.0 / 1000) / logStep
@@ -139,8 +126,6 @@ public enum Frontend {
         return (starts, weights)
     }()
 
-    /// mlx-audio's dither noise: `mx.random.normal((count,), key=mx.random.key(count))`, op for op as MLX computes it
-    /// (threefry bits, a uniform in (-1, 1), erfinv times √2).
     static func ditherNoise(_ count: Int) -> [Float] {
         let key0 = UInt32(truncatingIfNeeded: UInt64(count) >> 32), key1 = UInt32(truncatingIfNeeded: count)
         let key2 = key0 ^ key1 ^ 0x1BD1_1BDA
@@ -163,8 +148,6 @@ public enum Frontend {
             a = a &+ key2; b = b &+ key0 &+ 5
             return (a, b)
         }
-        // MLX's layout of the bits: counter (j, j + half) fills both halves; an odd count's middle element comes from
-        // counter (half, 0).
         var bits = [UInt32](repeating: 0, count: count)
         let half = count / 2, odd = count % 2
         for j in 0..<half { (bits[j], bits[j + half + odd]) = threefry(j, j + half + odd) }

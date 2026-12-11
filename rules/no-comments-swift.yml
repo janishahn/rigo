@@ -1,0 +1,19 @@
+id: no-comments-swift
+language: swift
+files:
+  - app/**/*.swift
+  - bench/**/*.swift
+ignores:
+  - "**/.build/**"
+  - vendor/**
+severity: error
+message: Swift code carries no comments.
+note: >-
+  Put the knowledge where a tool keeps it true: a name, a type, a test, or a lint
+  rule. Only `// ast-grep-ignore: <rule>` and `// swift-tools-version:` directives stay.
+rule:
+  any:
+    - kind: comment
+    - kind: multiline_comment
+  not:
+    regex: '^// (ast-grep-ignore: |swift-tools-version:)'

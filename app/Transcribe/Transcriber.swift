@@ -3,52 +3,34 @@ import SwiftUI
 import TranscribeKit
 import UserNotifications
 
-/// Transcribes a project's queued recordings, the oldest first; then checks transcribed interviews for terms added to
-/// their dictionaries since, and listens for laughter in those transcribed before laughter was. It goes on after the user closes the window, which only hides until the recordings are done
-/// (`HidesWhileTranscribing`). Queued recordings stay in the project, so quitting pauses the queue and opening the
-/// project again resumes it.
 @Observable @MainActor
 final class Transcriber {
-    /// A transcription, a check for new dictionary terms, or listening for laughter, under way.
     struct Job {
         enum Kind { case transcription, dictionaryCheck, laughter, smoothing }
         var kind = Kind.transcription
-        /// Whether the transcript is cleaned up for reading.
         var cleanup = false
-        /// Whether the transcript is smoothed after the cleanup.
         var smooth = false
         var stage = Pipeline.Stage.preparing
-        /// The model downloading, beside the stage or before it.
         var download: Pipeline.Download?
-        /// How far the speaker model has got, reading the recording included, which it does from the start.
         var speakers: Double?
-        /// The transcript before its cleanup, once the words and speakers are done.
         var draft: Transcript?
-        /// Whether the cleanup changed the transcript, once it is done.
         var cleanedUp: Bool?
-        /// When the step under way started to report its progress, and how far it had got then, for the time left.
         var stepSince: (date: Date, fraction: Double)?
-        /// When the step last got further, and how far.
         var progressed: (date: Date, fraction: Double)?
     }
 
     enum Failure: Equatable {
         case noSpeech
-        /// The models could not be downloaded, most likely because there is no connection.
         case download(String)
         case unreadable
         case failed(String)
     }
 
-    /// The setting for the cleanup (`Cleanup` in TranscribeKit), on by default.
     nonisolated static let cleanupKey = "cleanup"
     nonisolated static var cleanup: Bool { UserDefaults.standard.object(forKey: cleanupKey) as? Bool ?? true }
-    /// The setting for the smoothing (`Smoother` in TranscribeKit), off by default: it changes what was said a few
-    /// times per 1,000 words.
     nonisolated static let smoothKey = "smooth"
     nonisolated static var smooth: Bool { UserDefaults.standard.object(forKey: smoothKey) as? Bool ?? false }
 
-    /// Deletes the models of the settings that are off, once no job uses a model: it waits for its turn, as a job does.
     static func removeSwitchedOffModels() async {
         await Turns.shared.take()
         defer { Turns.shared.give() }
@@ -60,27 +42,19 @@ final class Transcriber {
 
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
-    /// Interviews that finished a moment ago, for a moment of "done" before the transcript opens.
     private(set) var finished: Set<UUID> = []
-    /// Interviews whose recording could not be checked for their dictionary, left alone until a dictionary changes.
     private var uncheckable: Set<UUID> = []
-    /// Interviews whose recording could not be listened to for laughter, left alone while the window is open.
     private var unheard: Set<UUID> = []
-    /// Transcribed interviews to smooth, the first asked first, as their Smooth asked.
     private(set) var toSmooth: [UUID] = []
-    /// Why smoothing an interview failed, by interview, until it is asked again.
     private(set) var smoothingFailures: [UUID: String] = [:]
     private var task: Task<Void, Never>?
-    /// The queue's job under way and its interview, which removing the interview cancels, and not the queue.
     private var current: (id: UUID, task: Task<Void, Never>)?
     private var stopped = false
 
     weak var document: ProjectDocument?
     var undoManager: UndoManager?
-    /// Whether the user closed the window, which hides while recordings wait.
     var windowClosed = false
 
-    /// Whether recordings wait that it can transcribe.
     var transcribing: Bool {
         document?.project.interviews.contains { $0.queued != nil && failures[$0.id] == nil } == true
     }
@@ -89,7 +63,6 @@ final class Transcriber {
         running?.id == id ? running?.job : nil
     }
 
-    /// Starts working through the queue unless it already is.
     func start() {
         stopped = false
         guard task == nil else { return }
@@ -103,7 +76,6 @@ final class Transcriber {
                 } else if let next = next() {
                     (id, job) = (next.id, Task { await transcribe(next) })
                 } else if let smoothed = toSmooth.first {
-                    // Running from the same turn it leaves the queue, so the interview never looks idle in between.
                     toSmooth.removeFirst()
                     running = (smoothed, Job(kind: .smoothing))
                     (id, job) = (smoothed, Task { await smooth(smoothed) })
@@ -122,33 +94,28 @@ final class Transcriber {
         }
     }
 
-    /// A dictionary changed: its interview gets checked for the new terms, and so do those that could not be before.
     func dictionaryChanged() {
         uncheckable = []
         start()
     }
 
-    /// Stops when the window closes for good; the current recording starts over next time.
     func stop() {
         stopped = true
         current?.task.cancel()
     }
 
-    /// Removes an interview, stopping its transcription if it is running.
     func remove(_ id: UUID) {
         if current?.id == id { current?.task.cancel() }
         failures[id] = nil
         document?.remove(id, undoManager: undoManager)
     }
 
-    /// Smooths a transcribed interview, after the recordings waiting to be transcribed.
     func smooth(_ id: UUID) {
         smoothingFailures[id] = nil
         if !toSmooth.contains(id), running?.id != id || running?.job.kind != .smoothing { toSmooth.append(id) }
         start()
     }
 
-    /// Stops smoothing an interview, or takes it out of the queue.
     func stopSmoothing(_ id: UUID) {
         toSmooth.removeAll { $0 == id }
         if running?.id == id, running?.job.kind == .smoothing { current?.task.cancel() }
@@ -167,7 +134,6 @@ final class Transcriber {
         document?.project.interviews.filter { $0.queued != nil && failures[$0.id] == nil }.min { $0.added < $1.added }
     }
 
-    /// A transcribed interview, the oldest first, with terms in its dictionary it was not checked for.
     private func nextCheck() -> (UUID, [String])? {
         guard let project = document?.project else { return nil }
         for interview in project.interviews.reversed() where !uncheckable.contains(interview.id) {
@@ -178,7 +144,6 @@ final class Transcriber {
         return nil
     }
 
-    /// A transcribed interview, the oldest first, that has not been listened to for laughter.
     private func nextLaughter() -> UUID? {
         guard let project = document?.project else { return nil }
         return project.interviews.reversed().first {
@@ -187,7 +152,6 @@ final class Transcriber {
     }
 
     private func transcribe(_ interview: Interview) async {
-        // Removed or the window closed before the job started.
         guard let document, let recording = interview.queued, !Task.isCancelled else { return }
         var stale = false
         guard let bookmark = recording.bookmark,
@@ -198,12 +162,10 @@ final class Transcriber {
         }
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        // macOS asks the first time whether the app may say when a transcription is done.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
         let cleanup = Self.cleanup, smooth = Self.smooth
         running = (interview.id, Job(cleanup: cleanup, smooth: smooth))
         defer { running = nil }
-        // The pipeline reports stages from its own threads; the stream keeps them in order.
         let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
             for await report in reports { self.report(report, for: interview.id) }
@@ -218,7 +180,6 @@ final class Transcriber {
                 reported.yield($0)
             }
             running?.job.cleanedUp = transcript.cleanup != nil
-            // A smoothing that fails leaves the transcript as cleaned up, and says why, as Smooth does.
             if smooth, transcript.language == .german {
                 do {
                     transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield(.stage($0)) }
@@ -226,7 +187,6 @@ final class Transcriber {
                     if !Task.isCancelled { smoothingFailures[interview.id] = error.localizedDescription }
                 }
             }
-            // Stopped or removed: the pipeline does not always notice, and the recording starts over next time.
             guard !Task.isCancelled else { return }
             transcript.recordingBookmark = stale ? (try? url.bookmarkData()) : bookmark
             transcript.judgedTerms = terms
@@ -234,7 +194,6 @@ final class Transcriber {
                 failures[interview.id] = .noSpeech
             } else {
                 document.finish(interview.id, with: transcript, undoManager: undoManager)
-                // "Done" shows only to someone watching it finish; later the transcript opens directly.
                 finished.insert(interview.id)
                 Task {
                     try? await Task.sleep(for: .seconds(3))
@@ -242,12 +201,10 @@ final class Transcriber {
                 }
             }
         } catch {
-            // Cancelling can surface as FluidAudio's own errors.
             guard !Task.isCancelled else { return }
             failures[interview.id] =
                 error is Pipeline.DownloadFailed ? .download(error.localizedDescription) : .failed(error.localizedDescription)
         }
-        // Someone who went to another app while it transcribed hears that it is done.
         guard !NSApp.isActive else { return }
         let content = UNMutableNotificationContent()
         content.title = interview.title
@@ -260,8 +217,6 @@ final class Transcriber {
         Task { try? await UNUserNotificationCenter.current().add(request) }
     }
 
-    /// Checks a transcribed interview's recording for dictionary terms. It is transcribed again, which takes a few
-    /// seconds per ten minutes, because the judge listens to the speech model's view of the audio.
     private func check(_ id: UUID, for terms: [String]) async {
         guard let document, let transcript = document.project.transcripts[id] else { return }
         var stale = false
@@ -292,8 +247,6 @@ final class Transcriber {
         }
     }
 
-    /// Smooths a transcribed interview (`Smoother`), downloading the model the first time. Its corrected paragraphs
-    /// stay as they are.
     private func smooth(_ id: UUID) async {
         defer { running = nil }
         guard let document, let transcript = document.project.transcripts[id], transcript.smoothing == nil else { return }
@@ -316,7 +269,6 @@ final class Transcriber {
         }
     }
 
-    /// Listens for laughter in a transcribed interview's recording; it takes a few seconds.
     private func listen(_ id: UUID) async {
         guard let document, let transcript = document.project.transcripts[id] else { return }
         var stale = false
@@ -328,7 +280,6 @@ final class Transcriber {
         }
         running = (id, Job(kind: .laughter))
         defer { running = nil }
-        // Off the main actor: the classifier reads the recording as it goes.
         let listening = Task.detached {
             return try? Laughter.laughs(in: url)
         }
@@ -367,7 +318,6 @@ final class Transcriber {
     }
 }
 
-/// Lets the windows' transcribers run one job at a time, in turn: each takes gigabytes of memory.
 @MainActor
 final class Turns {
     static let shared = Turns()
@@ -388,11 +338,8 @@ final class Turns {
 }
 
 extension Transcriber.Job {
-    /// How far the step under way has got.
     var fraction: Double? { stage.fraction }
 
-    /// Seconds left of the stage under way: its pace since it started, counted down between reports. Only once a fifth of it is done: the steps start slowly, and earlier estimates came out up
-    /// to twice too long.
     var secondsLeft: Double? {
         guard let since = stepSince, let last = progressed else { return nil }
         let elapsed = last.date.timeIntervalSince(since.date), done = last.fraction - since.fraction
@@ -402,7 +349,6 @@ extension Transcriber.Job {
 }
 
 extension Pipeline.Stage {
-    /// How far a step that reports its progress has got.
     var fraction: Double? {
         switch self {
         case .transcribing(let fraction), .downloadingSmoothing(let fraction): fraction
@@ -411,12 +357,10 @@ extension Pipeline.Stage {
         }
     }
 
-    /// Whether the stage is the words' step: the speech model's transcription.
     var isWords: Bool {
         if case .transcribing = self { true } else { false }
     }
 
-    /// Whether two stages are the same step, whatever their progress.
     func isSameStep(as other: Self) -> Bool {
         switch (self, other) {
         case (.preparing, .preparing), (.transcribing, .transcribing), (.findingSpeakers, .findingSpeakers),

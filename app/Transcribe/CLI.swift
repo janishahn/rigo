@@ -3,9 +3,6 @@ import AppKit
 import Synchronization
 import TranscribeKit
 
-/// The command line, for agents and scripts: the app's own executable with a command as its first argument
-/// (`Entry`). It reads a project from the app when a window has it open, so what is on screen counts, and from the
-/// file otherwise.
 @MainActor
 enum CLI {
     typealias Failure = CLIParser.Failure
@@ -211,14 +208,10 @@ enum CLI {
     static let who = Option(
         name: "--who", value: "unknown|all|speakers",
         summary: "Who laughed: unknown, all, or speakers by number or name, separated by commas.")
-    /// The speakers' colours, as `Palette.speakers` has them.
     static let colorNames = CLIParser.colorNames
     static let timeout = Option(
         name: "--timeout", value: "seconds", summary: "Stop waiting after this long, with exit code 5; the transcriptions go on.")
 
-    // MARK: Running
-
-    /// Runs a command line and returns the exit code.
     static func run(_ arguments: [String]) -> Int32 {
         do {
             guard let command = CLIParser.match(arguments, in: commands, name: \.name) else {
@@ -251,15 +244,10 @@ enum CLI {
         FileHandle.standardError.write(Data("rigo: \(message)\n".utf8))
     }
 
-    // MARK: Talking to the app
-
     enum Answer {
         case reply(Agent.Reply)
-        /// The app is not running.
         case absent
-        /// The app could not be asked; the reason, for the user.
         case unreachable(String)
-        /// The app answered that it could not do it, and why.
         case failed(String)
     }
 
@@ -277,7 +265,6 @@ enum CLI {
                     + "running, ask the user to open Rigo.")
         }
         defer { close(fd) }
-        // The app answers from its main thread; a dialog in front of it does not stop that, a hang would.
         var timeout = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         guard let line = try? JSONEncoder().encode(request) else { return .unreachable("The request could not be written.") }
@@ -293,12 +280,9 @@ enum CLI {
         return .reply(reply)
     }
 
-    /// A project as the app has it open, or as its file is.
     struct Loaded {
         var project: Project
         var url: URL
-        /// "app" when its window had it, "file" when the app does not have it open, "file-unverified" when the app
-        /// could not be asked, so a window may show changes the file lacks.
         var source: String
         var edited: Bool?
     }
@@ -333,8 +317,6 @@ enum CLI {
         }
     }
 
-    /// A project's files that `Project(file:isTranscript:)` reads, and no others: its index and the transcripts the index
-    /// names. By plain file calls: `FileWrapper(url:)` asks Launch Services, which agents' sandboxes block.
     static func read(_ url: URL) throws -> FileWrapper {
         let file: FileWrapper
         if url.pathExtension == "transcript" {
@@ -362,10 +344,7 @@ enum CLI {
         return file
     }
 
-    /// Asks the app to open or change a project. When the app is not running, it starts first: in the background, with
-    /// the project, so neither its start window nor news of an update shows.
     static func change(_ request: Agent.Request, of url: URL) throws -> Agent.Reply {
-        // Long, as reading a recording may wait for the user to let the app into a folder.
         let seconds = 300
         var answer = ask(request, timeout: seconds)
         if case .absent = answer {
@@ -414,7 +393,6 @@ enum CLI {
         throw Failure(code: 4, message: "The app did not start within a minute. macOS may be asking the user about it first.")
     }
 
-    /// An interview by its id, the start of its id, or its title.
     static func interview(_ name: String, in project: Project) throws -> Interview {
         try CLIParser.interview(name, in: project)
     }
@@ -422,8 +400,6 @@ enum CLI {
     static func transcript(of interview: Interview, in project: Project) throws -> Transcript {
         try CLIParser.transcript(of: interview, in: project)
     }
-
-    // MARK: Commands
 
     static func help(_ invocation: Invocation) throws {
         if invocation.json {
@@ -471,7 +447,6 @@ enum CLI {
     static func version(_ invocation: Invocation) throws {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "?", build = info["CFBundleVersion"] as? String ?? "?"
-        // "newer", "latest", or "none" while GitHub has no release; nil without --check.
         var update: String?
         var latest: Release?
         if invocation.flags.contains("--check") {
@@ -479,7 +454,6 @@ enum CLI {
                 let result = Mutex<Result<Release?, any Error>?>(nil)
             }
             let outcome = Outcome(), done = DispatchSemaphore(value: 0)
-            // Off the main thread, which waits.
             Task.detached {
                 let result: Result<Release?, any Error>
                 do { result = .success(try await latestRelease()) } catch { result = .failure(error) }
@@ -522,7 +496,6 @@ enum CLI {
             var name: String
             var downloaded: Bool
             var size: String
-            /// When the app downloads it.
             var needed: String
         }
         let models = [
@@ -595,8 +568,6 @@ enum CLI {
         guard setting.values.contains(value) else {
             throw Failure.usage("\(name) is " + setting.values.joined(separator: ", ") + ", not “\(value)”.")
         }
-        // The running app stores it, so its Settings window and its next transcription have it; otherwise its defaults
-        // here are the app's.
         switch ask(Agent.Request(kind: .setting, setting: name, value: value)) {
         case .reply: break
         case .absent:
@@ -676,7 +647,6 @@ enum CLI {
             var duration: TimeInterval
             var speakers: [String]?
             var toCheck: Int?
-            /// Seconds of the recording that have played in the app, and whether all its speech has.
             var played: TimeInterval?
             var playedToEnd: Bool?
             var dictionary: [String]
@@ -776,14 +746,12 @@ enum CLI {
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
         struct Word: Encodable {
-            /// The recognized words it stands for; nil for a word added between them, which has none.
             var address: String?
             var text: String
         }
         struct Laugh: Encodable {
             var address, tag: String
             var start, end: TimeInterval
-            /// Who laughed; empty while nobody has said.
             var speakers: [String]
         }
         struct Paragraph: Encodable {
@@ -797,7 +765,6 @@ enum CLI {
         let tokens = paragraphs.map(transcript.tokens(of:))
         let laughs = transcript.laughs(in: paragraphs) { tokens[$0] }
         let laughAddresses = transcript.laughAddresses()
-        // Each laugh's place in `laughs` takes its address, also where two are the same.
         var unaddressed = Array(transcript.laughs?.indices ?? 0..<0)
         let laughAddress = { (laugh: Transcript.Laugh) in
             laughAddresses[unaddressed.remove(at: unaddressed.firstIndex { transcript.laughs![$0] == laugh }!)]
@@ -830,7 +797,6 @@ enum CLI {
                 var source, id, title, recording: String
                 var duration: TimeInterval
                 var speakers: [String]
-                /// Each speaker's role, by number: interviewer, participant or none.
                 var roles: [String?]
                 var paragraphs: [Paragraph]
             }
@@ -875,15 +841,10 @@ enum CLI {
         struct Item: Encodable {
             var address, kind, paragraph, text, before, after: String
             var time: TimeInterval
-            /// Whether the Review panel counts it as still to check; corrections are done.
             var toCheck: Bool
-            /// What a suggestion proposes instead.
             var proposal: String?
-            /// The dictionary term of a suggestion, or of the suggestion a correction came from.
             var term: String?
-            /// For a suggestion: "dictionary", or "name" for a name that recurs in the interview.
             var origin: String?
-            /// For a correction: the recognized words it replaced, empty for added words.
             var original: String?
         }
         let paragraphs = transcript.paragraphs
@@ -935,16 +896,12 @@ enum CLI {
         }
     }
 
-    /// Every change the smoothing recorded, in the order of the words: applied, held back by its guard (with the
-    /// reason), or taken back.
     static func listSmoothing(_ invocation: Invocation) throws {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
         struct Item: Encodable {
             var address, state, kind, before, after: String
-            /// Why the guard held it back: a content word from the paragraph before (ctx), a negation (neg), number
-            /// (num) or degree word (deg) that changes, a new content word (new), or words marked to check (marked).
             var reason: String?
             var time: TimeInterval
         }

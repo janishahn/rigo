@@ -16,24 +16,19 @@ from mlx_qwen3_asr.forced_aligner import ForcedAligner, ForcedAlignTextProcessor
 from bench.run import BENCH, SETS
 
 DIR = BENCH / "data" / "interviews"
-# The draft model alternated between excerpts, so the reference does not lean towards one model.
 DRAFTERS = ["whisper-turbo", "parakeet-v3"]
 SET = SETS / "de-interviews"
-TAG = re.compile(r"\(([^)]*)\)|\[\?\]")  # (lacht), (seufzt) and [?] from the transcription rules
-MIN_CHUNK, MAX_CHUNK = 60, 240  # seconds of audio per alignment call; the aligner handles up to 5 minutes
-
+TAG = re.compile(r"\(([^)]*)\)|\[\?\]")
+MIN_CHUNK, MAX_CHUNK = 60, 240
 
 def load_words(path):
     return [w for w in json.loads(path.read_text())["words"] if w["text"].strip()]
 
-
 def norm(text):
     return re.sub(r"[^\w]", "", text.lower())
 
-
 def tokens(text):
     return ForcedAlignTextProcessor.tokenize_text(TAG.sub(" ", text), "German")
-
 
 def quietest(audio, sr, start, end):
     frame = int(0.02 * sr)
@@ -43,11 +38,9 @@ def quietest(audio, sr, start, end):
     energy = (audio[a:b][: (b - a) // frame * frame].reshape(-1, frame) ** 2).mean(1)
     return start + (np.argmin(energy) + 0.5) * frame / sr
 
-
 def chunk_bounds(lines, draft, audio, sr):
     """Cuts between lines, at the quietest point of a pause whose edges come from real word times."""
     starts, ends = np.array([w["start"] for w in draft]), np.array([w["end"] for w in draft])
-    # Lines that were split or inserted during correction have estimated times; only draft word times are reliable.
     exact_start = [np.abs(starts - line["start"]).min() < 0.006 for line in lines]
     exact_end = [np.abs(ends - line["end"]).min() < 0.006 for line in lines]
     cuts, times, latest = [0], [0.0], 0.0
@@ -60,7 +53,6 @@ def chunk_bounds(lines, draft, audio, sr):
             cuts.append(i + 1)
             times.append(quietest(audio, sr, latest, lines[i + 1]["start"]))
     return list(zip(cuts, cuts[1:] + [len(lines)])), list(pairwise(times + [len(audio) / sr]))
-
 
 def turns_and_tags(lines, words):
     """The speaker turns and the tags of (speaker, text) lines, timed by the (start, end) of their tokens."""
@@ -80,19 +72,16 @@ def turns_and_tags(lines, words):
             elif timed:
                 time = timed[-1][1]
             else:
-                # A tag in a line without words sits between the neighbouring lines.
                 time = (words[max(k - 1, 0)][1] + words[min(k, len(words) - 1)][0]) / 2
             events.append({"speaker": speaker, "time": round(time, 3), "label": m[1]})
         k += n
     return segments, events
-
 
 def build_set():
     """Aligns the corrected interview references to their audio and writes the de-interviews set."""
     aligner = ForcedAligner()
     SET.mkdir(parents=True, exist_ok=True)
     rows = []
-    # Words the interviewer would enter before transcribing: names, places, products and jargon.
     dictionary = json.loads((DIR / "dictionary.json").read_text())
     for iv in json.loads((DIR / "references.json").read_text())["interviews"]:
         id, lines = iv["id"], iv["lines"]
@@ -124,7 +113,6 @@ def build_set():
         check_alignment(id, lines, words, [DIR / "drafts" / f"{id}.{m}.json" for m in DRAFTERS])
     (SET / "manifest.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     print(f"wrote {SET / 'manifest.jsonl'}")
-
 
 def check_alignment(id, lines, words, drafts):
     """Prints how far the aligned word starts are from both models' word starts for the same words."""

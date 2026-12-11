@@ -23,7 +23,6 @@ def select(cands, threshold):
             used |= span
     return chosen
 
-
 def apply(words, accepted):
     """Words with the accepted replacements."""
     out, k = [], 0
@@ -32,17 +31,14 @@ def apply(words, accepted):
         k = c["j"]
     return out + words[k:]
 
-
 def text(words):
     return normalize(" ".join(w["text"] for w in words), "de")
-
 
 def sweep(set_name, system):
     rows = {r["id"]: r for r in map(json.loads, (SETS / set_name / "manifest.jsonl").read_text().splitlines())}
     files = []
     for path in sorted((RESULTS / set_name / system).glob("*.json")):
         result = json.loads(path.read_text())
-        # Candidates index the words before replacement; app+names never replaces any.
         words = result["recognized"] if system.startswith("app+judge") else result["words"]
         for c in result["candidates"]:
             assert " ".join(w["text"] for w in words[c["i"] : c["j"]]) == c["span"], (path, c)
@@ -50,7 +46,6 @@ def sweep(set_name, system):
     print(f"\n{set_name} {system}\n")
     print("| threshold | WER % | terms found % | extra | changed | better | worse |")
     print("|---|---|---|---|---|---|---|")
-    # The app keeps only the candidates above its review threshold, so lower thresholds cannot be computed.
     floor = max((result.get("candidates_above", -np.inf) for _, _, result in files), default=-np.inf)
     for threshold in [None, 5, 2, 0, -2, -3, -5, -8]:
         if threshold is not None and threshold < floor:
@@ -73,7 +68,6 @@ def sweep(set_name, system):
         name = "none" if threshold is None else f"> {threshold}"
         found_pct = f"{100 * found / total:.1f}" if total else "–"
         print(f"| {name} | {100 * err / n:.2f} | {found_pct} | {extra} | {changed} | {better} | {worse} |")
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

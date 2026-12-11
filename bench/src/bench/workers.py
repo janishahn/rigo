@@ -12,15 +12,13 @@ from mlx_qwen3_asr.forced_aligner import ForcedAligner, ForcedAlignTextProcessor
 from bench.interviews import quietest
 
 LANGUAGES = {"de": "German", "en": "English"}
-PIECE_S = 30  # Canary and Cohere Transcribe take clips of up to about 40 s
-
+PIECE_S = 30
 
 def timed(text, times):
     """Pairs the words of text with aligner times. The aligner skips words without letters or digits."""
     words = [w for w in text.split() if ForcedAlignTextProcessor.clean_token(w)]
     assert len(words) == len(times), (len(words), len(times))
     return [{"text": w, "start": s, "end": e, "conf": None} for w, (s, e) in zip(words, times)]
-
 
 def whisper(repo, audio, lang):
     result = mlx_whisper.transcribe(
@@ -33,19 +31,15 @@ def whisper(repo, audio, lang):
     )
     words = []
     for w in (w for s in result["segments"] for w in s["words"]):
-        # Whisper splits "20.000" into " 20" and ".000"; a word without a leading space continues the last one.
         if words and not w["word"].startswith(" "):
             words[-1] |= {"text": words[-1]["text"] + w["word"].strip(), "end": w["end"]}
         else:
             words.append({"text": w["word"].strip(), "start": w["start"], "end": w["end"], "conf": w["probability"]})
     return words
 
-
 def qwen3_asr(audio, lang):
     result = transcribe(audio, model="Qwen/Qwen3-ASR-1.7B", language=LANGUAGES[lang], return_timestamps=True)
-    # The aligner's words have no hyphens or punctuation, so the words come from the text.
     return timed(result.text, [(s["start"], s["end"]) for s in result.segments])
-
 
 def in_pieces(repo, generate, audio, lang):
     """Transcribes pieces cut at the quietest point before PIECE_S, then aligns each piece for word times.
@@ -66,18 +60,15 @@ def in_pieces(repo, generate, audio, lang):
         words += timed(text, [(w.start_time + t0, w.end_time + t0) for w in aligned])
     return words
 
-
 def canary(audio, lang):
     return in_pieces(
         "qfuxa/canary-mlx", lambda m, piece: m.generate(piece, language=lang, max_tokens=512).text, audio, lang
     )
 
-
 def cohere_transcribe(audio, lang):
     return in_pieces(
         "CohereLabs/cohere-transcribe-03-2026", lambda m, piece: m.generate(piece, language=lang).text, audio, lang
     )
-
 
 WORKERS = {
     "whisper-turbo": lambda audio, lang: whisper("mlx-community/whisper-large-v3-turbo", audio, lang),
@@ -88,7 +79,6 @@ WORKERS = {
 }
 
 if __name__ == "__main__":
-    # MLX keeps freed GPU buffers for reuse without limit, which swaps on a 16 GB Mac.
     mx.set_cache_limit(2**30)
     system, audio, lang, out = sys.argv[1:]
     with open(out, "w") as f:

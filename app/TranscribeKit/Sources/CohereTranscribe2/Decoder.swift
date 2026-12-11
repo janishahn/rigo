@@ -2,8 +2,6 @@ import Foundation
 import MLX
 import MLXNN
 
-/// The transformer decoder in MLX, greedy over a batch of windows at once, in the checkpoint's bfloat16 as mlx-audio
-/// runs it. Its cross-attention reads the encoder's output, which our Core ML encoder already projects to its width.
 final class Decoder {
     private struct Linear {
         let weight: MLXArray
@@ -12,7 +10,6 @@ final class Decoder {
         let bits: Int
 
         func callAsFunction(_ x: MLXArray) -> MLXArray {
-            // As one (rows × positions, width) matrix: MLX multiplies (rows, 1, width) per row.
             let rows = x.reshaped(-1, x.dim(-1))
             let y =
                 if let scales {
@@ -26,7 +23,6 @@ final class Decoder {
     }
 
     private struct Layer {
-        /// The self-attention's query, key and value projections as one, as the MLP's gate and up.
         let selfNorm: MLXArray, queryKeyValue: Linear, out: Linear, queryNorm: MLXArray, keyNorm: MLXArray
         let crossNorm: MLXArray, crossQuery: Linear, crossKey: Linear, crossValue: Linear, crossOut: Linear,
             crossQueryNorm: MLXArray, crossKeyNorm: MLXArray
@@ -58,7 +54,6 @@ final class Decoder {
         let decoderStartTokenId: Int
     }
 
-    /// `bits` quantizes the decoder's matrices (not the embedding) to 8 or 4 bits in groups of 64; nil keeps bfloat16.
     init(checkpoint: URL, configuration: Configuration, bits: Int?) throws {
         let config = configuration.decoderConfig
         let weights = try loadArrays(url: checkpoint.appendingPathComponent("decoder.safetensors"))
@@ -115,7 +110,6 @@ final class Decoder {
         eval(arrays)
     }
 
-    /// The KV cache of the self-attention, grown 256 positions at a time.
     private struct Cache {
         var keys: [MLXArray?]
         var values: [MLXArray?]
@@ -126,7 +120,6 @@ final class Decoder {
             let end = offset + count
             if keys[layer] == nil || end > (keys[layer]?.dim(2) ?? 0) {
                 let grown = (end + 255) / 256 * 256
-                // Separate arrays: the writes below update an MLXArray in place.
                 func zeros() -> MLXArray { MLXArray.zeros([rows, heads, grown - offset, width], dtype: key.dtype) }
                 if let old = keys[layer], let oldValues = values[layer] {
                     keys[layer] = concatenated([old[0..., 0..., ..<offset], zeros()], axis: 2)
@@ -142,8 +135,6 @@ final class Decoder {
         }
     }
 
-    /// RoPE of (rows, heads, positions, width) with the rows folded into the heads: MLX 0.31's kernel for a single
-    /// position rotates rows after the first wrongly.
     private func rope(_ x: MLXArray, offset: Int) -> MLXArray {
         let shape = x.shape
         return MLXFast.RoPE(
@@ -152,8 +143,6 @@ final class Decoder {
         ).reshaped(shape)
     }
 
-    /// The cross-attention's keys and values of each layer and its mask, (rows, heads, frames, width) and
-    /// (rows, 1, 1, frames), computed once for the decoding of a window.
     private struct Cross {
         var keys: [MLXArray]
         var values: [MLXArray]
@@ -168,7 +157,6 @@ final class Decoder {
         let (rows, frames) = (memory.dim(0), memory.dim(1))
         let mask = (MLXArray(0..<Int32(frames)).expandedDimensions(axis: 0)
             .< MLXArray(lengths.map(Int32.init)).expandedDimensions(axis: 1)).reshaped(rows, 1, 1, frames)
-        // Contiguous once, or the attention copies the transposed views at every step.
         return Cross(
             keys: layers.map {
                 contiguous(
@@ -183,7 +171,6 @@ final class Decoder {
             mask: mask)
     }
 
-    /// The logits (rows, positions, vocabulary) after `ids` (rows, positions), which follow the cache's positions.
     private func logits(_ ids: MLXArray, cache: inout Cache, cross: Cross) -> MLXArray {
         let (rows, count) = (ids.dim(0), ids.dim(1))
         let scale = 1 / Float(headWidth).squareRoot()
@@ -235,10 +222,6 @@ final class Decoder {
         var probabilities: [Float] = []
     }
 
-    /// Greedy decoding of each row of `memory` (rows, frames, width), `lengths` frames valid, after `prompt`, each
-    /// until `eos` (not included) or `maxTokens`. The tokens of every `readEvery` steps are read from the GPU while it
-    /// computes the next ones; rows that ended then leave the batch. Throws `CancellationError` when the task is
-    /// cancelled.
     func generate(
         memory: MLXArray, lengths: [Int], prompt: [Int], eos: Int, maxTokens: Int, readEvery: Int
     ) throws -> [Sequence] {
@@ -310,19 +293,15 @@ final class Decoder {
         return sequences
     }
 
-    /// For each row of `memory`, the sum of the log-probabilities of `scored[row]` teacher-forced after
-    /// `context[row]` (which ends in the prompt and any prefix).
     func logProbabilities(memory: MLXArray, lengths: [Int], context: [[Int]], scored: [[Int]]) -> [Double] {
         let sequences = zip(context, scored).map { $0 + $1 }
         let width = sequences.map(\.count).max() ?? 0
-        // Padding at the end: the causal mask keeps it out of the positions scored.
         let ids = MLXArray(sequences.flatMap { $0.map(Int32.init) + Array(repeating: 0, count: width - $0.count) }, [
             sequences.count, width,
         ])
         var cache = emptyCache()
         let logits = logits(ids, cache: &cache, cross: cross(memory: memory, lengths: lengths)).asType(.float32)
         let logProbabilities = logits - logSumExp(logits, axis: -1, keepDims: true)
-        // the logits at position p predict the token at p + 1
         var rows: [Int32] = [], positions: [Int32] = [], targets: [Int32] = []
         for (row, (context, scored)) in zip(context, scored).enumerated() {
             for (k, token) in scored.enumerated() {

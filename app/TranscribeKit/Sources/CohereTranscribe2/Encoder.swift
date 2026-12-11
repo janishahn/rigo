@@ -2,9 +2,6 @@ import Accelerate
 import CoreML
 import Foundation
 
-/// The encoder of one 35 s window on the Neural Engine: our Core ML conversion, one model or several chunks of blocks
-/// run in order (each chunk gets `features`, `mel_mask` and the previous chunk's `x_out` as `x`, as its inputs name).
-/// Core ML predicts from any thread; `encode` runs one window at a time.
 final class Encoder: @unchecked Sendable {
     static let frames = 3500
     static let melBins = 128
@@ -13,24 +10,18 @@ final class Encoder: @unchecked Sendable {
     private let ctcScale: Float
 
     struct Output: Sendable {
-        /// (frames / 8 rounded up, decoder width), already projected for the decoder.
         let memory: [Float16]
         let memoryFrames: Int
-        /// The word timestamp head's logits, (1, memoryFrames, labels) fp16, divided by `ctcScale`; kept as Core ML
-        /// returned it, as a copy would cost more than the alignment.
         let ctc: Logits
         let labels: Int
         let ctcScale: Float
-        /// The word boundary head's logits, (frames, 2).
         let boundary: [Float16]
 
-        /// Core ML's output array, which nothing writes to after the prediction.
         final class Logits: @unchecked Sendable {
             let array: MLMultiArray
             init(_ array: MLMultiArray) { self.array = array }
         }
 
-        /// The word timestamp head's logits of the first `frames` frames, in float32 and unscaled.
         func ctcLogits(frames: Int) -> [Float] {
             var result = [Float](repeating: 0, count: frames * labels)
             let rowStride = ctc.array.strides[1].intValue
@@ -50,11 +41,6 @@ final class Encoder: @unchecked Sendable {
         }
     }
 
-    /// Loads the chunks in order. With `checkingPlacement`, checks that Core ML runs every operation of each on the
-    /// Neural Engine: a chunk that is too large for it runs on the CPU, several times slower, without an error. The
-    /// check builds a compute plan, which compiles a program of its own for the Neural Engine, as slow and as large on
-    /// disk as the load's (12-15 s and 1 GB for a 2B chunk), so a chunk that passed is not checked again while its
-    /// files, the OS build and the Mac model stay the same; the passes are kept in the user defaults.
     init(chunks urls: [URL], ctcScale: Float, checkingPlacement: Bool) async throws {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndNeuralEngine
@@ -87,7 +73,6 @@ final class Encoder: @unchecked Sendable {
 
     private static let placementKey = "CohereTranscribe2.placementPassed"
 
-    /// The OS build, the Mac model and each file of the compiled model with its size and modification time.
     private static func identity(of url: URL) throws -> String {
         var size = 0
         sysctlbyname("hw.model", nil, &size, nil, 0)
@@ -106,7 +91,6 @@ final class Encoder: @unchecked Sendable {
         return lines.joined(separator: "\n")
     }
 
-    /// `features` is (frames, melBins), the frames from `length` on zero.
     func encode(features: [Float], length: Int) async throws -> Output {
         let featureArray = try MLMultiArray(
             shape: [1, Self.frames as NSNumber, Self.melBins as NSNumber], dataType: .float16)
@@ -152,7 +136,6 @@ final class Encoder: @unchecked Sendable {
         return Output.Logits(array)
     }
 
-    /// The values of a (1, rows, columns) fp16 output in row order; Core ML may pad its rows.
     private static func contiguous(_ array: MLMultiArray) throws -> [Float16] {
         guard array.dataType == .float16, array.shape.count == 3 else {
             throw CohereTranscribe2Error.unexpectedOutputType

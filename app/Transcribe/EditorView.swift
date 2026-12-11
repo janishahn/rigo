@@ -2,44 +2,29 @@ import AppKit
 import SwiftUI
 import TranscribeKit
 
-/// What a window's commands act on while it shows a transcript: its recording, where the caret is, and the text.
 @Observable @MainActor
 final class EditorModel {
     let playback = Playback()
-    /// The interview whose recording `playback` has open.
     var interview: UUID?
-    /// The start of the word at the caret, and whether the caret moved since playback last paused.
     var caretTime: TimeInterval?
     var caretMoved = false
-    /// Counts jumps in the recording (seeks, clicks on a time), which the transcript scrolls to.
     private(set) var jumps = 0
-    /// Whether the transcript keeps the playhead in view; the user scrolling away while it plays stops that.
     var following = true
     weak var transcriptView: TranscriptView.Coordinator?
     var locate: (() -> Void)?
-    /// A place in an interview's transcript to show: recognized words, or a mark's address, which the command line
-    /// asked for (`project open --at`) or the search found and the view highlights, or where the user left off. Its
-    /// transcript view shows it once, when it is on screen, and takes the keyboard unless the search keeps it.
     var reveal: (id: UUID, words: Range<Int>?, mark: String?, highlights: Bool, focuses: Bool)?
     var addToDictionary: ((String) -> Void)?
-    /// What Review lists; ⌘U keeps to it while Review is on screen, and steps through the words to check otherwise.
     var reviewFilter = ReviewFilter.toCheck
     var reviewShown = false
-    /// The mark whose check is open, which Review shows selected.
     var checking: (paragraph: Int, mark: Mark)?
-    /// Set to have the header's title field take the keyboard with its text selected, as renaming the interview asks.
     var focusesTitle = false
-    /// A brief note on something the app did by itself, such as correcting a word further on; it goes after a few
-    /// seconds.
     private(set) var notice: String?
     private var noticeTask: Task<Void, Never>?
 
-    /// Skipping goes this far.
     static let skip: TimeInterval = 3
 
     var player: Player? { playback.player }
 
-    /// Pauses if playing; otherwise resumes a little before where it paused.
     func playPause() {
         guard let player else { return }
         NowPlaying.claim(self)
@@ -51,9 +36,7 @@ final class EditorModel {
         caretMoved = false
     }
 
-    /// Plays from the word at the caret.
     func playFromCaret() {
-        // With a word's popover open, its words, as the popover's Play (⌘↩) says.
         if transcriptView?.playChecked() == true { return }
         guard let caretTime else { return playPause() }
         play(from: caretTime)
@@ -67,7 +50,6 @@ final class EditorModel {
         jumps += 1
     }
 
-    /// Plays a stretch, such as a paragraph, and pauses at its end.
     func playSection(from start: TimeInterval, to end: TimeInterval) {
         guard let player else { return }
         NowPlaying.claim(self)
@@ -76,7 +58,6 @@ final class EditorModel {
         jumps += 1
     }
 
-    /// Plays a word with a little around it, then pauses on the word.
     func playClip(from start: TimeInterval, to end: TimeInterval) {
         guard let player else { return }
         NowPlaying.claim(self)
@@ -106,15 +87,12 @@ final class EditorModel {
 
     static let rates: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-    /// One speed slower or faster.
     func stepRate(_ direction: Int) {
         guard let player, let i = Self.rates.firstIndex(of: player.rate) ?? Self.rates.firstIndex(of: 1) else { return }
         player.rate = Self.rates[min(max(i + direction, 0), Self.rates.count - 1)]
     }
 }
 
-/// Where the user was in an interview: the recognized word at the caret, the playhead, and when it was last shown.
-/// It changes all the time and is the user's own, so it is kept in the app's settings, not in the project.
 struct Place {
     var word: Int?
     var time: TimeInterval?
@@ -132,7 +110,6 @@ struct Place {
     }
 }
 
-/// An interview's transcript: its name and speakers, the text, and below it the recording's controls.
 struct EditorView: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
@@ -144,9 +121,7 @@ struct EditorView: View {
     @FocusState private var titleFocused: Bool
     @State private var hoveringTitle = false
     @State private var renaming: Int?
-    /// Whether the transcript is German, which the smoothing is for; told once per interview.
     @State private var german = false
-    /// Whether Smooth asks first, as its model is not downloaded yet.
     @State private var confirmingSmooth = false
 
     var body: some View {
@@ -159,7 +134,6 @@ struct EditorView: View {
                     isPlaying: editor.player?.isPlaying == true, showsOriginal: showsOriginal)
                     .overlay(alignment: .top) {
                         if showsOriginal {
-                            // A status of the page, not an action; the lock says it cannot be edited.
                             // ast-grep-ignore: title-case
                             Label("Original transcript", systemImage: "lock")
                                 .font(.caption)
@@ -179,7 +153,6 @@ struct EditorView: View {
                                     .background(.regularMaterial, in: Capsule())
                                     .transition(.opacity)
                             }
-                            // Laid out while hidden too, so the note above keeps its place when it appears.
                             let follows = !editor.following && editor.player?.isPlaying == true
                             Button {
                                 editor.transcriptView?.followPlayhead()
@@ -208,7 +181,6 @@ struct EditorView: View {
                 Place[id].shown = .now
             }
             .onDisappear {
-                // The next interview's editor may already have opened its recording.
                 guard editor.interview == id else { return }
                 editor.playback.close()
                 editor.interview = nil
@@ -218,8 +190,6 @@ struct EditorView: View {
 
     private func header(_ transcript: Transcript) -> some View {
         HStack(spacing: Space.l) {
-            // As wide as the name, up to 240 pt; a longer name ends in an ellipsis. It gives way before the speakers
-            // run out of room for a dot and an ellipsis each.
             AtMost(width: 240) {
                 Text(title.isEmpty ? "Name" : title)
                     .font(.title2.weight(.semibold))
@@ -238,7 +208,6 @@ struct EditorView: View {
                     .focusedValue(\.textField, true)
                     .accessibilityLabel("Interview name")
             }
-            // Reads as a field under the pointer, around the name so the name stays where it is.
             .background(
                 hoveringTitle ? Color.primary.opacity(0.05) : .clear,
                 in: RoundedRectangle(cornerRadius: 6).inset(by: -Space.xs))
@@ -246,7 +215,6 @@ struct EditorView: View {
             .layoutPriority(1)
             .onAppear { title = document.project.interviews.first { $0.id == id }?.title ?? "" }
             .onChange(of: document.project.interviews.first { $0.id == id }?.title) { _, new in title = new ?? title }
-            // Renaming the interview from the sidebar; the transcript leaves the keyboard to the name meanwhile.
             .onChange(of: editor.focusesTitle, initial: true) { _, focuses in
                 if focuses { titleFocused = true }
             }
@@ -271,7 +239,6 @@ struct EditorView: View {
                     .help("Rename Speaker")
                     .popover(isPresented: Binding(get: { renaming == speaker }, set: { if !$0 { renaming = nil } })) {
                         RenameSpeaker(transcript: transcript, speaker: speaker) { name, color, interviewer in
-                            // The popover can close as another interview opens: the change goes to this one's document.
                             if let view = editor.transcriptView, view.id == id {
                                 view.setSpeaker(speaker, name: name, color: color, interviewer: interviewer)
                             } else {
@@ -284,7 +251,6 @@ struct EditorView: View {
                     }
                 }
             }
-            // Takes the room left by the name and Smooth; long speaker names end in an ellipsis when it runs out.
             .frame(maxWidth: .infinity, alignment: .leading)
             smoothing(transcript)
         }
@@ -299,7 +265,6 @@ struct EditorView: View {
         .padding(.bottom, Space.row)
     }
 
-    /// Lays out its view as wide as it wants, up to `width`, and narrower when there is less room.
     private struct AtMost: Layout {
         let width: CGFloat
 
@@ -312,13 +277,11 @@ struct EditorView: View {
         }
     }
 
-    /// Smooth, for a German transcript that is not smoothed yet, and how far the smoothing is once asked.
     @ViewBuilder
     private func smoothing(_ transcript: Transcript) -> some View {
         if transcript.smoothing == nil, german {
             HStack(spacing: Space.s) {
                 if let job = transcriber.job(id), job.kind == .smoothing {
-                    // As wide as the step's widest form, so the speakers keep their room while it counts.
                     let widest: Pipeline.Stage = switch job.stage {
                     case .downloadingSmoothing: .downloadingSmoothing(0.88)
                     default: job.stage
@@ -335,8 +298,6 @@ struct EditorView: View {
                     } else {
                         ProgressView().controlSize(.mini)
                     }
-                    // The time left after the ring, in room kept from the start, as wide as below an hour, so the ring
-                    // stays put when the estimate comes; an hour or more ends in an ellipsis.
                     if case .smoothing(.some) = job.stage {
                         Text("about \(ProgressDetail.remaining(59 * 60)) left")
                             .hidden()
@@ -374,8 +335,6 @@ struct EditorView: View {
         }
     }
 
-    /// The smoothing's step: the download's percent of its size, Smoothing, whose ring shows how far it is, or the model
-    /// it loads.
     private func smoothingStep(_ stage: Pipeline.Stage) -> String {
         switch stage {
         case .downloadingSmoothing(let fraction):
@@ -390,7 +349,6 @@ struct EditorView: View {
     private func commitTitle() {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if title.isEmpty {
-            // An interview keeps a name: the field shows it again.
             self.title = document.project.interviews.first { $0.id == id }?.title ?? ""
         } else {
             _ = try? document.apply(.title(title), to: id, by: .user, undoManager: undoManager)
@@ -398,23 +356,19 @@ struct EditorView: View {
         editor.transcriptView?.textView?.window?.makeFirstResponder(editor.transcriptView?.textView)
     }
 
-    /// Opens the recording where the user left it, and keeps what plays.
     private func open(_ transcript: Transcript) {
         editor.interview = id
         let fresh = editor.playback.open(transcript.recordingBookmark, duration: transcript.duration) {
             [document, id, undoManager] played, time in
-            // The window closed while it played: the place stays where what was kept ends, so the rest plays again.
             guard played.isEmpty || document.addPlayed(played, to: id, undoManager: undoManager) else { return }
             Place[id].time = time
             guard !played.isEmpty else { return }
-            // Where listening stopped is newer than where the caret was.
             if let words = document.project.transcripts[id]?.words { Place[id].word = words.lastIndex { $0.start <= time } ?? 0 }
         }
         if let fresh { document.refreshBookmark(fresh, of: id) }
         if let time = Place[id].time, time > 0 { editor.player?.seek(to: min(time, transcript.duration)) }
     }
 
-    /// Asks where the recording is now.
     private func locate(_ transcript: Transcript) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audiovisualContent]
@@ -430,15 +384,12 @@ struct EditorView: View {
     }
 }
 
-/// The recording's controls: back, play or pause, forward, the time, the waveform to seek in, the speed. Without a
-/// playable recording it says so and offers to locate it.
 struct PlayerBar: View {
     static let height: CGFloat = 56
 
     let editor: EditorModel
     let transcript: Transcript
     @AppStorage("resumeRewind") private var rewind = 2.0
-    /// Where a drag on the waveform is, as a fraction, until it seeks there on release.
     @State private var dragged: Double?
 
     var body: some View {
@@ -488,7 +439,6 @@ struct PlayerBar: View {
             .help("Forward 3 Seconds (⌘L)")
             .accessibilityLabel("Forward 3 Seconds")
         let length = Style.clock(transcript.duration, duration: transcript.duration)
-        // As wide as the time gets, so the waveform keeps its width while it counts.
         ZStack(alignment: .trailing) {
             Text(verbatim: "\(length) / \(length)")
                 .hidden()
@@ -499,13 +449,11 @@ struct PlayerBar: View {
         }
         .monospacedDigit()
         .foregroundStyle(.secondary)
-        // On one line in a narrow window: the waveform gives way.
         .fixedSize()
         WaveformScrubber(
             levels: editor.playback.levels, spans: transcript.speakerSpans, duration: transcript.duration,
             progress: transcript.duration > 0 ? player.time / transcript.duration : 0, dragged: $dragged
         ) { editor.seek(to: $0 * transcript.duration) }
-        // As wide as with the widest speed, so the waveform keeps its width when the speed changes.
         let widest = EditorModel.rates.map(Self.label).max { $0.count < $1.count } ?? ""
         ZStack(alignment: .leading) {
             Menu {} label: { Text(verbatim: widest).monospacedDigit() }
@@ -542,8 +490,6 @@ struct PlayerBar: View {
     }
 }
 
-/// The recording's pencil waveform, coloured by speaker: the part already played in full. Clicking or dragging
-/// seeks; the playhead is a drawn stroke.
 struct WaveformScrubber: View {
     let levels: [Float]?
     let spans: [SpeakerSpan]
@@ -556,7 +502,6 @@ struct WaveformScrubber: View {
         GeometryReader { geometry in
             let shown = dragged ?? progress
             ZStack(alignment: .leading) {
-                // Nothing while the recording is read: a flat placeholder would be drawn at full height.
                 PencilWaveform(levels: levels ?? [], spans: spans, duration: duration, progress: shown)
                 Canvas { context, size in
                     let x = size.width * CGFloat(shown)
@@ -574,7 +519,6 @@ struct WaveformScrubber: View {
                         dragged = nil
                     })
         }
-        // A drag the recording's failure cut short leaves no place behind when the controls come back.
         .onDisappear { dragged = nil }
         .frame(height: 32)
         .accessibilityElement()

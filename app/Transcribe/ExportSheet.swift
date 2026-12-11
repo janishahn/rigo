@@ -3,8 +3,6 @@ import SwiftUI
 import TranscribeKit
 import UniformTypeIdentifiers
 
-/// The export sheet: a format, transcription rules or which paragraphs get their time, optionally every transcribed
-/// interview at once, and the start of the file as a preview on the transcript's paper.
 struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
@@ -16,7 +14,6 @@ struct ExportSheet: View {
     @AppStorage("exportTurnTimes") private var turnTimes = true
     @State private var all = false
 
-    /// The speaker who interviews, of those who speak now: a role stays with a speaker whose words all went to others.
     private static func interviewer(in transcript: Transcript) -> Int? {
         Set(transcript.speakers).sorted().first { $0 < transcript.roles.count && transcript.roles[$0] == .interviewer }
     }
@@ -25,12 +22,9 @@ struct ExportSheet: View {
         let project = document.project
         let transcribed = project.interviews.filter { project.transcripts[$0.id] != nil }
         let interview = project.interviews.first { $0.id == id }
-        // All of them only while there are others: the toggle goes when an agent removes them.
         let all = self.all && transcribed.count > 1
-        // Subtitles carry their own times and follow no rules: the options stay, disabled, so the sheet keeps its height.
         let subtitles = format == .subtitles
         let ruled = ruleSet != .none && !subtitles
-        // Of the interviews written, those whose files keep a name under the rules.
         let named = all && ruled ? transcribed.count(where: { project.transcripts[$0.id].map(Export.keepsNames) == true }) : 0
         VStack(alignment: .leading, spacing: Space.l) {
             Group {
@@ -38,10 +32,8 @@ struct ExportSheet: View {
             }
             .font(.headline)
             .lineLimit(1)
-            // Pop-up buttons, as wide as their longest choice, so no choice is cut off in either language.
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.m, verticalSpacing: Space.row) {
                 GridRow {
-                    // As wide as the labels below, so the choices stay put when the rules change the third row.
                     ZStack(alignment: .leading) {
                         Text("Timestamps").hidden()
                         Text("Turns").hidden()
@@ -69,8 +61,6 @@ struct ExportSheet: View {
                 }
                 GridRow {
                     (ruleSet == .dresingPehl ? Text("Turns") : Text("Timestamps")).foregroundStyle(.secondary)
-                    // Each rule set's option in the place of the pop-up, which keeps its height, so the sheet keeps its
-                    // height when the rules change.
                     ZStack(alignment: .leading) {
                         Picker("Timestamps", selection: $timestamps) {
                             Text("Paragraph").tag(Export.Timestamps.paragraph)
@@ -90,14 +80,11 @@ struct ExportSheet: View {
                         }
                     }
                 }
-                // Who interviews in the interview the preview shows, which the rules' labels follow; not for all of
-                // them, as it changes this one only.
                 if let transcript = project.transcripts[id] {
                     GridRow {
                         Text("Interviewer").foregroundStyle(.secondary)
                         Picker("Interviewer", selection: Binding(get: { Self.interviewer(in: transcript) }, set: setInterviewer)) {
                             Text("Nobody").tag(Int?.none)
-                            // Who speaks now: a speaker whose words all went to others is not offered.
                             ForEach(Set(transcript.speakers).sorted(), id: \.self) { Text(transcript.speakerName($0)).tag(Int?.some($0)) }
                         }
                         .labelsHidden()
@@ -114,7 +101,6 @@ struct ExportSheet: View {
             }
             .pickerStyle(.menu)
             VStack(alignment: .leading, spacing: Space.xs) {
-                // The file the preview shows, also when all of them are exported.
                 Text(interview.map { Self.fileName(of: $0, as: format) } ?? "")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -133,7 +119,6 @@ struct ExportSheet: View {
                 .accessibilityLabel("Preview")
             }
             HStack {
-                // What exporting does to the files of interviews nobody interviews in, beside the button that does it.
                 if named > 0 {
                     Text("Names stay in \(named) interviews.")
                         .foregroundStyle(.secondary)
@@ -149,7 +134,6 @@ struct ExportSheet: View {
         .frame(width: 600)
     }
 
-    /// The file's start: for Word its text with each speaker's line or label in bold, as `data(of:)` lays it out.
     private var preview: AttributedString {
         guard let transcript = document.project.transcripts[id] else { return AttributedString() }
         guard format == .word else {
@@ -175,7 +159,6 @@ struct ExportSheet: View {
         return out
     }
 
-    /// Makes a speaker the interviewer, as the speaker's popover does, or nobody; undo takes it back.
     private func setInterviewer(_ speaker: Int?) {
         guard let transcript = document.project.transcripts[id] else { return }
         let change: Change
@@ -186,8 +169,6 @@ struct ExportSheet: View {
         } else {
             return
         }
-        // The undo manager of the project window this sheet is on, which marks the document edited; the sheet's window
-        // has its own.
         let window = NSApp.keyWindow?.sheetParent
         _ = try? document.apply(
             change, to: id, by: .user, undoManager: window.flatMap(NSDocumentController.shared.document(for:))?.undoManager)
@@ -205,7 +186,6 @@ struct ExportSheet: View {
         }
     }
 
-    /// Asks where to put the file, or the folder for several, and writes them.
     private func export(_ interviews: [Interview]) {
         let (format, timestamps, rules, project) = (format, timestamps, rules, document.project)
         dismiss()
@@ -232,7 +212,6 @@ struct ExportSheet: View {
             let url = Self.unused(folder.appending(path: file.name))
             if write(file.transcript, to: url, format: format, timestamps: timestamps, rules: rules) { written.append(url) }
         }
-        // Finder shows the files under the names they got.
         if !written.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(written) }
     }
 
@@ -255,8 +234,6 @@ struct ExportSheet: View {
         guard format == .word else {
             return Data(Export.text(of: transcript, as: format, timestamps: timestamps, rules: rules).utf8)
         }
-        // A Word file in a font every copy of Word has, each speaker's line in bold above the text; under rules, each
-        // turn opens with its number and its speaker's label in bold. Word ignores the hanging indent AppKit writes.
         // ast-grep-ignore: fixed-font-size
         let body = NSFont(name: "Arial", size: 11) ?? .systemFont(ofSize: 11)
         let bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
@@ -308,7 +285,6 @@ struct ExportSheet: View {
         }
     }
 
-    /// "B03_Hoffmann.docx"
     static func fileName(of interview: Interview, as format: Export.Format) -> String {
         let title = interview.title.replacingOccurrences(of: "/", with: "-")
         switch format {
@@ -318,7 +294,6 @@ struct ExportSheet: View {
         }
     }
 
-    /// The URL, or the same name with a number where a file has it already, so exporting never overwrites.
     static func unused(_ url: URL) -> URL {
         var candidate = url, n = 2
         while FileManager.default.fileExists(atPath: candidate.path) {

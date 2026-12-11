@@ -34,15 +34,11 @@ from bench.interviews import MAX_CHUNK, MIN_CHUNK, norm, quietest, tokens, turns
 from bench.run import build_swift, command
 
 ZENODO = "https://zenodo.org/api/records/11081324/files/{}/content"
-# Visitor interviews with a recording and a transcript; K0L1 and xx2y have no recording, I8N5 no transcript and ZF9G's
-# transcript no speakers.
 ZENODO_VISITORS = ["1H7L", "3Y3Y", "4BGH", "6NL9", "A3F8", "B6H2", "C9R7", "D1K4", "E5Q6", "F2W9", "G7Y3", "H4T1"]
 ZENODO_VISITORS += ["J5U2", "TP4M", "XD6E", "ZZ4A"]
-# id: recording, transcript, speakers to rename.
 ZENODO_FILES = {
     **{v: (f"{v}.mp3", f"{v}_finished.txt", {}) for v in ZENODO_VISITORS},
     "D1K4": ("D1K4.mp3", "D1K4_Finished.txt", {}),
-    # The interviewer is "I", later "CG" and once "CH".
     "pratschke-hamos": (
         "Pratschke_Hamos_Interview.mp3",
         "KatjaPratschke_GustavHamos_Interview.txt",
@@ -65,9 +61,7 @@ WISMUT_ITEMS = [
 ]
 FORSCHERGEIST_VTT = "https://forschergeist.de/podcast/{}/?podlove_transcript=webvtt"
 FORSCHERGEIST_AUDIO = "https://media.metaebene.me/media/forschergeist/episodes/{}.mp3"
-# Two guests who are women and one who is a man; each episode has a few laughs tagged.
 FORSCHERGEIST = ["fg085-coronavirus-structural-task-force", "fg086-klugscheissen-im-fernsehen", "fg097-hacker-school"]
-
 
 def fetch(url, path):
     """Downloads url, a string or a request, to path once."""
@@ -79,7 +73,6 @@ def fetch(url, path):
             assert r.headers["Content-Length"] in (None, str(f.tell())), f"{path.name}: download incomplete"
         part.rename(path)
     return path
-
 
 def recording(url, path):
     """The recording at url as 16 kHz mono WAV at path, downloaded and decoded once."""
@@ -93,7 +86,6 @@ def recording(url, path):
         download.unlink()
     return path
 
-
 def draft(audio_path):
     """Parakeet's words for the recording, made once."""
     out = audio_path.with_suffix(".parakeet.json")
@@ -101,14 +93,12 @@ def draft(audio_path):
         subprocess.run(command("parakeet-v3", audio_path, "de", out), check=True, capture_output=True)
     return [w for w in json.loads(out.read_text())["words"] if norm(w["text"])]
 
-
 def pieces(toks, words, audio):
     """Token and time ranges of at most 5 minutes for the aligner, cut in pauses between two words in runs of at
     least three that the transcript and the draft share."""
     matcher = SequenceMatcher(None, [norm(t) for t in toks], [norm(w["text"]) for w in words], autojunk=False)
     blocks = [b for b in matcher.get_matching_blocks() if b.size >= 3]
     first, last = blocks[0], blocks[-1]
-    # Tokens before the first and after the last shared run get half a second each.
     start = max(0.0, words[first.b]["start"] - 1 - 0.5 * first.a)
     end = min(len(audio) / SR, words[last.b + last.size - 1]["end"] + 1 + 0.5 * (len(toks) - last.a - last.size))
     cuts, times = [0], [start]
@@ -126,7 +116,6 @@ def pieces(toks, words, audio):
             print(f"  {t0:.0f}-{t1:.0f} s has {i1 - i0} words: is some of it not transcribed?")
     return out
 
-
 def align(aligner, audio_path, lines):
     """The (start, end) of each token of the lines, aligned once."""
     toks = [t for _, text in lines for t in tokens(text)]
@@ -142,7 +131,6 @@ def align(aligner, audio_path, lines):
     cache.write_text(json.dumps({"tokens": toks, "times": times}, ensure_ascii=False))
     return times
 
-
 def build(set_names, file_id, audio_path, lines, aligner, rng):
     words = align(aligner, audio_path, lines)
     segments, events = turns_and_tags(lines, words)
@@ -155,32 +143,26 @@ def build(set_names, file_id, audio_path, lines, aligner, rng):
         out = phone(audio, rng) if set_name.endswith("-phone") else audio
         write_item(set_name, file_id, out, "de", segments, [], events=events)
 
-
 def start():
     build_swift()
-    # MLX keeps freed GPU buffers for reuse without limit, which swaps on a 16 GB Mac.
     mx.set_cache_limit(2**30)
     return ForcedAligner()
-
 
 def zenodo_lines(text, speakers):
     """(speaker, text) per turn of `I: 00:00:00,000 --> 00:00:02,000` blocks, with [tags] as (tags). A speaker's
     words inside another's turn, such as `[I: Alle drei]` or `[Einwurf GH: …]`, are a turn of their own."""
-    # Typed by hand: `00:0:53,000`, `00:09:16 --> 00:09:18,00`, `1H7L. 00:08:40.000`, `B6H2 00:09:48,000`.
     times = r"\d+:\d+:\d+(?:[.,]\d+)? ?--> ?\d+:\d+:\d+(?:[.,]\d+)?[^\n]*$"
     stamp = r"[:.]? ?" + times
-    # A block without a speaker continues the turn before it.
     text = re.sub(r"^" + times, "", text, flags=re.MULTILINE)
     turns = re.findall(r"^(\S+?)" + stamp + r"\n(.*?)(?=^\S+?" + stamp + r"|\Z)", text, re.MULTILINE | re.DOTALL)
     inner = re.compile(r"\[(?:Einwurf )?(" + "|".join({re.escape(s) for s, _ in turns}) + r"): ?([^\]]*)\]")
     lines = []
     for speaker, turn in turns:
-        parts = inner.split(turn)  # text, speaker, words, text, speaker, words, text, …
+        parts = inner.split(turn)
         lines.append((speaker, parts[0]))
         for i in range(1, len(parts), 3):
             lines += [(parts[i], parts[i + 1]), (speaker, parts[i + 2])]
     return [(speakers.get(s, s), re.sub(r"\[([^\]]*)\]", r"(\1)", t)) for s, t in lines if t.strip()]
-
 
 def wismut_lines(data):
     """(speaker, text) per paragraph of the transcript's HTML; a paragraph without a speaker continues the last.
@@ -195,7 +177,6 @@ def wismut_lines(data):
             lines.append((speaker, text))
     return lines
 
-
 def forschergeist_lines(vtt):
     """(speaker, text) per turn: consecutive cues of one speaker, with /tags/ as (tags)."""
     cues = re.findall(r"^<v ([^>]+)>(.*)$", vtt, re.MULTILINE)
@@ -209,7 +190,6 @@ def forschergeist_lines(vtt):
             lines.append((speaker, text))
     return lines
 
-
 def zenodo_vr(rng):
     if not missing("de-zenodo-vr"):
         return
@@ -218,7 +198,6 @@ def zenodo_vr(rng):
         audio_path = recording(ZENODO.format(urllib.parse.quote(audio)), raw / f"{file_id}.wav")
         text = fetch(ZENODO.format(urllib.parse.quote(transcript)), raw / f"{file_id}.txt").read_text("utf-8-sig")
         build(["de-zenodo-vr"], file_id, audio_path, zenodo_lines(text, speakers), aligner, rng)
-
 
 def wismut(rng):
     if not missing("de-wismut", "de-wismut-phone"):
@@ -233,7 +212,6 @@ def wismut(rng):
         lines = wismut_lines(item["transcript"]["data"])
         build(["de-wismut", "de-wismut-phone"], file_id, audio_path, lines, aligner, rng)
 
-
 def forschergeist(rng):
     if not missing("de-forschergeist"):
         return
@@ -243,7 +221,6 @@ def forschergeist(rng):
         audio_path = recording(FORSCHERGEIST_AUDIO.format(slug), raw / f"{file_id}.wav")
         vtt = fetch(FORSCHERGEIST_VTT.format(slug), raw / f"{file_id}.vtt").read_text()
         build(["de-forschergeist"], file_id, audio_path, forschergeist_lines(vtt), aligner, rng)
-
 
 def public_sample(rng):
     """Wismut 9 min from 40 % into each recording, Zenodo 3.5 min from 30 %, Forschergeist 10 min from 40 %. The

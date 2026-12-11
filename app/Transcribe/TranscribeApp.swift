@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 import TranscribeKit
 
-/// The app's repository on GitHub, for issues and releases.
 let repository = "janishahn/rigo"
 
 struct TranscribeApp: App {
@@ -38,8 +37,6 @@ struct TranscribeApp: App {
                 Link("Report an Issue…", destination: URL(string: "https://github.com/\(repository)/issues")!)
             }
         }
-        // Instead of an open panel, the app shows a window of its own when no project is open: at launch, and when the
-        // last project closes.
         Window("Welcome to Rigo", id: StartView.id) {
             StartView()
         }
@@ -59,18 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AgentServer.start()
         AgentCommand.repair()
-        // A development build shares the folder with the installed app, which may use other commits: one of them
-        // sweeping at each launch would delete the other's models, to download them again.
         #if !DEBUG
         Task.detached(priority: .background) { Pipeline.removeOtherModelVersions() }
         #endif
         Task { await Transcriber.removeSwitchedOffModels() }
-        // Started by an agent, the app may have no one in front of it.
         if !UserDefaults.standard.bool(forKey: Agent.launchedKey) { Updater.shared.start() }
     }
 
-    /// Quitting stops the projects the user closed while they transcribe, so it asks first. Relaunching for an update
-    /// asked already (`Updater.update`), and replaces the app.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if Updater.shared.relaunching != nil {
             do { try Updater.shared.install() } catch { return .terminateCancel }
@@ -80,7 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return Self.confirmStopping(Array(closed), relaunch: false) ? .terminateNow : .terminateCancel
     }
 
-    /// Asks whether to stop the projects that transcribe; true when there are none or the user agrees.
     static func confirmStopping(_ projects: [OpenProjects.Window], relaunch: Bool) -> Bool {
         guard !projects.isEmpty else { return true }
         let alert = NSAlert()
@@ -96,12 +87,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         AgentServer.stop()
-        // The projects open in windows open again with the new version, and go on transcribing.
         Updater.shared.relaunch()
     }
 }
 
-/// Settings, in one pane: there are few of them.
 struct SettingsView: View {
     var body: some View {
         Form {
@@ -120,7 +109,6 @@ private struct TranscriptionSettings: View {
     @AppStorage(Transcriber.smoothKey) private var smooth = false
 
     var body: some View {
-        // How long the smoothing takes per hour of recording.
         let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
         Section("Transcription") {
             Toggle(isOn: $cleanup) {
@@ -151,7 +139,6 @@ private struct UpdateSettings: View {
                 }
             } else {
                 LabeledContent {
-                    // The button keeps its place while the check runs, so the row keeps its height.
                     let checking = updater.state == .checking || updater.state == .unchecked
                     Button("Check Now") { Task { await updater.check() } }
                         .opacity(checking ? 0 : 1)
@@ -166,13 +153,11 @@ private struct UpdateSettings: View {
             }
             Toggle("Download updates automatically", isOn: $automatic)
         }
-        // Opened while nothing has checked yet, as when an agent started the app.
         .task { if updater.state == .unchecked { await updater.check() } }
         .onChange(of: automatic) { updater.automaticChanged() }
     }
 }
 
-/// Installs or removes the `rigo` command (`AgentCommand`).
 struct AgentCommandRow: View {
     @State private var state = AgentCommand.state
     @State private var problem: String?
@@ -222,17 +207,11 @@ struct AgentCommandRow: View {
 }
 
 extension FocusedValues {
-    /// The front window's transcript editor, when it shows a transcript.
     @Entry var editor: EditorModel?
-    /// Asks the front window for recordings to add.
     @Entry var addRecording: AddRecordingAction?
-    /// Asks the front window to export the open transcript.
     @Entry var export: ExportAction?
-    /// The history of the interview the front window shows.
     @Entry var history: HistoryActions?
-    /// Shows the front window's search.
     @Entry var findInProject: FindInProjectAction?
-    /// Set while a text field has the keyboard, whose typing Undo and Redo then take back.
     @Entry var textField: Bool?
 }
 
@@ -242,8 +221,6 @@ struct HistoryActions {
     let undoManager: UndoManager?
 }
 
-/// Undo and Redo take back the changes of the interview the window shows, from its history in the document
-/// (`Edits`); in a text field, its typing.
 struct UndoCommands: View {
     @FocusedValue(\.history) private var focusedHistory
     @FocusedValue(\.textField) private var textField
@@ -261,7 +238,6 @@ struct UndoCommands: View {
     }
 
     private func act(redo: Bool) {
-        // The keyboard decides, as a popover's text field still counts as focused for a moment after the popover closed.
         if let history = focusedHistory, (NSApp.keyWindow?.firstResponder as? NSTextView)?.isFieldEditor != true {
             history.document.undo(history.id, redo: redo, undoManager: history.undoManager)
         } else {
@@ -292,7 +268,6 @@ struct AddRecordingButton: View {
     }
 }
 
-/// Export is Shift-Command-E: Command-E is Use Selection for Find.
 struct ExportButton: View {
     @FocusedValue(\.export) private var export
 
@@ -312,7 +287,6 @@ struct LocateRecordingButton: View {
     }
 }
 
-/// Find, without Jump to Selection: its Command-J skips back in the recording here.
 struct FindCommands: View {
     @FocusedValue(\.findInProject) private var findInProject
 
@@ -363,7 +337,6 @@ struct ReviewCommands: View {
     }
 }
 
-/// Play/Pause is Escape or Command-K, and skipping Command-J and Command-L: no shortcut types or deletes text.
 struct PlaybackCommands: View {
     @FocusedValue(\.editor) private var editor
 

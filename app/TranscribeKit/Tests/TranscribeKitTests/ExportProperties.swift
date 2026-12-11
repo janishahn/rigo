@@ -2,8 +2,6 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// Subtitles of randomly edited transcripts: each within about 70 characters and 5.5 seconds, the last word
-/// excepted, which may cross either; a sentence's end ends one; and the times run forward.
 @Suite struct ExportProperties {
     static let filler = ["und", "dann", "haben", "wir", "im", "Schacht", "gearbeitet", "Kombinat", "ja", "so"]
 
@@ -14,7 +12,6 @@ import TranscribeKit
         var seen = Seen()
         for _ in 0..<20 {
             if r.chance(0.3), let t = state.transcript, let p = r.pick(t.paragraphs) {
-                // A long stretch without a sentence's end, so the length and time limits split it.
                 let words = (0..<Int.random(in: 5...40, using: &r)).map { _ in r.pick(Self.filler)! }
                 try? state.apply(.text([.init(words: p.words, text: words.joined(separator: " "))]))
             } else {
@@ -23,7 +20,6 @@ import TranscribeKit
         }
         let t = try #require(state.transcript)
         let srt = Export.text(of: t, as: .subtitles, timestamps: .none, rules: nil)
-        // The words in order, as the cues are made of them; a paragraph's first cue starts with its speaker's name.
         let paragraphs = Export.paragraphs(of: t, rules: nil)
         var words = paragraphs.flatMap(\.words)[...]
         var speakers: [Int: String] = [:]
@@ -54,7 +50,6 @@ import TranscribeKit
                 try #require(!words.isEmpty && cue.map(\.text).joined(separator: " ").count < text.count, "seed \(seed): \(block)")
                 cue.append(words.removeFirst())
             }
-            // The times written are the words' own: from the first word's start to the last end, at least 0.8 s.
             #expect(abs(times[0] - cue[0].start) < 0.001, "seed \(seed): start of \(block)")
             #expect(abs(times[1] - max(cue.map(\.end).max()!, cue[0].start + 0.8)) < 0.001, "seed \(seed): end of \(block)")
             let first = cue.dropLast()
@@ -63,19 +58,15 @@ import TranscribeKit
             #expect(!first.contains { $0.text.last.map(".?!".contains) == true }, "seed \(seed): a sentence ends inside \(block)")
         }
         #expect(words.isEmpty, "seed \(seed): words left out of the subtitles")
-        // And they read as the paragraphs' text does, laughter tags with who laughed included. That text is made apart
-        // from the words the cues are cut from.
         let cues = texts
         let text = paragraphs.map(\.text).joined(separator: " ")
         #expect(cues.joined(separator: " ").split(separator: " ") == text.split(separator: " "),
             "seed \(seed): the subtitles do not read as their paragraphs: \(cues)")
-        // And, without the tags, which name speakers by number here, as the transcript reads in the window.
         let untagged = { (text: String) in text.replacing(/\([^()]*\)/, with: "").split(separator: " ") }
         #expect(untagged(cues.joined(separator: " ")) == untagged(t.readings().joined(separator: " ")),
             "seed \(seed): the subtitles do not read as the window: \(cues)")
     }
 
-    /// 01:02:03,456 in seconds; nil if it is not written so.
     static func seconds(_ time: String) -> Double? {
         guard let m = time.wholeMatch(of: /(\d{2}):(\d{2}):(\d{2}),(\d{3})/) else { return nil }
         return Double(m.1)! * 3600 + Double(m.2)! * 60 + Double(m.3)! + Double(m.4)! / 1000

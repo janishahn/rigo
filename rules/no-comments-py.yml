@@ -1,0 +1,17 @@
+id: no-comments-py
+language: python
+files:
+  - bench/**/*.py
+  - tools/**/*.py
+ignores:
+  - "**/.venv/**"
+  - vendor/**
+severity: error
+message: Python code carries no comments.
+note: >-
+  Put the knowledge in a name, a type, a test, or a lint rule message. Only tool
+  directives stay: noqa, type/ty ignores, ast-grep-ignore, fmt, pragma, encoding, and shebang.
+rule:
+  kind: comment
+  not:
+    regex: '^#(!|\s*(noqa\b|type:\s*ignore|ty:\s*ignore|ast-grep-ignore\b|fmt:\s*(off|on|skip)\b|pragma\b|-\*-.*coding|(vim:.*)?coding[:=]))'

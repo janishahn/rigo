@@ -4,7 +4,6 @@ import Synchronization
 import TranscribeKit
 
 extension CLI {
-    // MARK: Changing projects, in the app
 
     static func file(_ path: String) -> URL {
         URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
@@ -16,7 +15,6 @@ extension CLI {
         return url
     }
 
-    /// Changes go to projects only: the app cannot save them in a transcript from an earlier version.
     static func refuseOldTranscript(_ url: URL) throws {
         guard url.pathExtension == "transcript" else { return }
         throw Failure(
@@ -70,8 +68,6 @@ extension CLI {
         }
         let reply = try change(request, of: url)
         if let shown {
-            // macOS lets an app come in front of the one the user works in when it is opened, as from the Dock, and not
-            // when it asks itself.
             final class Outcome: Sendable {
                 let error = Mutex<String?>(nil)
             }
@@ -93,7 +89,6 @@ extension CLI {
         } else if !invocation.json {
             print("The project is open in the app.")
         }
-        // Opening it went well, whatever happened to its interviews before.
         try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
     }
 
@@ -138,8 +133,6 @@ extension CLI {
         }
     }
 
-    /// Waits until the interviews, all of the project's when nil, are transcribed or failed. Says on standard error how
-    /// far each is: when a step begins, and every half minute.
     static func waitFor(_ url: URL, interviews ids: Set<String>?, timeout: Double?) throws -> [Agent.InterviewStatus] {
         let started = Date.now
         var said: [String: (step: String, at: Date)] = [:]
@@ -153,7 +146,6 @@ extension CLI {
             }
             var interviews = project?.interviews ?? []
             if project == nil {
-                // The window closed, or the app quit: the file says how far each interview got.
                 let file = try load(url.path).project
                 interviews = file.interviews.map { interview in
                     Agent.InterviewStatus(
@@ -174,7 +166,6 @@ extension CLI {
             let going = watched.filter { $0.state == "waiting" || $0.state == "working" }
             if going.isEmpty { return watched }
             guard project != nil else {
-                // Only the project's window transcribes.
                 throw Failure(
                     code: 1,
                     message: "The project is not open in the app, so nothing transcribes "
@@ -196,13 +187,11 @@ extension CLI {
         }
     }
 
-    /// An interview's row in the sidebar in words: its line, the step's percent and the words left to check.
     static func sidebar(_ interview: Agent.InterviewStatus) -> String {
         "“\(interview.sidebar)”" + (interview.percent.map { " at \($0)" } ?? "")
             + (interview.toCheck.map { ", \($0) words to check" } ?? "")
     }
 
-    /// Prints interviews as the sidebar shows them; fails when one failed or a file could not be read.
     static func report(
         _ interviews: [Agent.InterviewStatus], of url: URL, unreadable: [String] = [], json: Bool, failedIsError: Bool = true
     ) throws {

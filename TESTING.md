@@ -29,7 +29,8 @@ commands.
    complexity and refuses skipped tests. ast-grep (`sgconfig.yml`, `rules/`, with examples in `rule-tests/`) keeps
    the network to the files above, writes of the recognized words out of the edit model and `sleep` out of the UI
    tests, and keeps the windows to `app/DESIGN.md`: Title Case, the spacing scale, colours in `Palette`, text styles,
-   help on icon-only buttons and no "·" between facts; outside TranscribeKit the compiler refuses to write the recognized words.
+   help on icon-only buttons, no "·" between facts and no code comments in Swift or Python (`no-comments-swift`,
+   `no-comments-py`; only tool directives stay); outside TranscribeKit the compiler refuses to write the recognized words.
    `tools/check_localization.py` checks that every translatable `.xcstrings` entry has a German translation with matching
    placeholders and no stale keys. Ruff checks `bench` and `tools`.
 2. **`TranscribeKitTests`** (`swift test` in `app/TranscribeKit`), on every change: the edit model, the stored

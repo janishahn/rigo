@@ -2,22 +2,15 @@ import CryptoKit
 import Foundation
 import Synchronization
 
-/// The judge's files: the tensors of Parakeet Ultra it needs (36 MB of its 1.3 GB weights, 72 MB once in fp32), from
-/// Moondream's weights on Hugging Face, and the tokenizer, which Ultra has from v3, from v3's MLX conversion; each at
-/// a fixed commit, which the thresholds were measured with. They download the first time, into Application Support.
 enum JudgeFiles {
     static let commit = "73175eb7aeb0d82f1e2a6b53b3aabc10a90bcd0b"
     static let source = URL(string: "https://huggingface.co/moondream/parakeet-ultra/resolve/\(commit)/model.safetensors")!
     static let tokenizerSource = URL(
         string: "https://huggingface.co/mlx-community/parakeet-tdt-0.6b-v3/resolve/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15/tokenizer.model")!
     static let directory = URL.applicationSupportDirectory.appending(path: "Rigo/Judge/\(commit)/")
-    /// Only the judge's tensors, in fp32 and with the names of Parakeet's MLX weights, as safetensors.
     static let weights = directory.appending(path: "judge.safetensors")
     static let tokenizer = directory.appending(path: "tokenizer.model")
-    /// The tokenizer's SHA-256, as Hugging Face lists it, so a wrong download is never parsed.
     static let tokenizerSHA256 = "eacec2b0a77f336d4a2ca4a25a7047575d3c2b74de47e997f4c205126ed3135e"
-    /// The tensors of Ultra's weights each of the judge's tensors (`JudgeModel.tensors`) is made of, in fp16 or fp32:
-    /// one, or the LSTM's two biases, which the judge adds up.
     static let sources: [String: [String]] = {
         let lstm = "decoder.prediction.dec_rnn.lstm."
         return [
@@ -37,8 +30,6 @@ enum JudgeFiles {
         [weights, tokenizer].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    /// Downloads the files that are missing, reporting the fraction of the weights done. A file is written only when
-    /// it is complete, so a download that stops starts that file again the next time.
     static func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         progress(0)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -57,8 +48,6 @@ enum JudgeFiles {
         }
     }
 
-    /// Reads the tensors the judge's are made of from Ultra's safetensors with range requests: its header, then each
-    /// run of adjacent tensors needed. Writes the judge's in fp32.
     private static func downloadWeights(progress: @escaping @Sendable (Double) -> Void) async throws {
         let length = try await bytes(0..<8, of: source)
         let headerLength = Int(length.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(as: UInt64.self)) })
@@ -102,8 +91,6 @@ enum JudgeFiles {
         try SafeTensors.file(tensors, data: data).write(to: weights, options: .atomic)
     }
 
-    /// The values of fp16 bytes. Intel Macs have no Float16; the app is built for Apple Silicon only, and this lets
-    /// its package compile for Intel too, which Xcode's Release build does.
     private static func halves(_ bytes: Data) -> [Float] {
         #if arch(arm64)
         copied(bytes, as: Float16.self).map { Float($0) }
@@ -112,7 +99,6 @@ enum JudgeFiles {
         #endif
     }
 
-    /// The values of the bytes, which need not be aligned for them.
     private static func copied<T>(_ bytes: Data, as type: T.Type) -> [T] {
         let count = bytes.count / MemoryLayout<T>.size
         return [T](unsafeUninitializedCapacity: count) { buffer, initialized in
@@ -121,8 +107,6 @@ enum JudgeFiles {
         }
     }
 
-    /// Bytes `range` of the file at `url`. `received` gets the number of bytes received so far as they arrive, which
-    /// the async URLSession methods do not report.
     static func bytes(_ range: Range<Int>, of url: URL, received: @escaping @Sendable (Int) -> Void = { _ in })
         async throws -> Data
     {
@@ -141,8 +125,6 @@ enum JudgeFiles {
         return data
     }
 
-    /// Collects a data task's bytes and resumes the download that waits for them when the task completes. A task
-    /// cancelled before it starts completes at once, before anything waits.
     private final class Receiver: NSObject, URLSessionDataDelegate, Sendable {
         private let received: @Sendable (Int) -> Void
         private let state = Mutex<
@@ -178,7 +160,6 @@ enum JudgeFiles {
         }
     }
 
-    /// The judge's model and tokenizer from the downloaded files.
     static func load() throws -> (model: JudgeModel, tokenizer: SentencePiece) {
         let loaded = (try JudgeModel(weights: weights), try SentencePiece(model: tokenizer))
         try Task.checkCancellation()
@@ -186,8 +167,6 @@ enum JudgeFiles {
     }
 }
 
-/// A safetensors header: after 8 bytes of length, JSON with each tensor's dtype, shape and byte range in the data
-/// that follows.
 struct SafeTensors {
     struct Tensor: Codable {
         let dtype: String
@@ -201,11 +180,9 @@ struct SafeTensors {
     }
 
     let tensors: [String: Tensor]
-    /// Where the data starts in the file.
     let dataStart: Int
     private let url: URL
 
-    /// Reads the header from the start of a file, which has at least the length and the header.
     init(_ start: Data, url: URL) throws {
         self.url = url
         guard start.count >= 8 else { throw JudgeError.badFile(url) }
@@ -215,8 +192,6 @@ struct SafeTensors {
         dataStart = 8 + length
     }
 
-    /// Whether each of the tensors is there with its shape, in one of the `dtypes`, given with their sizes in bytes;
-    /// the ranges of the others are not used.
     func check(_ shapes: [String: [Int]], dtypes: [String: Int] = ["F32": 4]) throws {
         for (name, shape) in shapes {
             guard let tensor = tensors[name], let size = dtypes[tensor.dtype], tensor.shape == shape,
@@ -226,14 +201,11 @@ struct SafeTensors {
         }
     }
 
-    /// A checked tensor's bytes in the file.
     func range(of name: String) -> Range<Int> {
         let offsets = tensors[name]!.offsets
         return dataStart + offsets[0]..<dataStart + offsets[1]
     }
 
-    /// A safetensors file of the tensors with their data. The header is padded with spaces so the data starts at a
-    /// multiple of 8 bytes, as the format recommends, and fp32 values can be read in place.
     static func file(_ tensors: [String: Tensor], data: Data) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

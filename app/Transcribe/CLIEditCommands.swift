@@ -3,16 +3,13 @@ import AppKit
 import TranscribeKit
 
 extension CLI {
-    // MARK: Editing, in the app
 
-    /// The project, interview and transcript a change is for, as the app has them.
     static func target(_ invocation: Invocation) throws -> (loaded: Loaded, interview: Interview, transcript: Transcript) {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         return (loaded, interview, try transcript(of: interview, in: loaded.project))
     }
 
-    /// Has the app make a change as the agent's, and says what it did and where the user sees it.
     @discardableResult
     static func make(_ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation) throws -> Agent.Changed {
         try refuseOldTranscript(loaded.url)
@@ -62,13 +59,10 @@ extension CLI {
         }
     }
 
-    /// Recognized words by a paragraph's address or their own (`Transcript.words(at:)`).
     static func words(at place: String, in transcript: Transcript) throws -> (words: Range<Int>, paragraph: Bool) {
         do { return try transcript.words(at: place) } catch { throw Failure(error) }
     }
 
-    /// A place in a transcript, by a paragraph's address, its recognized words' or a mark's, and when it is in the
-    /// recording.
     static func place(_ address: String, in transcript: Transcript) throws -> (
         words: Range<Int>?, mark: String?, start: TimeInterval, end: TimeInterval
     ) {
@@ -76,7 +70,6 @@ extension CLI {
             let words = try words(at: address, in: transcript).words
             return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
         }
-        // A smoothing change held back or taken back has no mark: it is where the words it would replace are.
         let name = { (w: Range<Int>) in "r" + (w.count == 1 ? "\(w.lowerBound)" : "\(w.lowerBound)-\(w.upperBound - 1)") }
         if let words = transcript.smoothing?.changes.first(where: { $0.state != .applied && name($0.words) == address })?.words {
             return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
@@ -85,24 +78,20 @@ extension CLI {
             throw Failure.notFound(
                 "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (s24).")
         }
-        // A smoothing change that left words out has no tokens: it is where the words it replaced were.
         if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words {
             return (nil, address, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
         }
         return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
     }
 
-    /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
     static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {
         do { return try transcript.speaker(named: name, new: new) } catch { throw Failure(error) }
     }
 
-    /// A laugh by its address (l83.4).
     static func laugh(_ address: String, in transcript: Transcript) throws -> Transcript.Laugh {
         do { return try transcript.laugh(at: address) } catch { throw Failure(error) }
     }
 
-    /// Who laughed, by `--who`.
     static func laughers(_ invocation: Invocation, in transcript: Transcript, default fallback: [Int]) throws -> [Int] {
         switch invocation.values["--who"] {
         case nil: return fallback
@@ -117,7 +106,6 @@ extension CLI {
         let (loaded, interview, transcript) = try target(invocation)
         let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
         let text = invocation.arguments[3]
-        // Text copied from `transcript show` has the laughter tags, which would then stand in it twice.
         if let tag = transcript.laughterTag(in: text, at: words) {
             throw Failure.usage(
                 "The text has the laughter tag “\(tag)”: give it without, as laughter stays where it is. The `laugh` commands change it.")
@@ -183,7 +171,6 @@ extension CLI {
     static func assignSpeaker(_ invocation: Invocation) throws {
         let (loaded, interview, transcript) = try target(invocation)
         let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
-        // A new speaker is the app's to number, when it makes the change.
         let speaker = try speaker(invocation.arguments[3], in: transcript, new: true)
         try make(
             .assign(words, to: speaker < transcript.speakerCount ? speaker : nil, paragraph: paragraph), of: interview, in: loaded,
@@ -196,7 +183,6 @@ extension CLI {
         guard place.first == "w", let word = Int(place.dropFirst()), transcript.words.indices.contains(word),
             let paragraph = transcript.paragraphs.first(where: { $0.words.contains(word) })
         else { throw Failure.usage("Laughter goes after a word, such as w24, not “\(place)”.") }
-        // After the word, by its speaker until said otherwise, as the window adds it.
         let end = transcript.words[word].end
         let speakers = try laughers(invocation, in: transcript, default: [paragraph.speaker])
         try make(.laugh(old: nil, new: Transcript.Laugh(start: end, end: end, speakers: speakers)), of: interview, in: loaded, invocation)
@@ -261,7 +247,6 @@ extension CLI {
         try report(reply.project?.interviews ?? [], of: url, json: false, failedIsError: false)
     }
 
-    /// Asks the app about a project its window has open, without starting it: a history lives in the window.
     static func askOpen(_ request: Agent.Request) throws -> Agent.Reply {
         switch ask(request) {
         case .reply(let reply): return reply
@@ -360,10 +345,8 @@ extension CLI {
                 throw Failure.usage("\(address) takes no time in the recording; give --context, such as 1, to hear around it.")
             }
             let buffer = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: count)!
-            // AVAudioFile's length is an estimate for AAC and MP3, so reading the last frames can fail.
             do { try source.read(into: buffer, frameCount: count) } catch { if buffer.frameLength == 0 { throw error } }
             end = start + Double(buffer.frameLength) / rate
-            // Written beside the file, then put in its place, so a failure leaves a file to replace as it was.
             let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             let written = folder.appending(path: url.lastPathComponent)
@@ -404,7 +387,6 @@ extension CLI {
     }
 
     static func export(_ invocation: Invocation) throws {
-        // A dash writes text or subtitles to standard output.
         let destination = invocation.arguments[2]
         func value<T: RawRepresentable<String> & CaseIterable>(_ option: String, _ fallback: T) throws -> T {
             guard let given = invocation.values[option] else { return fallback }

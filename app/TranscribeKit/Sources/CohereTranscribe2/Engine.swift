@@ -6,7 +6,6 @@ public enum CohereTranscribe2Error: Error {
     case badConfig(String)
     case missingWeight(String)
     case notAnMLProgram(URL)
-    /// Core ML would run `operations` of the model's operations off the Neural Engine.
     case notOnNeuralEngine(URL, operations: Int)
     case missingOutput(String)
     case unexpectedInput(String)
@@ -16,16 +15,11 @@ public enum CohereTranscribe2Error: Error {
     case tooFewFramesForCTC
     case noBoundaryPlacement
     case unsupportedLanguage(String)
-    /// `scores` needs a transcription that kept its encoder output.
     case noEncoderOutputKept
-    /// `transcribe` after `releaseEncoder`.
     case encoderReleased
     case noSuchWindow(Int)
 }
 
-/// Cohere Transcribe 2 (Nano or 2B): the encoder on the Neural Engine, the decoder on the GPU in MLX, the word times
-/// from the encoder's timestamp heads, as mlx-audio's `cohere_asr_v2` computes them; the encoder's float16 and
-/// MLX's kernels change close calls. Use it from one task at a time.
 public final class Engine {
     public enum Mode: String, Sendable {
         case verbatim, clean
@@ -35,8 +29,6 @@ public final class Engine {
         "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
     ]
 
-    /// Our Core ML conversion of an encoder: compiled models of its blocks in order, and the factor its word timestamp
-    /// logits were scaled down by to stay inside float16.
     public struct EncoderFiles: Sendable {
         public let chunks: [URL]
         public let ctcScale: Float
@@ -50,7 +42,6 @@ public final class Engine {
             EncoderFiles(chunks: [directory.appendingPathComponent("nano_fp16.mlmodelc")], ctcScale: 1)
         }
 
-        /// The 2B in four chunks of 12 blocks: a larger chunk falls back to the CPU.
         public static func twoB(in directory: URL) -> EncoderFiles {
             EncoderFiles(
                 chunks: ["2b_c0_0-12", "2b_c1_12-24", "2b_c2_24-36", "2b_c3_36-48"].map {
@@ -63,7 +54,6 @@ public final class Engine {
         public let text: String
         public let start: Double
         public let end: Double
-        /// The lowest probability of the word's tokens; nil where the transcript's words and the tokens' didn't match.
         public let confidence: Float?
     }
 
@@ -73,8 +63,6 @@ public final class Engine {
         public let tokens: [Int]
     }
 
-    /// Seconds each stage was busy. The front end and the encoder run while the decoder runs when pipelined;
-    /// `encoderWait` is the time the decoder waited for them.
     public struct Timings: Sendable {
         public var frontend = 0.0, encoder = 0.0, decoder = 0.0, alignment = 0.0, encoderWait = 0.0
 
@@ -93,11 +81,6 @@ public final class Engine {
     private let eos: Int
     private let startToken: Int
 
-    /// `checkpoint` is the model's Hugging Face folder (`config.json`, `decoder.safetensors`, `tokenizer.json`), of which
-    /// the decoder and the tokenizer are read. `decoderBits` quantizes the decoder (8 or 4); nil keeps bfloat16.
-    /// `checkingPlacement` throws `notOnNeuralEngine` if Core ML would run any of the encoder off the Neural Engine.
-    /// The check compiles each chunk a second time (12-15 s for a 2B chunk on the M3), so it runs once per model file,
-    /// OS build and Mac model, remembered in the user defaults.
     public init(
         encoder files: EncoderFiles, checkpoint: URL, decoderBits: Int? = nil, checkingPlacement: Bool = true
     ) async throws {
@@ -113,11 +96,8 @@ public final class Engine {
             chunks: files.chunks, ctcScale: files.ctcScale, checkingPlacement: checkingPlacement)
     }
 
-    /// The encoder output of the windows the last transcription or `keepEncoderOutput` kept, by window, for
-    /// `scores`.
     private var kept: (prompt: [Int], windows: [Int: (memory: [Float16], rows: Int, frames: Int)])?
 
-    /// The windows `transcribe` cuts the samples into, without their tokens.
     public static func windows(of samples: [Float]) -> [Window] {
         Frontend.windows(samples).map {
             Window(
@@ -126,7 +106,6 @@ public final class Engine {
         }
     }
 
-    /// The decoder's prompt for a language (nil: detected) and mode.
     private func prompt(language: String?, mode: Mode) throws -> [Int] {
         let languageToken: Int
         if let language {
@@ -142,8 +121,6 @@ public final class Engine {
             .compactMap(tokenizer.id) + [languageToken]
     }
 
-    /// Keeps the encoder output of `windows` (indices into `windows(of: samples)`) for `scores`, as a transcription in
-    /// `language` and `mode` that kept it would, without transcribing.
     public func keepEncoderOutput(
         of samples: [Float], windows: some Sequence<Int>, language: String?, mode: Mode
     ) async throws {
@@ -158,10 +135,6 @@ public final class Engine {
         }
     }
 
-    /// The words of 16 kHz mono samples. `language` nil lets the model detect it. Windows are decoded `batchSize`
-    /// at a time; with `pipelined`, the Neural Engine encodes the next batch while the GPU decodes one. `progress`
-    /// gets the fraction of windows decoded after each batch. `keepingEncoderOutput` keeps each window's encoder
-    /// output (about 0.9 MB) for `scores` until `releaseEncoderOutput` or the next transcription.
     public func transcribe(
         _ samples: [Float], language: String?, mode: Mode, batchSize: Int = 16, pipelined: Bool = true,
         keepingEncoderOutput: Bool = false, progress: @Sendable (Double) -> Void = { _ in }
@@ -178,7 +151,6 @@ public final class Engine {
         }
         let ranges = Frontend.windows(samples)
         guard let encoder else { throw CohereTranscribe2Error.encoderReleased }
-        // The front end runs on the CPU, so it goes with the encoder, off the decoder's task.
         @Sendable func encode(_ window: Int, into times: inout (frontend: Duration, encoder: Duration)) async throws
             -> Encoder.Output
         {
@@ -191,8 +163,6 @@ public final class Engine {
             times.encoder += ContinuousClock.now - featured
             return output
         }
-        // Pipelined, the encoder runs up to a batch ahead (its CTC logits take 13 MB a window). The decoder waits for
-        // full batches: taking the windows encoded by the time it is free made smaller batches, slower in all.
         let queue = EncodedWindows(capacity: batchSize)
         let producer = Task {
             var times = (frontend: Duration.zero, encoder: Duration.zero)
@@ -251,7 +221,6 @@ public final class Engine {
                 let text = Self.stripped(tokenizer.decode(sequence.tokens))
                 let offset = Double(range.lowerBound) / 16_000
                 let length = range.count / 160
-                // With the language detected, mlx-audio aligns text mostly in Chinese characters or kana as Chinese.
                 let alignmentLanguage = language ?? (Self.isChineseOrJapaneseScript(text) ? "zh" : "auto")
                 let timed =
                     text.isEmpty
@@ -281,26 +250,18 @@ public final class Engine {
         return Transcript(words: words, windows: windows, timings: timings)
     }
 
-    /// Frees the encoder's models, which hold most of the engine's memory on the Neural Engine; `scores` goes on
-    /// without them, and `transcribe` throws `encoderReleased`.
     public func releaseEncoder() {
         encoder = nil
     }
 
-    /// Frees the encoder output `transcribe` kept.
     public func releaseEncoderOutput() {
         kept = nil
     }
 
-    /// The token ids of a text (as the model writes it, without special tokens), for `scores`.
     public func encode(_ text: String) -> [Int] {
         tokenizer.encode(text)
     }
 
-    /// log P(tokens | prompt + prefix, window audio) for each job: the sum of the log-probabilities of `tokens`
-    /// teacher-forced after the prompt and `prefix`, on the encoder output of the window (an index into the
-    /// transcript's windows) that the last `transcribe(keepingEncoderOutput: true)` or `keepEncoderOutput` kept.
-    /// Batched 16 jobs at a time.
     public func scores(_ jobs: [(window: Int, prefix: [Int], tokens: [Int])]) throws -> [Double] {
         guard let kept else { throw CohereTranscribe2Error.noEncoderOutputKept }
         var result: [Double] = []
@@ -326,7 +287,6 @@ public final class Engine {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
-    /// Python's `str.strip()`.
     static func stripped(_ text: String) -> String {
         func isSpace(_ scalar: Unicode.Scalar) -> Bool {
             scalar.properties.isWhitespace || (0x1C...0x1F).contains(scalar.value)
@@ -338,7 +298,6 @@ public final class Engine {
         return String(scalars[first...last])
     }
 
-    /// mlx-audio's `_is_chinese_or_japanese_script`: most letters are CJK ideographs or kana.
     static func isChineseOrJapaneseScript(_ text: String) -> Bool {
         let ranges: [ClosedRange<UInt32>] = [
             0x4E00...0x9FFF, 0x3400...0x4DBF, 0x20000...0x2A6DF, 0x2A700...0x2B73F, 0x2B740...0x2B81F,
@@ -353,9 +312,6 @@ public final class Engine {
         return 2 * letters.filter { scalar in ranges.contains { $0.contains(scalar.value) } }.count > letters.count
     }
 
-    /// Each word's confidence: the words of the tokens (a piece starting with "▁" starts one) with the lowest
-    /// probability of their tokens, matched to the aligned words as Python's `difflib.SequenceMatcher` matches them;
-    /// a word in a replaced stretch gets the stretch's lowest.
     private func confidences(of words: [String], tokens: [Int], probabilities: [Float]) -> [Float?] {
         var tokenWords: [(text: String, confidence: Float)] = []
         for (token, probability) in zip(tokens, probabilities) {
@@ -381,8 +337,6 @@ public final class Engine {
     }
 }
 
-/// Encoded windows in order, between the encoder's task and the decoder's: `put` waits while `capacity` are waiting,
-/// `take` until the windows it takes are.
 private actor EncodedWindows {
     private let capacity: Int
     private var windows: [Encoder.Output] = []
@@ -403,7 +357,6 @@ private actor EncodedWindows {
         consumer = nil
     }
 
-    /// No more windows; `error` is thrown to `take` after the windows before it.
     func finish(_ error: (any Error)?) {
         failure = error
         ended = true
@@ -411,7 +364,6 @@ private actor EncodedWindows {
         consumer = nil
     }
 
-    /// Wakes the producer for good, once the consumer stops taking.
     func close() {
         ended = true
         windows = []
@@ -419,7 +371,6 @@ private actor EncodedWindows {
         producer = nil
     }
 
-    /// The next `count` windows, or the rest; empty once all were taken.
     func take(_ count: Int) async throws -> [Encoder.Output] {
         while windows.count < count, !ended { await withCheckedContinuation { consumer = $0 } }
         if windows.isEmpty, let failure { throw failure }
@@ -431,7 +382,6 @@ private actor EncodedWindows {
     }
 }
 
-/// Python's `difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()`.
 enum SequenceMatcher {
     enum Tag { case equal, replace, delete, insert }
 

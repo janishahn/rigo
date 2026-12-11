@@ -2,8 +2,6 @@ import AppKit
 import TranscribeKit
 
 extension Change {
-    /// What the change is called in the Edit menu. In German a noun, as macOS composes „%@ widerrufen“: where the
-    /// English name is also a button's or menu item's, it has a key of its own.
     func name(by actor: Actor) -> String {
         switch self {
         case .text: actor == .user ? String(localized: "Typing") : String(localized: "Edit Text")
@@ -33,17 +31,12 @@ extension Change {
     }
 }
 
-// MARK: Fix once
-
 extension Transcript {
-    /// The spell checker's language for the transcript; without one, corrections are not carried further.
     @MainActor
     var spellLanguage: String? {
         language.map(\.rawValue).flatMap { NSSpellChecker.shared.availableLanguages.contains($0) ? $0 : nil }
     }
 
-    /// The corrections carried further on (`laterCorrections(since:in:language:rejected:)`), as the system spell checker
-    /// judges the words.
     @MainActor
     func laterCorrections(since earlier: [Int: String], in visited: Range<Int>, language: String) -> [Change.Correction] {
         laterCorrections(since: earlier, in: visited, language: language) { word, language in
@@ -90,10 +83,6 @@ extension NSSpellChecker {
     }
 }
 
-// MARK: History
-
-/// Each interview's changes, in order, for undo and redo: one history per interview, which the window's Edit menu and
-/// `rigo undo` take back from the newest, whoever made them.
 extension EditHistory.Entry {
     var title: String {
         actor == .agent ? String(localized: "\(name) (Agent)") : name

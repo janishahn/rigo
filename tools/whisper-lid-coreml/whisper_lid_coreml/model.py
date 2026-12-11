@@ -15,8 +15,7 @@ SAMPLES = 480_000
 FFT = 400
 HOP = 160
 FRAMES = 3000
-CODES = list(LANGUAGES)[:99]  # the language tokens base was trained with, in token order
-
+CODES = list(LANGUAGES)[:99]
 
 def load():
     return (
@@ -25,7 +24,6 @@ def load():
         WhisperForConditionalGeneration.from_pretrained(REPO, revision=REVISION).eval(),
     )
 
-
 def attend(attention, heads, query, memory):
     """One query token over the encoder's frames; shapes are constants, as Core ML needs."""
     q = attention.q_proj(query).reshape(1, heads, 1, -1) * attention.scaling
@@ -33,7 +31,6 @@ def attend(attention, heads, query, memory):
     v = attention.v_proj(memory).reshape(1, -1, heads, attention.head_dim).transpose(1, 2)
     weights = (q @ k.transpose(-1, -2)).softmax(-1)
     return attention.out_proj((weights @ v).reshape(1, 1, -1))
-
 
 class Features(nn.Module):
     """WhisperFeatureExtractor's log-mel spectrogram (centered STFT, reflect padding, the last frame dropped)."""
@@ -44,7 +41,6 @@ class Features(nn.Module):
         k = torch.arange(FFT // 2 + 1, dtype=torch.float64)[:, None]
         window = torch.hann_window(FFT, dtype=torch.float64)
         angle = 2 * torch.pi * k * n / FFT
-        # The STFT as a strided convolution: rows are window × cos, then window × −sin, per frequency bin.
         self.register_buffer("dft", torch.cat([window * angle.cos(), -window * angle.sin()]).float()[:, None, :])
         self.register_buffer("mel", torch.from_numpy(extractor.mel_filters).float().T.contiguous())
 
@@ -56,7 +52,6 @@ class Features(nn.Module):
         log_spec = torch.clamp(self.mel @ power, min=1e-10).log10()
         log_spec = torch.maximum(log_spec, log_spec.amax(dim=(1, 2), keepdim=True) - 8.0)
         return (log_spec + 4.0) / 4.0
-
 
 class LanguageDetector(nn.Module):
     def __init__(self, tokenizer, whisper):
@@ -75,13 +70,11 @@ class LanguageDetector(nn.Module):
         memory = self.encoder(features).last_hidden_state
         h = self.start
         for layer in self.layers:
-            # One token attends only to itself: self-attention gives its value projection.
             h = h + layer.self_attn.out_proj(layer.self_attn.v_proj(layer.self_attn_layer_norm(h)))
             h = h + attend(layer.encoder_attn, self.heads, layer.encoder_attn_layer_norm(h), memory)
             h = h + layer.fc2(layer.activation_fn(layer.fc1(layer.final_layer_norm(h))))
         logits = self.norm(h)[:, 0] @ self.languages.T
         return logits.log_softmax(-1)
-
 
 def build():
     extractor, tokenizer, whisper = load()

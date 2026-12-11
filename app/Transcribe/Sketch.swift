@@ -1,14 +1,8 @@
 import SwiftUI
 import TranscribeKit
 
-/// The app's colours. Controls use the system's; these are for what the design draws: the page, the speakers and
-/// the marks.
 enum Palette {
-    /// The transcript's page: a warm off-white, a warm near-black in Dark Mode.
     static let paper = NSColor(light: 0xFAF9F6, dark: 0x1B1A18)
-    /// Speaker colours: terracotta, moss, plum, teal, rose and olive. Blue is left to the accent, so a speaker never
-    /// looks like a control.
-    /// As many as `Transcript.colorCount`.
     static let speakers: [NSColor] = [
         NSColor(light: 0xAB5C29, dark: 0xE0925A), NSColor(light: 0x437D59, dark: 0x7DBB8C),
         NSColor(light: 0x8A5AA0, dark: 0xB98BCD), NSColor(light: 0x2B7D7D, dark: 0x5DBABA),
@@ -19,8 +13,6 @@ enum Palette {
         String(localized: "Rose"), String(localized: "Olive"),
     ]
 
-    /// Colours for a new transcript's speakers: the palette in order, starting with the colour farthest in hue from
-    /// the system accent, so the first speaker never looks like the play button or the playhead.
     @MainActor
     static func colors(for count: Int) -> [Int?] {
         func hue(_ color: NSColor) -> CGFloat { color.usingColorSpace(.sRGB)?.hueComponent ?? 0 }
@@ -33,8 +25,6 @@ enum Palette {
         return (0..<count).map { ($0 + first) % speakers.count }
     }
 
-    /// A mark's ink, the same in the transcript and the Review list: words to check in graphite; changes, which only
-    /// Review underlines, in pencil.
     static func ink(_ kind: Mark.Kind) -> NSColor {
         switch kind {
         case .suggestion: .secondaryLabelColor
@@ -43,30 +33,19 @@ enum Palette {
     }
 }
 
-/// Padding and stack spacing, by role (DESIGN.md, Spacing).
 enum Space {
-    /// Between stacked lines of one item; a list row's vertical padding.
     static let xxs: CGFloat = 2
-    /// An icon and its label; a capsule's vertical padding.
     static let xs: CGFloat = 4
-    /// Between controls in a row and items in a small group.
     static let s: CGFloat = 8
-    /// A list row's horizontal padding, and the leading of a section label over the rows.
     static let row: CGFloat = 10
-    /// Between rows of a form or steps of a list.
     static let m: CGFloat = 12
-    /// The inset of a panel or popover.
     static let l: CGFloat = 16
-    /// The inset of a sheet or window; between groups in it.
     static let xl: CGFloat = 20
-    /// Between sections.
     static let xxl: CGFloat = 24
-    /// A page's outer margin.
     static let page: CGFloat = 40
 }
 
 extension NSColor {
-    /// A colour for light and dark appearances, from 0xRRGGBB values.
     convenience init(light: UInt32, dark: UInt32) {
         func color(_ rgb: UInt32) -> NSColor {
             NSColor(
@@ -79,9 +58,7 @@ extension NSColor {
     }
 }
 
-/// Shapes that look drawn by hand: every line wobbles a little, the same way each time.
 enum Sketch {
-    /// A deterministic wobble in -1...1 for a seed.
     static func wobble(_ seed: Int) -> CGFloat {
         var x = UInt64(bitPattern: Int64(seed)) &* 0x9E37_79B9_7F4A_7C15
         x ^= x >> 31
@@ -90,14 +67,11 @@ enum Sketch {
         return CGFloat(x % 2001) / 1000 - 1
     }
 
-    /// A smooth wobble of about ±1.5 pt along a line, the same for the same x and seed, so pieces of one line drawn
-    /// separately meet exactly.
     static func drift(_ x: CGFloat, seed: Int) -> CGFloat {
         let p = CGFloat(seed) * 1.37
         return 0.8 * sin(x / 23 + p) + 0.45 * sin(x / 9.7 + p * 2.1) + 0.22 * sin(x / 4.3 + p * 3.3)
     }
 
-    /// A pencil line from x0 to x1 around the height `middle`.
     static func line(from x0: CGFloat, to x1: CGFloat, middle: CGFloat, seed: Int) -> Path {
         Path { path in
             var x = x0
@@ -109,7 +83,6 @@ enum Sketch {
         }
     }
 
-    /// A line through the points, bent slightly between them like a pen stroke.
     static func stroke(through points: [CGPoint], seed: Int, bend: CGFloat = 1.5) -> Path {
         Path { path in
             guard let first = points.first else { return }
@@ -125,7 +98,6 @@ enum Sketch {
     }
 }
 
-/// A turn of a speaker, in seconds, for drawing a recording by who speaks when.
 struct SpeakerSpan: Equatable {
     var start: TimeInterval
     var end: TimeInterval
@@ -133,8 +105,6 @@ struct SpeakerSpan: Equatable {
 }
 
 extension Transcript {
-    /// Who speaks when, in the speakers' colours: the speaker model's turns, and over them the words the user gave to
-    /// another speaker. The first span at a time gives its colour, so the latest change goes first.
     var speakerSpans: [SpeakerSpan] {
         let span = { (start: TimeInterval, end: TimeInterval, speaker: Int) in
             SpeakerSpan(start: start, end: end, color: Color(nsColor: Palette.speakers[self.colorIndex(of: speaker)]))
@@ -145,17 +115,11 @@ extension Transcript {
     }
 }
 
-/// A recording on its way to a transcript: its waveform in faint pencil as far as it has been read, inked as far as
-/// the words are, and in the speakers' colours once they are known, wiping in from the left. Minute marks below.
 struct RecordingProgress: View {
-    /// The recording's loudness, nil while the window reads it.
     let levels: [Float]?
     let duration: TimeInterval
-    /// How much of the recording the transcription has read.
     let read: Double
-    /// How far the words are.
     let inked: Double
-    /// Who speaks when, once the speakers are known.
     let spans: [SpeakerSpan]
     @State private var wiped: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -163,7 +127,6 @@ struct RecordingProgress: View {
     static let height: CGFloat = 48
 
     var body: some View {
-        // Nothing while the recording is read: a flat placeholder would be drawn at full height.
         let levels = levels ?? []
         VStack(spacing: Space.xs) {
             ZStack(alignment: .topLeading) {
@@ -183,7 +146,6 @@ struct RecordingProgress: View {
         }
         .accessibilityHidden(true)
         .onChange(of: spans.isEmpty) { _, empty in
-            // The speakers' colours wipe in from the left when they become known here, not on a page opened after.
             guard !empty, !reduceMotion else { return }
             wiped = 0
             withAnimation(.easeOut(duration: 0.6)) { wiped = 1 }
@@ -191,17 +153,11 @@ struct RecordingProgress: View {
     }
 }
 
-/// The transcript to be, as a small page: a line for each stretch of the recording, as long as there is speech in it,
-/// in paragraphs that break where the recording is quietest. The lines are drawn as far as the words are; the stroke
-/// beside each paragraph takes the colour of whoever speaks most in it once the speakers are known, wiping in from
-/// the top; the words to check are dotted under their lines.
 struct PageOutline: View {
-    /// The recording's loudness, nil while the window reads it.
     let levels: [Float]?
     let duration: TimeInterval
     let inked: Double
     let spans: [SpeakerSpan]
-    /// The times and kinds of the words to check, once they are known.
     let marks: [(time: TimeInterval, kind: Mark.Kind)]?
     @State private var wiped: CGFloat = 1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -215,16 +171,12 @@ struct PageOutline: View {
     static let barWidth: CGFloat = 2.5
     static let height = inset * 2 + CGFloat(lines - 1) * pitch + lineHeight + CGFloat(paragraphs - 1) * paragraphGap
 
-    /// Each line's length as a share of the width, from how much of its stretch is loud, and the first line of each
-    /// paragraph: the start, and the boundaries between lines where the recording is quietest.
     static func layout(_ levels: [Float]) -> (lengths: [CGFloat], starts: [Int]) {
-        // Nothing until the recording's loudness is known.
         guard levels.count >= lines else { return (Array(repeating: 0, count: lines), [0]) }
         let bound = { (i: Int) in levels.count * i / lines }
         let lengths = (0..<lines).map { i -> CGFloat in
             let part = levels[bound(i)..<bound(i + 1)]
             let loud = part.filter { $0 > 0.1 }.count
-            // No line where nobody speaks.
             return loud == 0 ? 0 : 0.4 + 0.55 * CGFloat(loud) / CGFloat(part.count)
         }
         let reach = max(1, levels.count / (lines * 4))
@@ -232,7 +184,6 @@ struct PageOutline: View {
             let part = levels[max(0, bound(b) - reach)..<min(levels.count, bound(b) + reach)]
             return (b, part.reduce(0, +) / Float(part.count))
         }
-        // At least two lines in each paragraph, so a few quiet boundaries close together do not make one-line ones.
         var starts = [0]
         for (b, _) in quiet.sorted(by: { $0.1 < $1.1 })
         where starts.count < paragraphs && b <= lines - 2 && starts.allSatisfy({ abs($0 - b) >= 2 }) {
@@ -308,8 +259,6 @@ struct PageOutline: View {
         }
     }
 
-    /// The colour of whoever speaks most in the lines from `start` to `end`, all their turns there counted; nil where
-    /// nobody speaks.
     private func color(from start: Int, to end: Int) -> Color? {
         let from = duration * Double(start) / Double(Self.lines), to = duration * Double(end) / Double(Self.lines)
         var speaking: [Color: TimeInterval] = [:]
@@ -320,7 +269,6 @@ struct PageOutline: View {
     }
 }
 
-/// Minute marks under a recording, at a step that gives at most seven.
 struct MinuteTicks: View {
     let duration: TimeInterval
 
@@ -344,8 +292,6 @@ struct MinuteTicks: View {
     }
 }
 
-/// A recording's loudness as pencil strokes, each in the colour of whoever speaks there, or `ink` outside every
-/// speaker's turn. The part before `progress` is drawn in full, the rest faintly, and nothing after `read`.
 struct PencilWaveform: View {
     let levels: [Float]
     var spans: [SpeakerSpan] = []
@@ -353,7 +299,6 @@ struct PencilWaveform: View {
     let progress: Double
     var ink = Color(nsColor: .tertiaryLabelColor)
     var height: CGFloat = 32
-    /// How much of the recording has been read: no strokes after it.
     var read = 1.0
     @Environment(\.colorScheme) private var colorScheme
 
@@ -379,7 +324,6 @@ struct PencilWaveform: View {
         .accessibilityHidden(true)
     }
 
-    /// One stroke every 3.5 pt, its height the mean loudness there, leaning and bending a little, grouped by colour.
     static func strokes(levels: [Float], spans: [SpeakerSpan], duration: TimeInterval, size: CGSize, ink: Color)
         -> [(Path, Color)]
     {
@@ -410,8 +354,6 @@ struct PencilWaveform: View {
     }
 }
 
-/// A symbol that draws itself when it appears, unless `draws` is false: for what was done before it was shown. With
-/// Reduce Motion it stands still.
 struct DrawnSymbol: View {
     let name: String
     @State private var drawn: Bool
@@ -429,7 +371,6 @@ struct DrawnSymbol: View {
     }
 }
 
-/// A rounded rectangle traced by hand, for a drop target: corners and the middles of the sides a little off.
 struct SketchedOutline: Shape {
     func path(in rect: CGRect) -> Path {
         let r: CGFloat = 16, inset: CGFloat = 1.5

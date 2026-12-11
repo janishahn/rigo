@@ -2,18 +2,11 @@ import AppKit
 import SwiftUI
 import TranscribeKit
 
-/// The transcript as one editable text, one paragraph per line. Speaker names and times are drawn in a margin to
-/// the left, with a pencil stroke down each speaker's turn; suggestions are marked under the words. Laughter reads as grey tags such as "(lacht)", which the caret steps over and which
-/// carry their laugh. Line breaks cannot be edited. The text is rendered once; typing changes it, and each changed
-/// paragraph is stored in the document as a correction. Every other change is made in the document (`Change`), and
-/// the paragraphs it changed are written again; undo, which is the document's, too.
 struct TranscriptView: NSViewRepresentable {
     let document: ProjectDocument
     let id: UUID
     let editor: EditorModel
-    /// The transcript as the document has it now; a change of its names, colours or marks redraws them.
     let transcript: Transcript
-    /// The playback time, nil without a playable recording.
     let time: TimeInterval?
     let isPlaying: Bool
     let showsOriginal: Bool
@@ -27,13 +20,11 @@ struct TranscriptView: NSViewRepresentable {
         let textView = ReadableTextView(usingTextLayoutManager: true)
         textView.isEditable = true
         textView.isSelectable = true
-        // Undo is the document's: typing is stored as changes of the transcript (`Edits`).
         textView.allowsUndo = false
         textView.importsGraphics = false
         textView.usesFontPanel = false
         textView.usesFindBar = true
         textView.isIncrementalSearchingEnabled = true
-        // Nothing may silently change what was said.
         textView.isAutomaticSpellingCorrectionEnabled = false
         textView.isContinuousSpellCheckingEnabled = false
         textView.isGrammarCheckingEnabled = false
@@ -70,12 +61,10 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.render()
         editor.transcriptView = coordinator
         editor.checking = nil
-        // Once the view has its size.
         DispatchQueue.main.async { coordinator.revealPending() }
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView)
-        // Dragging the scroller; the wheel and the trackpad reach the text view's scrollWheel.
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.userScrolled), name: NSScrollView.willStartLiveScrollNotification,
             object: scrollView)
@@ -100,44 +89,25 @@ struct TranscriptView: NSViewRepresentable {
         private(set) var transcript: Transcript
         var showsOriginal = false
 
-        /// The paragraphs of the recognized words; they change only when the user gives words to another speaker.
         private(set) var paragraphs: [Transcript.Paragraph]
-        /// When each paragraph starts in the recording, for finding the playhead's paragraph.
         private(set) var paragraphStarts: [TimeInterval]
-        /// Where each paragraph starts in the text, in UTF-16 units. Edits cannot add or remove line breaks; only a
-        /// change of speakers moves them.
         var starts: [Int] = []
-        /// Each paragraph's words as they read now, where they are in its line, and its marks.
         private(set) var tokens: [[Transcript.Token]] = []
         var tokenRanges: [[NSRange]] = []
         private(set) var marks: [[Mark]] = []
-        /// Each paragraph's laughter tags: where they are in its line, with the space that separates them, and their
-        /// laughs.
         var laughTags: [[(range: NSRange, laugh: Transcript.Laugh)]] = []
-        /// The language of the laughter tags, from the recognized words, which do not change.
         let tagLanguage: Transcript.TagLanguage
-        /// The text changed since the paragraphs were last stored, in the text as it is now.
         var edited: NSRange?
         var playhead: NSRange?
-        /// The editor's count of jumps (seeks, clicks on a time) this view has scrolled to.
         var seenJumps = 0
-        /// False while the text is being set: the text view reports a selection change before the lines are known.
         var ready = false
-        /// The popover for the mark being checked, and that mark.
         var checkPopover: NSPopover?
         var checking: (paragraph: Int, mark: Mark)? {
             didSet { editor.checking = checking }
         }
-        /// The paragraph the caret is in, by its recognized words, with its corrections of single words as they were
-        /// when the caret came in or undo, redo or an agent last changed the transcript: those made since are the
-        /// user's. Its words stay the same when a change of speakers splits the paragraph.
         var visit: (words: Range<Int>, corrections: [Int: String])?
-        /// Where the text changed last: the caret there goes on typing, as do the moves of a key that composes a
-        /// character.
         var typed: NSRange?
-        /// The count of the document's last change (`Edits.last`) this view has shown.
         var seen = 0
-        /// The spell checker's language for the transcript; without one, corrections are not applied further on.
         let spellLanguage: String?
 
         init(document: ProjectDocument, id: UUID, editor: EditorModel, transcript: Transcript) {
@@ -154,8 +124,6 @@ struct TranscriptView: NSViewRepresentable {
         var isTurnStart: [Bool] {
             paragraphs.indices.map { $0 == 0 || paragraphs[$0].speaker != paragraphs[$0 - 1].speaker }
         }
-
-        // MARK: Rendering
 
         func render() {
             guard let textView, let storage = textView.textStorage else { return }
@@ -179,29 +147,20 @@ struct TranscriptView: NSViewRepresentable {
             updateStarts()
             for p in paragraphs.indices { refresh(paragraph: p) }
             ready = true
-            // The caret starts over in the new text; where the user is in the interview stays.
             let word = Place[id].word
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             Place[id].word = word
             textView.needsDisplay = true
         }
 
-        /// Where the selection goes when a change from elsewhere than typing here rewrites paragraphs.
         enum Showing {
-            /// It stays on its text: an agent's change, or what the transcriber found.
             case keep
-            /// It selects what changed: undo and redo.
             case change
-            /// The caret goes after what changed: accepting or reverting words here.
             case after
         }
 
-        /// Takes a newer transcript from the document: redraws what depends on it, writes again the paragraphs whose
-        /// text or laughter it changed, and renders the text again when its speakers changed.
         func update(_ new: Transcript, showsOriginal: Bool, showing: Showing? = nil) {
-            // Text changes not stored yet go first, so the view's text and the document's are compared as they are.
             storeEdits()
-            // While a key composes a character, the text waits: storing the character shows what changed meanwhile.
             guard textView?.hasMarkedText() != true else { return }
             let new = document.project.transcripts[id] ?? new
             let wasOriginal = self.showsOriginal
@@ -209,18 +168,14 @@ struct TranscriptView: NSViewRepresentable {
             guard new != transcript || wasOriginal != showsOriginal else { return }
             let old = transcript
             transcript = new
-            // The found text may have moved or gone; the user moved on from where they stopped.
             textView?.found = nil
             textView?.leftOff = nil
             let last = document.edits.last.flatMap { $0.id == id && $0.count > seen ? $0 : nil }
             if let last { seen = last.count }
             let showing = showing ?? (last?.origin == .undo || last?.origin == .redo ? .change : .keep)
-            // The text is laid out again below; the reader stays where they are in it.
             let place = topPlace()
             if wasOriginal != showsOriginal || new.speakerChanges != old.speakerChanges {
                 let selection = textView?.selectedRange()
-                // Between the original words and the reading the text differs: the selection stays on its recognized
-                // words, from the first selected word's first to the last one's last.
                 func recognized(at location: Int, last: Bool) -> Int? {
                     guard let (p, t) = token(at: location) else { return nil }
                     return last ? tokens[p][t].recognized.last : tokens[p][t].recognized.first
@@ -233,8 +188,6 @@ struct TranscriptView: NSViewRepresentable {
                 textView?.playingParagraph = nil
                 closeCheck()
                 render()
-                // The token a recognized word is in now, or the paragraph's start; for the end of a selection, the last
-                // token of a run that shares the word, or the token before a word that went.
                 func tokenRange(of word: Int, last: Bool) -> NSRange? {
                     guard let p = paragraphs.firstIndex(where: { $0.words.contains(word) }) else { return nil }
                     let t = last ? tokens[p].lastIndex { $0.recognized.lowerBound <= word }
@@ -251,17 +204,13 @@ struct TranscriptView: NSViewRepresentable {
             } else {
                 let shown = !showsOriginal && patch(showing)
                 for p in paragraphs.indices { refresh(paragraph: p) }
-                // The check stays open while its mark is still there.
                 if let checking, checking.paragraph >= marks.count || !marks[checking.paragraph].contains(checking.mark) {
                     closeCheck()
                 }
-                // Undo and redo scroll to what they changed.
                 if !shown { restore(place) }
                 remapPlayhead()
                 textView?.needsDisplay = true
             }
-            // What undo, redo, an agent or the transcriber changed is not the user's correction to carry further on;
-            // the user's own since they entered the paragraph still are.
             if last?.origin != .window, let visit {
                 let was = old.wordCorrections(of: visit.words), now = transcript.wordCorrections(of: visit.words)
                 var corrections = visit.corrections
@@ -270,14 +219,11 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// Writes again the paragraphs whose text or laughter tags differ from the transcript's, as the text view's own
-        /// change, which typing does not undo. True when it scrolled to what changed.
         @discardableResult
         func patch(_ showing: Showing) -> Bool {
             guard let textView, let storage = textView.textStorage, !textView.hasMarkedText() else { return false }
             let laughs = transcript.laughs(in: paragraphs) { self.transcript.tokens(of: self.paragraphs[$0]) }
             let selection = textView.selectedRange(), before = starts
-            // Each rewritten paragraph's difference: where it starts in the paragraph, its length before and after.
             var changes: [(p: Int, at: Int, old: Int, new: Int)] = []
             ready = false
             storage.beginEditing()
@@ -309,7 +255,6 @@ struct TranscriptView: NSViewRepresentable {
             case .change:
                 let range = NSRange((starts[first.p] + first.at)..<(starts[last.p] + last.at + last.new))
                 textView.setSelectedRange(range)
-                // A resize just before does not take the view back from the change.
                 textView.widthPlace = nil
                 textView.scrollRangeToVisible(range)
             case .after:
@@ -335,8 +280,6 @@ struct TranscriptView: NSViewRepresentable {
             return showing == .change
         }
 
-        /// Whether the text reads as the transcript has it: the same words, and tags for the same laughs, wherever
-        /// they are.
         func matchesText(of transcript: Transcript) -> Bool {
             guard textView != nil else { return true }
             var laughs: [Transcript.Laugh] = []
@@ -352,8 +295,6 @@ struct TranscriptView: NSViewRepresentable {
             return laughs.sorted(by: order) == (transcript.laughs ?? []).sorted(by: order)
         }
 
-        /// A paragraph's text in the view without its laughter tags, which is what its correction stores, and the
-        /// laughs of its tags.
         func contents(ofParagraph p: Int) -> (text: String, laughs: [Transcript.Laugh]) {
             guard let storage = textView?.textStorage else { return ("", []) }
             var text = "", laughs: [Transcript.Laugh] = []
@@ -367,7 +308,6 @@ struct TranscriptView: NSViewRepresentable {
             return (text, laughs)
         }
 
-        /// A paragraph's text as it reads, with the tags of its laughs, in its style.
         func reading(
             ofParagraph p: Int, laughs: [(laugh: Transcript.Laugh, after: Int)], in transcript: Transcript,
             turnStart: [Bool]? = nil
@@ -382,12 +322,10 @@ struct TranscriptView: NSViewRepresentable {
             return text
         }
 
-        /// A laugh's tag in a paragraph, with the transcript's names for the speakers.
         func tag(_ laugh: Transcript.Laugh, inParagraph p: Int, of transcript: Transcript) -> String {
             transcript.tag(of: laugh, speaker: paragraphs[p].speaker, language: tagLanguage, name: transcript.speakerName)
         }
 
-        /// A tag in the paragraph's style, in grey: a note, not what was said. It carries its laugh.
         func tagText(_ text: String, _ laugh: Transcript.Laugh, inParagraph p: Int, turnStart: [Bool]? = nil)
             -> NSAttributedString
         {
@@ -397,7 +335,6 @@ struct TranscriptView: NSViewRepresentable {
             return NSAttributedString(string: text, attributes: attributes)
         }
 
-        /// The laughter tag of the character at `index`, if it is part of one.
         func tag(at index: Int) -> (range: NSRange, laugh: Transcript.Laugh)? {
             guard let storage = textView?.textStorage, index >= 0, index < storage.length else { return nil }
             var range = NSRange()
@@ -407,7 +344,6 @@ struct TranscriptView: NSViewRepresentable {
             return (range, tag.laugh)
         }
 
-        /// The laughter tag under a point of the text view.
         func tag(under point: NSPoint) -> (range: NSRange, laugh: Transcript.Laugh)? {
             guard let textView else { return nil }
             let index = textView.characterIndexForInsertion(at: point)
@@ -416,7 +352,6 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// A range grown to take whole laughter tags where it starts or ends inside one.
         func overWholeTags(_ range: NSRange) -> NSRange {
             var range = range
             if let tag = tag(at: range.location), tag.range.location < range.location { range = NSUnionRange(range, tag.range) }
@@ -429,8 +364,6 @@ struct TranscriptView: NSViewRepresentable {
         func attributes(ofParagraph p: Int, _ turnStart: [Bool]? = nil) -> [NSAttributedString.Key: Any] {
             Style.body(turnStart: p > 0 && (turnStart ?? isTurnStart)[p], indent: ReadableTextView.gutter)
         }
-
-        // MARK: Paragraphs and words
 
         func updateStarts() {
             guard let string = textView?.string as NSString? else { return }
@@ -453,20 +386,16 @@ struct TranscriptView: NSViewRepresentable {
             return low
         }
 
-        /// A paragraph's text in the view, without its line break.
         func bodyRange(ofParagraph p: Int) -> NSRange {
             let end = p + 1 < starts.count ? starts[p + 1] - 1 : (textView?.string as NSString?)?.length ?? starts[p]
             return NSRange(starts[p]..<end)
         }
 
-        /// Where the tokens of a paragraph are in the text.
         func range(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
             guard !range.isEmpty, range.upperBound <= tokenRanges[p].count else { return nil }
             return self.range(covering: range, inParagraph: p)
         }
 
-        /// The text of tokens; for none, as of words the smoothing left out, the word after their place, or before it
-        /// at the paragraph's end.
         func shownRange(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
             guard range.isEmpty, !tokenRanges[p].isEmpty else { return self.range(ofTokens: range, inParagraph: p) }
             let at = min(range.lowerBound, tokenRanges[p].count - 1)
@@ -487,7 +416,6 @@ struct TranscriptView: NSViewRepresentable {
                 guard let tag = value as? LaughTag else { return }
                 tags.append((NSRange(location: range.location - body.location, length: range.length), tag.laugh))
             }
-            // The words are what is between spaces and tags.
             let isWord = { (i: Int) in
                 !Style.isSpace(string.character(at: i)) && !tags.contains { NSLocationInRange(i - body.location, $0.range) }
             }
@@ -516,7 +444,6 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// The paragraph and token at a location, or the next token.
         func token(at location: Int) -> (paragraph: Int, token: Int)? {
             let p = paragraphIndex(at: location)
             guard !tokens[p].isEmpty else { return nil }
@@ -534,10 +461,6 @@ struct TranscriptView: NSViewRepresentable {
             return marks[p].first { $0.tokens.contains(t) }.map { (p, $0) }
         }
 
-        // MARK: Editing
-
-        /// Edits stay inside one paragraph: line breaks cannot change. Pasted line breaks become spaces. Undo and
-        /// redo pass.
         func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
             shouldChange([range], [replacementString ?? ""], in: textView)
         }
@@ -556,7 +479,6 @@ struct TranscriptView: NSViewRepresentable {
                 NSSound.beep()
                 return false
             }
-            // A laughter tag goes whole: deleting a character of it, as Delete next to it does, deletes it all.
             let whole = ranges.map(overWholeTags)
             if whole != ranges {
                 if whole.count == 1 {
@@ -566,8 +488,6 @@ struct TranscriptView: NSViewRepresentable {
                 }
                 return false
             }
-            // Pasting comes this way too: text with line breaks is inserted again with spaces. Return alone does
-            // nothing.
             if replacements.contains(where: { $0.contains(where: \.isNewline) }) {
                 if ranges.count == 1, replacements[0].contains(where: { !$0.isNewline }) {
                     insertFlattened(replacements[0], in: ranges[0], of: textView)
@@ -580,7 +500,6 @@ struct TranscriptView: NSViewRepresentable {
             return true
         }
 
-        /// Inserts text with its line breaks turned into spaces, as its own change, after the rejected one.
         func insertFlattened(_ text: String, in range: NSRange, of textView: NSTextView) {
             let flat = text.split(whereSeparator: \.isNewline).joined(separator: " ")
             DispatchQueue.main.async { [weak self] in
@@ -589,7 +508,6 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// Replaces text as the user would: as typing.
         func replace(_ range: NSRange, with text: String) {
             replace(range, with: NSAttributedString(string: text, attributes: attributes(ofParagraph: paragraphIndex(at: range.location))))
         }
@@ -598,13 +516,10 @@ struct TranscriptView: NSViewRepresentable {
             guard let textView, textView.shouldChangeText(in: range, replacementString: text.string) else { return }
             textView.textStorage?.replaceCharacters(in: range, with: text)
             textView.didChangeText()
-            // Before storing: what changed elsewhere meanwhile moves the caret along with the text.
             textView.setSelectedRange(NSRange(location: range.location + text.length, length: 0))
             storeEdits()
         }
 
-        /// Every change of the text passes here: typing, pasting, and the text view's other edits. The paragraphs are
-        /// stored once the text storage has finished the change.
         nonisolated func textStorage(
             _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange,
             changeInLength delta: Int
@@ -618,14 +533,11 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// Stores the paragraphs the text changed in, as corrections: one step of the history while the typing goes on
-        /// in one paragraph.
         func storeEdits() {
             guard let textView, let range = edited else { return }
             edited = nil
             updateStarts()
             let length = (textView.string as NSString).length
-            // The line break after a paragraph is the paragraph's.
             let first = paragraphIndex(at: min(range.location, length))
             let last = paragraphIndex(at: min(max(range.location, NSMaxRange(range) - 1), length))
             let texts = (first...last).map { p in
@@ -636,19 +548,15 @@ struct TranscriptView: NSViewRepresentable {
                 }
                 return Change.ParagraphText(words: paragraphs[p].words, text: text, removed: removed, added: added)
             }
-            // The transcript as the view shows it once the typing is in.
             let latest = document.project.transcripts[id] ?? transcript
             var shown = transcript
             do {
-                // An agent changed the paragraphs, or gave their words to another speaker, before the view showed it:
-                // that change stands, and the typing goes.
                 guard (first...last).allSatisfy({ latest.text(of: paragraphs[$0]) == transcript.text(of: paragraphs[$0]) }) else {
                     throw Refusal(message: "The paragraph changed before the typing was stored.")
                 }
                 try shown.apply(.text(texts))
                 try document.apply(.text(texts), to: id, by: .user, undoManager: undoManager)
             } catch {
-                // The text goes back to the document's, and the caret stays where it is.
                 NSSound.beep()
                 if latest != transcript {
                     update(latest, showsOriginal: showsOriginal)
@@ -662,11 +570,9 @@ struct TranscriptView: NSViewRepresentable {
             for p in first...last { refresh(paragraph: p) }
             remapPlayhead()
             textView.needsDisplay = true
-            // What changed elsewhere since the view last showed the transcript.
             if let new = document.project.transcripts[id], new != shown { update(new, showsOriginal: showsOriginal) }
         }
 
-        /// Makes a change of the transcript in the document, as the user, and shows it.
         @discardableResult
         func make(_ change: Change, showing: Showing) -> Bool {
             storeEdits()
@@ -682,20 +588,16 @@ struct TranscriptView: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             textView?.found = nil
-            // An edit is moving on, also one that leaves the caret where it was, as Forward Delete does.
             textView?.leftOff = nil
-            // The margin finds the paragraphs by where they start, before the typing is stored.
             updateStarts()
             textView?.needsDisplay = true
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard ready, let textView else { return }
-            // The caret leaving where the user stopped is moving on.
             if let leftOff = textView.leftOff, textView.selectedRange() != NSRange(location: leftOff.location, length: 0) {
                 textView.leftOff = nil
             }
-            // The caret going elsewhere than where the text changed ends the step that typing adds to.
             let location = textView.selectedRange().location
             if typed.map({ $0.location <= location && location <= NSMaxRange($0) }) != true {
                 typed = nil
@@ -705,7 +607,6 @@ struct TranscriptView: NSViewRepresentable {
             if visit?.words != paragraphs[p].words {
                 DispatchQueue.main.async { [weak self] in self?.enter(paragraph: p) }
             }
-            // Typing takes the style of its paragraph, including its spacing.
             textView.typingAttributes = attributes(ofParagraph: p)
             editor.caretTime = time(at: location)
             editor.caretMoved = true
@@ -719,7 +620,6 @@ struct TranscriptView: NSViewRepresentable {
             }
         }
 
-        /// The caret steps over a laughter tag, and a selection takes all of it or none of it.
         func textView(
             _ textView: NSTextView, willChangeSelectionFromCharacterRanges old: [NSValue], toCharacterRanges new: [NSValue]
         ) -> [NSValue] {
@@ -738,10 +638,6 @@ struct TranscriptView: NSViewRepresentable {
             undoManager
         }
 
-        // MARK: Correcting further on
-
-        /// The caret came into another paragraph: the corrections the user made in the one it left are applied
-        /// further on (`Transcript.laterCorrections`), as a change of its own that undo takes back first.
         func enter(paragraph p: Int) {
             storeEdits()
             guard let textView, paragraphIndex(at: textView.selectedRange().location) == p, visit?.words != paragraphs[p].words
@@ -768,10 +664,7 @@ struct TranscriptView: NSViewRepresentable {
             visit = (paragraphs[p].words, transcript.wordCorrections(in: paragraphs[p]))
         }
 
-        /// Shows the place the command line asked for (`EditorModel.reveal`), if it is in this transcript: the caret
-        /// goes to its start, and the find indicator marks it, without selecting it, so typing does not replace it.
         func revealPending() {
-            // Not before the view has its size, which can come after the first pass: centring needs its lines.
             guard let pending = editor.reveal, pending.id == id, let textView, !textView.visibleRect.isEmpty else { return }
             editor.reveal = nil
             var words = pending.words, range: NSRange?
@@ -779,8 +672,6 @@ struct TranscriptView: NSViewRepresentable {
                 if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
                     range = shownRange(ofTokens: mark.tokens, inParagraph: p)
                 } else {
-                    // The original words are shown: the mark is where the recognized words it covers are, or a
-                    // smoothing change's words, which it may have left out.
                     let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }
                     if case .smoothed(let c) = mark.kind, let changed = transcript.smoothing?.changes[c].words {
                         words = changed
@@ -799,21 +690,17 @@ struct TranscriptView: NSViewRepresentable {
                     else { continue }
                     range = range.map { NSUnionRange($0, found) } ?? found
                 }
-                // The user deleted the words: their paragraph is shown.
                 if range == nil, let p = paragraphs.firstIndex(where: { $0.words.overlaps(words) }) {
                     range = bodyRange(ofParagraph: p)
                 }
             }
             guard let range else { return }
-            // Following the playhead would scroll the place away again, as when the user scrolls.
             if editor.player?.isPlaying == true { editor.following = false }
             if pending.focuses, !editor.focusesTitle { textView.window?.makeFirstResponder(textView) }
             textView.setSelectedRange(NSRange(location: range.location, length: 0))
-            // Only the place where the user left off is ticked: the search and the command line highlight theirs.
             textView.leftOff = pending.highlights ? nil : range
             center(range)
             if pending.highlights, range.length > 0 { textView.showFindIndicator(for: range) }
-            // What the project search found stays marked while its result is chosen, as the list keeps the keyboard.
             textView.found = pending.highlights && !pending.focuses && range.length > 0 ? range : nil
         }
 

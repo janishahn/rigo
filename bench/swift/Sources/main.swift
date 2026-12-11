@@ -33,12 +33,8 @@ func joinTokens(_ tokens: [Word]) -> [Word] {
     return words.filter { !$0.text.isEmpty }
 }
 
-/// Parakeet's decoder runs on the CPU while the encoder runs on the Neural Engine. Six chunk workers instead of
-/// FluidAudio's default four keep the encoder busy on the M3 (704 s of audio: 1.89 s instead of 2.02 s, same
-/// text); more workers gain nothing.
 let parakeetWorkers = 6
 
-/// Parakeet v3, or the compiled models of a model that runs as v3 in `directory`.
 func parakeetResult(_ audio: URL, from directory: URL? = nil) async throws -> ASRResult {
     let version = AsrModelVersion.v3
     let asr = AsrManager(config: ASRConfig(tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize, parallelChunkConcurrency: parakeetWorkers))
@@ -108,8 +104,6 @@ func vad(_ audio: URL) async throws -> [[Double]] {
     return segments.map { [$0.startTime, $0.endTime] }
 }
 
-/// [start, end, confidence] of each window of Apple's sound classifier as the app's `Laughter` runs it: one-second
-/// windows every half second, the confidence of the likeliest of its laughter classes. The app keeps windows from 0.4.
 func appleLaughter(_ audio: URL) throws -> [[Double]] {
     let file = try AVAudioFile(forReading: audio)
     let analyzer = SNAudioStreamAnalyzer(format: file.processingFormat)

@@ -2,14 +2,11 @@ import AVFoundation
 import AppKit
 import XCTest
 
-/// End to end through the app's windows, on a short interview of two synthetic German voices that the tests record
-/// first (`speak()`). The first run downloads the models: about 2.6 GB (1.2 GB with 8 GB of memory).
 final class TranscribeUITests: XCTestCase {
     static let interview = Result { try speak() }
     var recording: URL { get throws { try Self.interview.get() } }
 
     override func setUp() {
-        // A failed step stops the test, so it does not go on typing into whatever window is in front.
         continueAfterFailure = false
     }
 
@@ -26,11 +23,9 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(value(of: transcript).contains("Forschung"), value(of: transcript))
         XCTAssert(app.buttons["Speaker 1"].exists && app.buttons["Speaker 2"].exists, "no speakers")
 
-        // Command-K plays, and the time moves on.
         XCTAssert(plays(app), "playback did not start")
         screenshot("playing", of: app)
 
-        // Renaming the speaker at the caret changes their name everywhere.
         app.menuBarItems["Edit"].click()
         app.menuItems["Rename Speaker…"].click()
         let name = app.popovers.textFields.firstMatch
@@ -39,7 +34,6 @@ final class TranscribeUITests: XCTestCase {
         name.typeText("Interviewerin\n")
         XCTAssert(app.buttons["Interviewerin"].waitForExistence(timeout: 5), "the speaker was not renamed")
 
-        // A correction at the end of the text, undone and redone.
         transcript.click()
         app.typeKey(.downArrow, modifierFlags: .command)
         app.typeText(" Ende")
@@ -50,8 +44,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(wait { self.value(of: transcript).hasSuffix("zuhört. Ende") }, "redo did not bring it back")
         screenshot("edited", of: app)
 
-        // Saving writes a project package: the name, the correction, the cleanup and the recording's bookmark, with the
-        // recognized words as they were.
         app.typeKey("s", modifierFlags: .command)
         let saveName = app.sheets.textFields.firstMatch
         XCTAssert(saveName.waitForExistence(timeout: 10))
@@ -73,7 +65,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssertNotNil(document["recordingBookmark"])
         XCTAssertNotNil(document["cleanup"], "no cleanup in the saved transcript")
 
-        // After a relaunch, the saved project finds its recording again through the bookmark.
         app.terminate()
         app = launch()
         open(saved, in: app)
@@ -82,7 +73,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(value(of: transcript).hasSuffix("zuhört. Ende"), value(of: transcript))
         XCTAssert(app.buttons["Interviewerin"].exists, "the name was not saved")
         XCTAssert(plays(app), "no playback after a relaunch")
-        // Option-click plays from the clicked word, here in the second paragraph, which starts at 0:05.
         XCUIElement.perform(withKeyModifiers: .option) {
             transcript.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).click()
         }
@@ -90,11 +80,9 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey("k", modifierFlags: .command)
         screenshot("reopened", of: app)
 
-        // Copying gives plain text.
         app.typeKey("a", modifierFlags: .command)
         app.typeKey("c", modifierFlags: .command)
         XCTAssert(wait { NSPasteboard.general.string(forType: .string)?.contains("Forschung") == true }, "nothing copied")
-        // Pasted line breaks become spaces; undoing the paste leaves the document as it was saved.
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString("Eins\nZwei", forType: .string)
         app.typeKey(.downArrow, modifierFlags: .command)
@@ -103,7 +91,6 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssert(wait { !self.value(of: transcript).contains("Eins") }, "undo did not remove the paste")
 
-        // Without the bookmark the transcript asks for its recording, and Locate brings playback back.
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(transcript.waitForNonExistence(timeout: 10))
         document.removeValue(forKey: "recordingBookmark")
@@ -119,8 +106,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(plays(app), "no playback after locating the recording")
     }
 
-    /// A made-up word corrected once is corrected further on when the caret leaves its paragraph, and the first Undo
-    /// takes back only that. The transcript is written here, without a recording.
     @MainActor
     func testCorrectFurtherOn() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Zufall.transcript")
@@ -143,13 +128,11 @@ final class TranscribeUITests: XCTestCase {
 
         let app = launch()
         open(file, in: app)
-        // The project and its interview are both named after the file; the interview is the second.
         let row = app.outlines.staticTexts.matching(identifier: "Zufall").element(boundBy: 1)
         XCTAssert(row.waitForExistence(timeout: 10), "no interview named Zufall")
         row.click()
         let text = app.textViews["Transcript"]
         XCTAssert(text.waitForExistence(timeout: 10), "the transcript did not open")
-        // "Forschunk" is the fifth word.
         text.click()
         app.typeKey(.upArrow, modifierFlags: .command)
         for _ in 0..<5 { app.typeKey(.rightArrow, modifierFlags: .option) }
@@ -167,7 +150,6 @@ final class TranscribeUITests: XCTestCase {
     @MainActor
     func testChangeSpeaker() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Wende.transcript")
-        // The second speaker's "Genau." went to the first, and "des" is corrected to "das".
         let turns = [(0, "Genau. Wie war des damals?"), (1, "Schwierig, wir hatten wenig Geld."), (0, "Und heute?")]
         var words: [[String: Any]] = [], time = 0.0
         for (speaker, text) in turns {
@@ -192,11 +174,9 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(text.waitForExistence(timeout: 10), "the transcript did not open")
         let original = "Genau. Wie war das damals?\nSchwierig, wir hatten wenig Geld.\nUnd heute?"
         XCTAssertEqual(value(of: text), original)
-        // The first word: past the centered column's margin, on the first line.
         let gutter = 95.0, inset = max(20, (text.frame.width - 600 - gutter) / 2)
         let firstWord = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: inset + gutter + 15, dy: 55))
 
-        // Selected words go to another speaker: their paragraph splits, and its correction stays.
         text.click()
         app.typeKey(.upArrow, modifierFlags: .command)
         app.typeKey(.rightArrow, modifierFlags: [.option, .shift])
@@ -208,7 +188,6 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssert(wait { self.value(of: text) == original }, value(of: text))
 
-        // With only the caret, the paragraph goes, and joins the next one, which is that speaker's.
         app.typeKey(.upArrow, modifierFlags: .command)
         firstWord.rightClick()
         app.menuItems["Speaker of Paragraph"].click()
@@ -221,8 +200,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(wait { self.value(of: text) == joined }, value(of: text))
     }
 
-    /// Find in Project lists each place, and ↓ goes on to the next one, as showing a place leaves the keyboard in the
-    /// list. Escape in the field shows the interviews again.
     @MainActor
     func testFindInProject() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Suche.transcript")
@@ -262,8 +239,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(interview.waitForExistence(timeout: 5), "the interviews did not come back")
     }
 
-    /// The speaker who asks the questions is named Interviewer until named otherwise, and the other Participant; the
-    /// Interviewer box in the speaker's popover swaps the roles, as one step that can be undone.
     @MainActor
     func testRoles() throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Rollen.transcript")
@@ -287,7 +262,6 @@ final class TranscribeUITests: XCTestCase {
 
         let app = launch()
         open(file, in: app)
-        // The project and its interview are both named after the file; the interview is the second.
         let row = app.outlines.staticTexts.matching(identifier: "Rollen").element(boundBy: 1)
         XCTAssert(row.waitForExistence(timeout: 10), "no interview named Rollen")
         row.click()
@@ -309,13 +283,11 @@ final class TranscribeUITests: XCTestCase {
 
     @MainActor
     func testRemoveThenTranscribe() throws {
-        // The short recording takes a few seconds, too short to remove reliably; 30 times it is 10 minutes.
         let long = try repeated(30)
 
         let app = launch()
         start(with: long, in: app)
         XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
-        // With no transcript and no dictionary yet, Remove asks nothing.
         app.buttons["Remove"].click()
         screenshot("removed", of: app)
         XCTAssert(app.staticTexts["Drop a recording here"].waitForExistence(timeout: 60), "remove did not return")
@@ -323,18 +295,13 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(app.textViews["Transcript"].waitForExistence(timeout: 900), "no transcript after removing")
     }
 
-    /// A project goes on transcribing after its window closes: the window hides, the start window shows the project
-    /// until it is done, and the window closes. A new project is asked about first: deleted, it stops; saved, it hides.
-    /// Stop and Quit stop it, and its recording waits in the project.
     @MainActor
     func testTranscribeAfterClosing() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // 30 minutes, which takes long enough to close the window and stop.
         let long = try repeated(90)
         let app = launch()
         let still = app.staticTexts["Still transcribing"]
-        // The question whether to keep a new document: its "Delete".
         let delete = app.sheets.buttons["DontSaveButton"]
 
         start(with: long, in: app)
@@ -361,7 +328,6 @@ final class TranscribeUITests: XCTestCase {
         let transcripts = saved.appending(path: "Transcripts")
         XCTAssert(wait { (try? FileManager.default.contentsOfDirectory(atPath: transcripts.path))?.count == 1 }, "not saved")
 
-        // Stop closes it now.
         open(saved, in: app)
         add(long, in: app)
         XCTAssert(app.buttons["Remove"].waitForExistence(timeout: 30))
@@ -374,13 +340,11 @@ final class TranscribeUITests: XCTestCase {
         let interviews = index?["interviews"] as? [[String: Any]] ?? []
         XCTAssertEqual(interviews.filter { $0["queued"] != nil }.count, 1, "the recording does not wait in the project")
 
-        // Opened again, it goes on; quitting asks first.
         open(saved, in: app)
         XCTAssert(app.buttons["Add Recording…"].waitForExistence(timeout: 10), "the project did not open")
         app.typeKey("w", modifierFlags: .command)
         XCTAssert(still.waitForExistence(timeout: 10), "the project does not go on transcribing")
         app.typeKey("q", modifierFlags: .command)
-        // The alert's: the window server keeps a twin of the button off screen.
         let quit = app.dialogs.buttons["Quit"]
         XCTAssert(quit.waitForExistence(timeout: 10), "quitting did not ask")
         screenshot("quit", of: app)
@@ -388,8 +352,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(app.wait(for: .notRunning, timeout: 30), "the app did not quit")
     }
 
-    /// Two of macOS's German voices, Anna and Reed, taking turns with 0.7 seconds between them, as `interview.wav` in a
-    /// new temporary folder. Their licence does not allow publishing a recording of them, so none is checked in.
     private static func speak() throws -> URL {
         let turns = [
             ("Anna", "Schön, dass Sie heute Zeit haben. Wie sind Sie zu Ihrer Forschung gekommen?"),
@@ -405,7 +367,6 @@ final class TranscribeUITests: XCTestCase {
         let pause = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 11_200))
         pause.frameLength = pause.frameCapacity
         pause.floatChannelData?[0].update(repeating: 0, count: Int(pause.frameLength))
-        // The file is complete once it is closed, at the end of this function.
         let output = try AVAudioFile(forWriting: url, settings: format.settings)
         for (index, (voice, text)) in turns.enumerated() {
             let part = folder.appending(path: "\(index).wav")
@@ -429,14 +390,12 @@ final class TranscribeUITests: XCTestCase {
         return url
     }
 
-    /// The test recording that many times over, as one file.
     private func repeated(_ times: Int) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: "interview-\(times)x.wav")
         let source = try AVAudioFile(forReading: recording)
         let buffer = try XCTUnwrap(
             AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: AVAudioFrameCount(source.length)))
         try source.read(into: buffer)
-        // The file is complete once it is closed, at the end of this function.
         let output = try AVAudioFile(forWriting: url, settings: source.processingFormat.settings)
         for _ in 0..<times { try output.write(from: buffer) }
         return url
@@ -445,7 +404,6 @@ final class TranscribeUITests: XCTestCase {
     @MainActor
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        // A window left open by an earlier run is not restored.
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         XCTAssert(app.staticTexts["Drop recordings here"].waitForExistence(timeout: 10), "no start window")
@@ -453,7 +411,6 @@ final class TranscribeUITests: XCTestCase {
         return app
     }
 
-    /// Starts a new project with a recording from the start window's "choose files…".
     @MainActor
     private func start(with recording: URL, in app: XCUIApplication) {
         app.links["choose files…"].click()
@@ -463,7 +420,6 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(app.staticTexts["Drop recordings here"].waitForNonExistence(timeout: 5), "the start window stayed")
     }
 
-    /// Adds a recording with File > Add Recording…, whose shortcut opens the panel.
     @MainActor
     private func add(_ recording: URL, in app: XCUIApplication) {
         app.typeKey("i", modifierFlags: [.command, .shift])
@@ -471,7 +427,6 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
     }
 
-    /// Selects an interview in the sidebar by its name.
     @MainActor
     private func select(_ interview: String, in app: XCUIApplication) {
         let row = app.outlines.staticTexts[interview].firstMatch
@@ -479,8 +434,6 @@ final class TranscribeUITests: XCTestCase {
         row.click()
     }
 
-    /// Opens a path in the front open or save panel with Go to Folder. The panels for a recording and for saving are
-    /// sheets or dialogs; File > Open is a window of its own.
     @MainActor
     private func goTo(_ path: String, in app: XCUIApplication) {
         XCTAssert(waitForPanel(in: app), "no panel")
@@ -489,7 +442,6 @@ final class TranscribeUITests: XCTestCase {
         let field = app.textFields.matching(NSPredicate(format: "value == %@", path)).firstMatch
         XCTAssert(field.waitForExistence(timeout: 5), "no Go to Folder field")
         app.typeKey(.return, modifierFlags: [])
-        // The panel has gone to the path once the field is gone.
         XCTAssert(field.waitForNonExistence(timeout: 10), "Go to Folder stayed open")
     }
 
@@ -500,7 +452,6 @@ final class TranscribeUITests: XCTestCase {
         app.typeKey(.return, modifierFlags: [])
     }
 
-    /// Plays with Command-K until the time moves on, then pauses.
     @MainActor
     private func plays(_ app: XCUIApplication) -> Bool {
         let time = app.staticTexts["playback time"]
@@ -512,7 +463,6 @@ final class TranscribeUITests: XCTestCase {
         return moved
     }
 
-    /// The playback time in whole seconds, from the bar's "m:ss / m:ss".
     @MainActor
     private func seconds(_ app: XCUIApplication) -> Int {
         let label = app.staticTexts["playback time"].value as? String ?? ""
@@ -543,7 +493,6 @@ final class TranscribeUITests: XCTestCase {
         return panels.contains(where: \.exists)
     }
 
-    /// The app's front window only, not the rest of the screen.
     @MainActor
     private func screenshot(_ name: String, of app: XCUIApplication) {
         let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

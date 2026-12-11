@@ -22,14 +22,8 @@ from cohere_coreml import model as M
 
 SR = 16000
 LANGUAGES = ["de_de", "en_us"]
-# Lowest cosine similarity per window. The fp16 encoder diverges from the reference on frames where the reference
-# builds massive activations, here mostly in the clips' leading and trailing silence: on these windows the lowest were
-# 0.955 (encoder_out, 2B), 0.985 (ctc_logits, Nano) and 0.945 (boundary_logits, 2B), on an M3's Neural Engine.
 THRESHOLDS = {"encoder_out": 0.94, "ctc_logits": 0.97, "boundary_logits": 0.92}
-# Cosine ignores scale, which a wrong ctc scale changes (16 for the 2B): the outputs' norm stays within 20 % of the
-# reference's (measured: 6 %).
 MAX_SCALE_ERROR = 0.2
-
 
 def windows(tag):
     """(name, features (3500, 128), mel mask (3500,)) per window."""
@@ -51,11 +45,8 @@ def windows(tag):
         out.append((name, np.pad(f, ((0, pad), (0, 0))), np.pad(m, (0, pad))))
     return out
 
-
 @torch.inference_mode()
 def reference(tag, wins):
-    # The 2B in fp32 doesn't fit in 16 GB: the blocks are held in bf16, the checkpoint's own dtype, so nothing is lost,
-    # and each runs in fp32.
     model = AutoModelForSpeechSeq2Seq.from_pretrained(M.REPOS[tag], revision=M.REVISIONS[tag], dtype=torch.bfloat16)
     model.eval()
     model.model.decoder = None
@@ -65,7 +56,7 @@ def reference(tag, wins):
     for layer in enc.layers:
         layer.register_forward_pre_hook(lambda mod, args: mod.float() and None)
         layer.register_forward_hook(lambda mod, args, out: mod.to(torch.bfloat16) and None)
-    enc.rotary_emb.inv_freq = enc.rotary_emb.compute_default_rope_parameters(enc.config)[0]  # not rounded to bf16
+    enc.rotary_emb.inv_freq = enc.rotary_emb.compute_default_rope_parameters(enc.config)[0]
     hc = model.config.alignment_head_config
     layers = [hc.word_timestamp_layer + 1, hc.word_boundary_layer + 1]
     out = {n: [] for n in THRESHOLDS}
@@ -77,7 +68,6 @@ def reference(tag, wins):
         out["ctc_logits"].append(logits.word_timestamp_logits[0].numpy())
         out["boundary_logits"].append(logits.word_boundary_logits[0].numpy())
     return out
-
 
 def coreml(tag, folder, wins):
     """The chunks run in order of their first block, each on every window, one chunk loaded at a time."""
@@ -100,7 +90,6 @@ def coreml(tag, folder, wins):
         del ml
     out["ctc_logits"] = [v * M.CTC_SCALE[tag] for v in out["ctc_logits"]]
     return out
-
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

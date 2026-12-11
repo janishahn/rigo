@@ -16,29 +16,23 @@ from huggingface_hub import snapshot_download
 from safetensors import safe_open
 
 FRAMES = 3500
-ENC_FRAMES = 438  # ceil(3500 / 8)
+ENC_FRAMES = 438
 MASK_NEG = -1e4
 
 REPOS = {"nano": "CohereLabs/cohere-transcribe-2.0-nano", "2b": "CohereLabs/cohere-transcribe-2.0"}
 REVISIONS = {"nano": "5c711e69110b7a9759876fe2e1ad4d831ab7bdc8", "2b": "48365bd792a8542f8a833ee468c261106a9dc80d"}
 
-# The 2B's word timestamp logits reach 6.5e4 on some frames, at fp16's limit: its head is built scaled by 1/16 and
-# whoever reads ctc_logits multiplies by CTC_SCALE (in fp32) before the log-softmax.
 CTC_SCALE = {"nano": 1.0, "2b": 16.0}
-
 
 def tmean(x):
     """Mean over the last axis (3500 frames) in two steps, so no fp16 partial sum grows past ~100."""
     return x.unflatten(-1, (35, -1)).mean(-1).mean(-1, keepdim=True)
 
-
 def safe_rms(x, w):
     """RMSNorm over the last axis, scaled by max|x| first so nothing squares past fp16."""
     m = x.abs().amax(-1, keepdim=True) + 1e-4
     y = x / m
-    # mean(y^2) >= ~1/n for any nonzero row (its max is ~1); the clamp only keeps all-zero rows finite
     return y * torch.rsqrt(torch.clamp((y * y).mean(-1, keepdim=True), min=1e-5)) * w
-
 
 class RMSNorm(nn.Module):
     def __init__(self, n):
@@ -47,7 +41,6 @@ class RMSNorm(nn.Module):
 
     def forward(self, x):
         return safe_rms(x, self.weight)
-
 
 class FeedForward(nn.Module):
     def __init__(self, c, i):
@@ -58,7 +51,6 @@ class FeedForward(nn.Module):
         g, u = self.gate_proj(x), self.up_proj(x)
         h = F.silu(g) * u
         return self.down_proj(h)
-
 
 class Attention(nn.Module):
     def __init__(self, c, heads):
@@ -81,7 +73,6 @@ class Attention(nn.Module):
         o = torch.matmul(p, v)
         return self.o_proj(o.transpose(1, 2).flatten(2))
 
-
 class ConvModule(nn.Module):
     def __init__(self, c, k):
         super().__init__()
@@ -93,11 +84,10 @@ class ConvModule(nn.Module):
     def forward(self, x, frame_mask_c):
         h = self.pointwise_conv1(x.transpose(1, 2))
         a, g = h.chunk(2, dim=1)
-        h = a * torch.sigmoid(g) * frame_mask_c  # (b, c, t) * (b, 1, t)
+        h = a * torch.sigmoid(g) * frame_mask_c
         h = self.norm(self.depthwise_conv(h))
         h = self.pointwise_conv2(F.silu(h))
         return h.transpose(1, 2)
-
 
 class Block(nn.Module):
     def __init__(self, cfg):
@@ -117,7 +107,6 @@ class Block(nn.Module):
         x = x + 0.5 * self.feed_forward2(self.norm_feed_forward2(x))
         return x
 
-
 class Subsampler(nn.Module):
     def __init__(self, cfg):
         super().__init__()
@@ -130,7 +119,6 @@ class Subsampler(nn.Module):
         self.linear = nn.Linear(ch * (mel // 8), cfg["hidden_size"])
 
     def forward(self, feats, masks):
-        # masks: mel-frame masks at 1/2, 1/4, 1/8 time resolution, each (b, t)
         h = feats.unsqueeze(1)
         level = 0
         for layer in self.layers:
@@ -141,7 +129,6 @@ class Subsampler(nn.Module):
                 h = h * masks[level - 1][:, None, :, None]
         return self.linear(h.transpose(1, 2).flatten(2))
 
-
 class Encoder(nn.Module):
     """Blocks [start, end) of the encoder; the subsampler only in the first chunk, the output norm only in the last."""
 
@@ -150,7 +137,6 @@ class Encoder(nn.Module):
         n = cfg["num_hidden_layers"]
         if start == 0:
             self.subsampler = Subsampler(cfg)
-        # a ModuleDict keyed by block index keeps the checkpoint's names (encoder.layers.<i>.)
         self.layers = nn.ModuleDict({str(i): Block(cfg) for i in range(start, end)})
         if end == n:
             self.out_norm = RMSNorm(cfg["hidden_size"])
@@ -161,12 +147,10 @@ class Encoder(nn.Module):
         self.register_buffer("cos", emb.cos(), persistent=False)
         self.register_buffer("sin", emb.sin(), persistent=False)
 
-
 class Projector(nn.Module):
     def __init__(self, enc_c, dec_c):
         super().__init__()
         self.linear = nn.Linear(enc_c, dec_c, bias=False)
-
 
 class AlignmentProjector(nn.Module):
     def __init__(self, enc_c, mel, hc, sub):
@@ -175,20 +159,18 @@ class AlignmentProjector(nn.Module):
         self.subframe_embeddings = nn.Parameter(torch.zeros(sub, hc))
         self.mel_projection = nn.Conv1d(mel, hc, 5, padding=2)
 
-
 class BoundaryBlock(nn.Module):
     def __init__(self, hc, k, dil):
         super().__init__()
-        self.norm = nn.GroupNorm(1, hc)  # weights only; the masked form is computed below
+        self.norm = nn.GroupNorm(1, hc)
         self.conv = nn.Conv1d(hc, hc, k, dilation=dil, padding=dil * (k // 2))
         self.pointwise_conv = nn.Conv1d(hc, hc, 1)
 
     def forward(self, x, mask, inv_count):
-        # Masked GroupNorm(1 group) over (channels, valid frames), scale-invariant: x / max|x| first.
         xm = x * mask
         s = xm.abs().amax(dim=(1, 2), keepdim=True) + 1e-4
         y = xm / s
-        mean = tmean(y.mean(1, keepdim=True)) * inv_count  # inv_count = frames / valid
+        mean = tmean(y.mean(1, keepdim=True)) * inv_count
         dev = (y - mean) * mask
         var = tmean((dev * dev).mean(1, keepdim=True)) * inv_count
         h = dev * torch.rsqrt(var + 1e-5 / (s * s)) * self.norm.weight[None, :, None] + self.norm.bias[None, :, None]
@@ -196,13 +178,11 @@ class BoundaryBlock(nn.Module):
         h = self.pointwise_conv(F.gelu(self.conv(h)))
         return x + h
 
-
 class BoundaryHead(nn.Module):
     def __init__(self, hc, k, dils):
         super().__init__()
         self.blocks = nn.ModuleList([BoundaryBlock(hc, k, d) for d in dils])
         self.classifier = nn.Conv1d(hc, 2, 1)
-
 
 class AlignmentHead(nn.Module):
     def __init__(self, cfg, ts, wb):
@@ -218,7 +198,6 @@ class AlignmentHead(nn.Module):
                 e["hidden_size"], e["num_mel_bins"], a["hidden_size"], e["subsampling_factor"]
             )
             self.word_boundary_head = BoundaryHead(a["hidden_size"], a["kernel_size"], a["word_boundary_dilations"])
-
 
 class CohereEncoder(nn.Module):
     """The encoder's blocks [start, end) with what belongs to them, for a static 35 s window.
@@ -254,7 +233,7 @@ class CohereEncoder(nn.Module):
         features = inp.get("features")
         m1 = mel_mask[:, ::2]
         m2 = m1[:, ::2]
-        m3 = m2[:, ::2]  # (b, 438): valid encoder frames
+        m3 = m2[:, ::2]
         enc = self.encoder
         x = enc.subsampler(features * mel_mask[:, :, None], [m1, m2, m3]) if self.first else inp["x"]
         attn_bias = ((1.0 - m3) * MASK_NEG)[:, None, None, :]
@@ -272,8 +251,8 @@ class CohereEncoder(nn.Module):
             outs.append(ah.word_timestamp_head[str(ah.ts_layer)](h_ts.transpose(1, 2)).transpose(1, 2))
         if self.has_wb:
             p = ah.projector
-            hp = p.encoder_projection(h_wb)[:, :, None, :] + p.subframe_embeddings  # (b, 438, 8, hc)
-            hp = hp.flatten(1, 2)[:, :FRAMES].transpose(1, 2)  # (b, hc, 3500)
+            hp = p.encoder_projection(h_wb)[:, :, None, :] + p.subframe_embeddings
+            hp = hp.flatten(1, 2)[:, :FRAMES].transpose(1, 2)
             hp = hp + p.mel_projection(features.transpose(1, 2))
             mask_c = mel_mask[:, None, :]
             inv_count = 1.0 / tmean(mask_c)
@@ -282,8 +261,6 @@ class CohereEncoder(nn.Module):
             outs.append(ah.word_boundary_head.classifier(hp).transpose(1, 2) * mel_mask[:, :, None])
         return tuple(outs)
 
-
-# Checkpoint (NeMo) names -> transformers names, as transformers' conversion_mapping.py renames them.
 RENAMES = [
     (r"^encoder\.pre_encode\.conv\.", "encoder.subsampler.layers."),
     (r"^encoder\.pre_encode\.out\.", "encoder.subsampler.linear."),
@@ -303,12 +280,10 @@ RENAMES = [
     (r"^aux_ctc\.boundary_head\.out\.", "alignment_head.word_boundary_head.classifier."),
 ]
 
-
 def snapshot(tag):
     """The checkpoint's folder at the pinned commit, downloaded into the Hugging Face cache if it isn't there."""
     files = ["*.json", "model.safetensors", "tests/audio/de_de-*", "tests/audio/en_us-*"]
     return Path(snapshot_download(REPOS[tag], revision=REVISIONS[tag], allow_patterns=files))
-
 
 def build(tag, start, end):
     """Blocks [start, end) with their heads, the checkpoint's weights in fp32, the 2B's word timestamp head scaled
