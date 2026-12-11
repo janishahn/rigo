@@ -1,0 +1,124 @@
+import json
+import re
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+
+CATALOGS = [
+    ROOT / "app/Transcribe/Localizable.xcstrings",
+    ROOT / "app/TranscribeKit/Sources/TranscribeKit/Localizable.xcstrings",
+    ROOT / "app/Transcribe/InfoPlist.xcstrings",
+]
+
+SWIFT_SPECIFIER = re.compile(
+    r"%%|%#@(?P<sub>\w+)@|%(?:(?P<position>[1-9]\d*)\$)?"
+    r"(?P<kind>[-+#0']*\d*(?:\.\d+)?(?:hh|ll|[hljztL])?[@diouxXfFeEgGaAcsp])"
+)
+
+
+def _swift_fields(message: str, substitutions: dict[str, Any] | None = None) -> Counter[tuple[int, str]]:
+    fields: Counter[tuple[int, str]] = Counter()
+    direct = 0
+    positional = False
+    for match in SWIFT_SPECIFIER.finditer(message):
+        sub_name = match["sub"]
+        if sub_name is not None:
+            if not substitutions or sub_name not in substitutions:
+                raise ValueError(f"Unknown substitution {sub_name!r} in {message!r}")
+            sub = substitutions[sub_name]
+            fields[(int(sub["argNum"]), str(sub["formatSpecifier"]))] += 1
+            continue
+        kind = match["kind"]
+        if kind is None:
+            continue
+        position = match["position"]
+        if position is None:
+            direct += 1
+        else:
+            positional = True
+        fields[(int(position) if position else direct, kind)] += 1
+    if positional and direct:
+        raise ValueError(f"Mixed positional and sequential Swift placeholders in {message!r}")
+    return fields
+
+
+def _check_unit(
+    path: Path,
+    key: str,
+    source: str,
+    unit: dict[str, Any] | None,
+    label: str,
+    en_subs: dict[str, Any] | None = None,
+    de_subs: dict[str, Any] | None = None,
+    allow_omitted: bool = False,
+) -> None:
+    if not unit or unit.get("state") != "translated":
+        raise ValueError(f"{path.relative_to(ROOT)}: missing German translation for {key!r} ({label})")
+    value = unit.get("value")
+    if not isinstance(value, str) or (source.strip() and not value.strip()):
+        raise ValueError(f"{path.relative_to(ROOT)}: empty German translation for {key!r} ({label})")
+    en_fields = _swift_fields(source, en_subs)
+    de_fields = _swift_fields(value, de_subs)
+    if allow_omitted:
+        if not (de_fields <= en_fields):
+            raise ValueError(f"{path.relative_to(ROOT)}: German placeholders differ for {key!r} ({label})")
+    elif en_fields != de_fields:
+        raise ValueError(f"{path.relative_to(ROOT)}: German placeholders differ for {key!r} ({label})")
+
+
+def _check_substitutions(path: Path, key: str, en_subs: dict[str, Any], de_subs: dict[str, Any]) -> None:
+    for name, en_sub in en_subs.items():
+        if name not in de_subs:
+            raise ValueError(f"{path.relative_to(ROOT)}: missing German substitution {name!r} for {key!r}")
+        de_plural = de_subs[name].get("variations", {}).get("plural", {})
+        en_plural = en_sub.get("variations", {}).get("plural", {})
+        for form in ("one", "other"):
+            source = en_plural.get(form, {}).get("stringUnit", {}).get("value", "")
+            unit = de_plural.get(form, {}).get("stringUnit")
+            if not unit or unit.get("state") != "translated" or (source.strip() and not str(unit.get("value", "")).strip()):
+                raise ValueError(f"{path.relative_to(ROOT)}: missing German substitution {name}.{form} for {key!r}")
+
+
+def _check_catalog(path: Path) -> None:
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    source_lang = catalog["sourceLanguage"]
+    for key, entry in catalog["strings"].items():
+        if not key:
+            continue
+        if entry.get("extractionState") == "stale":
+            raise ValueError(f"{path.relative_to(ROOT)}: stale catalog key {key!r}")
+        if entry.get("shouldTranslate") is False:
+            continue
+        localizations = entry.get("localizations", {})
+        en = localizations.get(source_lang, {})
+        de = localizations.get("de", {})
+        if not de:
+            raise ValueError(f"{path.relative_to(ROOT)}: missing German translation for {key!r}")
+        en_subs = en.get("substitutions")
+        de_subs = de.get("substitutions")
+        if en_subs:
+            _check_substitutions(path, key, en_subs, de_subs or {})
+        if "variations" in de:
+            de_plural = de["variations"].get("plural", {})
+            en_plural = en.get("variations", {}).get("plural", {})
+            for form in ("one", "other"):
+                source = en_plural.get(form, {}).get("stringUnit", {}).get("value", key)
+                unit = de_plural.get(form, {}).get("stringUnit")
+                _check_unit(path, key, source, unit, f"plural.{form}", en_subs, de_subs, allow_omitted=(form == "one"))
+        else:
+            source = en.get("stringUnit", {}).get("value", key)
+            _check_unit(path, key, source, de.get("stringUnit"), "stringUnit", en_subs, de_subs)
+
+
+def main() -> None:
+    try:
+        for path in CATALOGS:
+            _check_catalog(path)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+if __name__ == "__main__":
+    main()

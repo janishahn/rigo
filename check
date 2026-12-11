@@ -43,10 +43,11 @@ run tests test_kit
 run swiftlint swiftlint lint --strict --quiet
 run ast-grep sh -c 'ast-grep test --skip-snapshot-tests && ast-grep scan --error'
 run ruff sh -c 'cd bench && uv run --only-group dev ruff check . ../tools'
+run localization python3 tools/check_localization.py
 wait
 
 failed=0
-for name in app ast-grep ruff swiftlint tests; do
+for name in app ast-grep localization ruff swiftlint tests; do
     # A job that wrote no status was lost: it failed.
     if [ "$(cat "$logs/$name.status" 2>/dev/null)" = 0 ]; then
         echo "✓ $name"

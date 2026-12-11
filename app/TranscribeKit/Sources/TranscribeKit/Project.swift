@@ -107,8 +107,9 @@ extension Project {
     public init(file: FileWrapper, isTranscript: Bool) throws {
         let decoder = JSONDecoder()
         if isTranscript {
-            guard let data = file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+            guard file.isRegularFile, let data = file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
             let transcript = try decoder.decode(Transcript.self, from: data)
+            guard transcript.hasValidIndices else { throw CocoaError(.fileReadCorruptFile) }
             // The same each time the file is read, so the command line and the window name the interview alike, and
             // another for each file, so that each keeps its own place (`Place`).
             let id = SHA256.hash(data: data).withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }
@@ -119,16 +120,22 @@ extension Project {
                 revisions: [id: 1])
             return
         }
-        guard let files = file.fileWrappers, let index = files["Project.json"]?.regularFileContents
+        guard file.isDirectory, let files = file.fileWrappers,
+            let indexFile = files["Project.json"], indexFile.isRegularFile, let index = indexFile.regularFileContents
         else { throw CocoaError(.fileReadCorruptFile) }
         let read = try decoder.decode(Project.Index.self, from: index)
-        let folder = files["Transcripts"]?.fileWrappers ?? [:]
+        let transcriptsWrapper = files["Transcripts"]
+        let folder = transcriptsWrapper?.isDirectory == true ? (transcriptsWrapper?.fileWrappers ?? [:]) : [:]
         var transcripts: [UUID: Transcript] = [:]
         for interview in read.interviews where interview.queued == nil {
-            guard let data = folder["\(interview.id.uuidString).transcript"]?.regularFileContents else {
+            guard let entry = folder["\(interview.id.uuidString).transcript"], entry.isRegularFile,
+                let data = entry.regularFileContents
+            else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            transcripts[interview.id] = try decoder.decode(Transcript.self, from: data)
+            let transcript = try decoder.decode(Transcript.self, from: data)
+            guard transcript.hasValidIndices else { throw CocoaError(.fileReadCorruptFile) }
+            transcripts[interview.id] = transcript
         }
         self.init(interviews: read.interviews, transcripts: transcripts)
     }

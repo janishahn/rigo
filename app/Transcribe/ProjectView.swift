@@ -164,7 +164,7 @@ struct ProjectView: View {
         .onChange(of: fileURL) { _, _ in register() }
         .onDisappear {
             transcriber.stop()
-            OpenProjects.shared.windows[registration] = nil
+            OpenProjects.shared.unregister(registration)
             // The last project closed: back to the start window rather than an app without a window. The document
             // leaves the document controller after its window, so this looks once it has.
             DispatchQueue.main.async {
@@ -233,7 +233,7 @@ struct ProjectView: View {
     /// Tells the command line about the window, and again when its file changes.
     private func register() {
         let editor = editor
-        OpenProjects.shared.windows[registration] = OpenProjects.Window(
+        OpenProjects.shared.register(OpenProjects.Window(
             url: fileURL, document: document, transcriber: transcriber,
             view: { [selection = $selection, showsInspector = $showsInspector, tab = $inspectorTab, exporting = $exporting] in
                 // Only an interview shows the inspector.
@@ -248,7 +248,7 @@ struct ProjectView: View {
             reveal: revealer(focuses: true),
             remove: { [selection = $selection, document, transcriber] id in
                 Self.remove(id, selection: selection, document: document, transcriber: transcriber)
-            })
+            }), for: registration)
     }
 
     /// Shows an interview, and in its transcript recognized words or a mark if given (`EditorModel.reveal`).
