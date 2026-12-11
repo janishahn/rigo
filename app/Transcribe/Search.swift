@@ -1,64 +1,6 @@
 import SwiftUI
 import TranscribeKit
 
-/// A place where a project search found its text, in the text as it reads now, with corrections.
-struct Found: Identifiable {
-    let interview: UUID
-    /// The paragraph's text, and where the found text is in it.
-    let text: String
-    let range: Range<String.Index>
-    /// The recognized words the found text is on; its paragraph's when the user added all of them.
-    let words: Range<Int>
-    /// What `project open --at` takes: the words (w24, w24-26), or the paragraph (p40-59).
-    let address: String
-    let time: TimeInterval
-    let speaker: String
-
-    var id: String { "\(interview)/\(words.lowerBound)/\(text.distance(from: text.startIndex, to: range.lowerBound))" }
-
-    /// A few words of the text before the found text, as they adjoin it, starting with … where the paragraph goes on.
-    var before: String {
-        let words = text[..<range.lowerBound].split(separator: " ", omittingEmptySubsequences: false)
-        return (words.count > 5 ? "…" : "") + words.suffix(5).joined(separator: " ")
-    }
-
-    var after: String {
-        let words = text[range.upperBound...].split(separator: " ", omittingEmptySubsequences: false)
-        return words.prefix(5).joined(separator: " ") + (words.count > 5 ? "…" : "")
-    }
-}
-
-extension Transcript {
-    /// Shorter text would find nearly every word.
-    static let shortestSearch = 2
-
-    /// Each place in the paragraphs' text where `query` is, ignoring case.
-    func find(_ query: String, in interview: UUID) -> [Found] {
-        guard query.count >= Self.shortestSearch else { return [] }
-        var found: [Found] = []
-        for paragraph in paragraphs {
-            let text = text(of: paragraph)
-            var next = text.range(of: query, options: .caseInsensitive)
-            guard next != nil else { continue }
-            // Each token is a run of the text without spaces, in order (`tokens(of:)`).
-            let tokens = zip(text.split(whereSeparator: \.isWhitespace), tokens(of: paragraph))
-            while let range = next {
-                let touched = tokens.filter { $0.0.startIndex < range.upperBound && range.lowerBound < $0.0.endIndex }.map(\.1)
-                let recognized = touched.map(\.recognized).filter { !$0.isEmpty }
-                let words = recognized.first.map { $0.lowerBound..<recognized.last!.upperBound }
-                found.append(Found(
-                    interview: interview, text: text, range: range, words: words ?? paragraph.words,
-                    address: words.map { $0.count == 1 ? "w\($0.lowerBound)" : "w\($0.lowerBound)-\($0.upperBound - 1)" }
-                        ?? Self.address(of: paragraph),
-                    time: touched.first?.word.start ?? self.words[paragraph.words.lowerBound].start,
-                    speaker: speakerName(paragraph.speaker)))
-                next = text.range(of: query, options: .caseInsensitive, range: range.upperBound..<text.endIndex)
-            }
-        }
-        return found
-    }
-}
-
 /// What a project search found, by interview, in the sidebar in place of the interviews. Choosing a place shows it in
 /// its transcript, while the keyboard stays here to go on to the next; ⌘↩ plays from it.
 struct SearchResults: View {
