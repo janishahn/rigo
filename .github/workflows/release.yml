@@ -1,8 +1,8 @@
 name: Release
 
 # Each push to main builds Rigo.zip, which shows a Release build that fails before a release does. When the app's
-# version has no release yet, as after a release PR's merge, it also drafts release vX.Y on that commit; publishing the
-# draft creates the tag. Run it again from the Actions tab if a release run failed.
+# version has no release yet, as after a release PR's merge, it also publishes release vX.Y on that commit after
+# verifying the unpacked bundle. Run it again from the Actions tab if a release run failed.
 on:
   push:
     branches:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -21,7 +21,7 @@ env:
 
 jobs:
   release:
-    name: Build Rigo.zip and draft the release
+    name: Build Rigo.zip and publish the release
     runs-on: xcode-27
     timeout-minutes: 60
 
@@ -71,7 +71,9 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Pack Rigo.zip
+      - name: Pack and smoke-check Rigo.zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist/Rigo
           cp -R "$PRODUCTS/Rigo.app" dist/Rigo/
@@ -80,6 +82,10 @@ jobs:
           mkdir dist/unpacked
           ditto -x -k dist/Rigo.zip dist/unpacked
           codesign --verify --deep --strict dist/unpacked/Rigo/Rigo.app
+          rigo=dist/unpacked/Rigo/Rigo.app/Contents/MacOS/Rigo
+          "$rigo" version | grep -Fq "Rigo $VERSION "
+          "$rigo" help >/dev/null
+          "$rigo" project show app/TranscribeKit/Tests/TranscribeKitTests/Fixtures/Interview.transcribe >/dev/null
 
       - name: Write the release notes from the install instructions and the changelog
         if: ${{ steps.version.outputs.release == 'true' }}
@@ -98,11 +104,11 @@ jobs:
           fi
           cat dist/changes.md >> dist/notes.md
 
-      - name: Draft the release
+      - name: Publish the release
         if: ${{ steps.version.outputs.release == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" dist/Rigo.zip --draft --target "$GITHUB_SHA" --title "Rigo $VERSION" \
+          gh release create "v$VERSION" dist/Rigo.zip --latest --target "$GITHUB_SHA" --title "Rigo $VERSION" \
             --notes-file dist/notes.md
