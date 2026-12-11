@@ -5,6 +5,12 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-11
+
+### Fixed
+- Malformed or corrupt `.rigo` and `.transcript` files now report a read error instead of crashing when opened.
+- Warming up the system spell checker for automatic follow-up corrections no longer blocks the window, and `rigo` waits directly for a project window to open instead of polling.
+
 ## [0.3.2] - 2026-12-09
 
 ### Changed
@@ -63,7 +69,8 @@ taken from it. The format is based on [Keep a Changelog](https://keepachangelog.
 
 The first public release.
 
-[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/janishahn/rigo/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/janishahn/rigo/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/janishahn/rigo/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/janishahn/rigo/compare/v0.3...v0.3.1
 [0.3]: https://github.com/janishahn/rigo/compare/v0.2...v0.3
