@@ -1,18 +1,6 @@
 import Foundation
 
-/// Smooths a German transcript for reading with a local language model (`Gemma`): each paragraph, in pieces of about
-/// 120 words cut after a sentence's end, is sent with the paragraph before it as context, and the model writes it as a
-/// clean transcript close to what was said. The app does not take the model's text as it is: a piece whose answer is
-/// empty, repeats the prompt, runs to the token limit or is much shorter or longer than the piece keeps its words, and
-/// of the rest each change is recorded on its own (`Transcript.Smoothing`) and held back when a guard finds it may
-/// change what was said: it brings in a content word from the context, or one that is no form of the piece's words
-/// (unless it fixes a misrecognized word: a word not in German use replaced by a similar one that is), changes the
-/// count of negations, numbers, degree words or hedges, changes a word with a capital inside or cuts a word to its
-/// start; the rest of a held change's sentence is held with it. On a 28-minute interview with a transcript smoothed by hand,
-/// that brings the WER against it from 51.9 to 48.3 %; blind readers found 2.6 to 5 changes of meaning per 1,000
-/// words.
 public enum Smoother {
-    /// Who made the changes, as `Transcript.Smoothing.model` records it.
     public static let model = "gemma-4-e4b-it-4bit"
 
     static let system = """
@@ -27,9 +15,6 @@ public enum Smoother {
         Antworte nur mit dem überarbeiteten Absatz in <absatz>…</absatz>.
         """
 
-    /// The smoothing of the transcript's paragraphs that have no correction, reporting the fraction of words done.
-    /// Changes of words with a suggestion (`Cleanup.kept`) are held back too, as those marks need the words as
-    /// recognized. Cancelling the calling task stops it within a piece.
     static func smoothing(of transcript: Transcript, model: Gemma, progress: (Double) -> Void) throws
         -> Transcript.Smoothing
     {
@@ -55,11 +40,6 @@ public enum Smoother {
         return Transcript.Smoothing(model: Self.model, changes: holdingSentences(changes, in: paragraphs))
     }
 
-    /// The changes, with those applied in a sentence with a held one held too ("sentence"), so that each sentence
-    /// reads as the model wrote it or as it was: the model rewrites a sentence as a whole, its rewrite comes as
-    /// several changes, and half of it can say something else. A change that takes a sentence's end away is in the
-    /// next sentence too, which it joins. `parts` are the words that read, each part ending a sentence; a word ending
-    /// in ".", "?" or "!" ends one too where a capital follows, unless it is an abbreviation ("Dr.", "z.B.").
     static func holdingSentences(_ changes: [Transcript.Smoothing.Change], in parts: [[(index: Int, text: String)]])
         -> [Transcript.Smoothing.Change]
     {
@@ -94,24 +74,17 @@ public enum Smoother {
         return out
     }
 
-    /// The words in German use, in lower case with "ß" as "ss": wordfreq's German list (`German.words.xz`, CC BY-SA
-    /// 4.0), which has every word seen at least once in 100 million.
     static func germanWords() throws -> Set<String> {
         let file = Bundle.module.url(forResource: "German.words", withExtension: "xz")!
         let data = try (Data(contentsOf: file) as NSData).decompressed(using: .lzma) as Data
         return Set(String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init))
     }
 
-    /// A part of a paragraph sent to the model on its own.
     public struct Piece: Sendable, Equatable {
-        /// The recognized words the cleanup kept, by number, and their text.
         public var indices: [Int]
         public var words: [String]
-        /// The speaker, as the prompt names them.
         public var label: String
-        /// The paragraph before, with its speaker: its last 80 words.
         public var context: (label: String, text: String)?
-        /// Whether it starts its paragraph, whose first letter keeps its case.
         public var first: Bool
 
         public static func == (a: Piece, b: Piece) -> Bool {
@@ -120,9 +93,6 @@ public enum Smoother {
         }
     }
 
-    /// The pieces of the paragraphs `include` lets through, each paragraph as it reads without corrections: the
-    /// words the cleanup kept. A paragraph is cut after a sentence's end once a piece has 72 words, where the next word
-    /// starts with a capital and 15 words or more follow, and anywhere at 180 words.
     public static func pieces(of transcript: Transcript, include: (Transcript.Paragraph) -> Bool = { _ in true }) -> [Piece] {
         let paragraphs = transcript.paragraphs
         let texts = paragraphs.map { transcript.cleaned($0.words) }
@@ -154,7 +124,6 @@ public enum Smoother {
         return out
     }
 
-    /// A speaker as the prompt names them: by role, as the research named them, else "Person 2".
     static func label(of speaker: Int, in transcript: Transcript) -> String {
         switch speaker < transcript.roles.count ? transcript.roles[speaker] : nil {
         case .interviewer: "Interviewer"
@@ -163,21 +132,17 @@ public enum Smoother {
         }
     }
 
-    /// The last 80 words of a text.
     private static func tail(_ words: [String]) -> String {
         let text = words.joined(separator: " ")
         let split = text.split(whereSeparator: \.isWhitespace)
         return split.count <= 80 ? text : "… " + split.suffix(80).joined(separator: " ")
     }
 
-    /// The user's turn for a piece.
     static func request(_ piece: Piece) -> String {
         let context = piece.context.map { "<kontext sprecher=\"\($0.label)\">\($0.text)</kontext>\n" } ?? ""
         return "Überarbeite diesen Absatz:\n\(context)<absatz sprecher=\"\(piece.label)\">\(piece.words.joined(separator: " "))</absatz>"
     }
 
-    /// The paragraph in the model's answer: in its `<absatz>`, the first block of lines, without the speaker's name or
-    /// quotation marks around it, on one line.
     static func extract(_ raw: String, label: String) -> String {
         var out = raw.replacing(/(?s)<think>.*?<\/think>/, with: "")
         out = out.replacing(/(?s)^.*?<\/think>/, with: "", maxReplacements: 1).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -191,8 +156,6 @@ public enum Smoother {
         return out.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
-    /// Why a piece keeps its words whatever the model wrote, or nil: the answer is empty, ran to the token limit,
-    /// repeats the prompt, or has less than half or more than 1.3 times the piece's words.
     static func gate(_ words: [String], _ out: String, hitLimit: Bool) -> String? {
         if out.allSatisfy(\.isWhitespace) { return "empty" }
         if hitLimit { return "max tokens" }
@@ -204,10 +167,6 @@ public enum Smoother {
         return nil
     }
 
-    /// The answer's words as they go in: without quotation marks, dashes and semicolons the piece did not have, as they
-    /// only restyle and small models leave them unpaired, with a punctuation mark that stands apart, as one after such
-    /// a dash, on the word before, and with the case of the paragraph's first letter, as a capital there hides a wrong
-    /// change of speaker.
     static func output(_ words: [String], _ answer: String, first: Bool) -> [String] {
         let had = Set(words.joined())
         let marks = Set("„“”\"‚‘’»«–—").subtracting(had)
@@ -226,21 +185,14 @@ public enum Smoother {
         return out
     }
 
-    // MARK: Changes
-
-    /// A change of a piece's words: those in `range` read as `text`.
     struct Edit: Equatable {
         var range: Range<Int>
         var text: [String]
     }
 
-    /// What a change does to the words: their case or punctuation only, leaving some out, or anything else.
     public enum Kind: Sendable { case form, omission, wording }
 
-    /// The changes that turn `words` into `out`, aligned by their letters in lower case: runs of changed words, a word
-    /// added taking the word before it along (or the one after, at the start). Applying them gives `out`.
     static func edits(_ words: [String], _ out: [String]) -> [Edit] {
-        // Levenshtein alignment by key; (i, nil) leaves word i out, (nil, j) adds word j.
         let a = words.map(key), b = out.map(key)
         var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
         for i in 0...a.count { d[i][0] = i }
@@ -302,7 +254,6 @@ public enum Smoother {
         return fixed
     }
 
-    /// What a change of `words` to `text` does.
     static func kind(_ words: some Collection<String>, _ text: [String]) -> Kind {
         let a = words.flatMap { key($0).split(separator: " ") }, b = text.flatMap { key($0).split(separator: " ") }
         if a == b { return .form }
@@ -315,13 +266,10 @@ public enum Smoother {
         return subsequence ? .omission : .wording
     }
 
-    /// The changes of a piece from the model's answer, each with the guard's reason to hold it back, or none if the
-    /// gate keeps the piece's words. `known` says whether a word (lower case, "ß" as "ss") is in German use.
     public static func changes(of piece: Piece, answer raw: String, hitLimit: Bool, known: (String) -> Bool)
         -> [Transcript.Smoothing.Change]
     {
         let answer = extract(raw, label: piece.label)
-        // A complete answer that ran on after its paragraph counts as finished.
         let limited = hitLimit && raw.firstMatch(of: /(?s)<absatz[^>]*>.*?<\/absatz/) == nil
         guard gate(piece.words, answer, hitLimit: limited) == nil else { return [] }
         let edits = edits(piece.words, output(piece.words, answer, first: piece.first))
@@ -334,15 +282,6 @@ public enum Smoother {
         return holdingSentences(changes, in: [zip(piece.indices, piece.words).map { (index: $0, text: $1) }])
     }
 
-    // MARK: Guard
-
-    /// For each change, why it may change what was said, or nil: a word with a capital inside, as gender forms
-    /// ("KollegInnen") and names ("TikTok") have, that goes or changes ("case"), a content word cut to its start
-    /// ("cut": "nachfragen" as "nach"), a content word from the context that is no form of the piece's words ("ctx"),
-    /// another count of negations ("neg"), numbers ("num") or degree words and hedges ("deg"), except where a restart
-    /// goes, or a content word that is no form of the piece's words ("new"). A word counts as a form of another when
-    /// they share their first four letters, or as a fix of a misrecognized word that went: one `known` does not know
-    /// replaced by a similar one it knows.
     static func reasons(_ words: [String], _ edits: [Edit], context: String?, known: (String) -> Bool) -> [String?] {
         let contextWords = Set(guardWords(context.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) } ?? []))
         let all = Set(guardWords(words)), stems = Set(all.map(stem))
@@ -372,15 +311,12 @@ public enum Smoother {
         }
     }
 
-    /// A word ending in a full stop that shortens a word, as "Dr.", "bzw." or "z.B." do, or a day or month, as "3." in
-    /// "am 3. Mai".
     static func isAbbreviation(_ word: String) -> Bool {
         let letters = word.filter { $0 != "." }
         return word.hasSuffix(".") && (word.dropLast().contains(".") || abbreviations.contains(letters.lowercased())
             || (1...2).contains(letters.count) && letters.allSatisfy(\.isNumber))
     }
 
-    /// Each of `words` with a lower-case letter followed by a capital is in `text` as it was, letter for letter.
     static func keepsInnerCapitals(_ words: some Sequence<String>, _ text: [String]) -> Bool {
         let letters = { (w: String) in String(w.filter(\.isLetter)) }
         var left = counts(text.map(letters))
@@ -391,12 +327,10 @@ public enum Smoother {
         return true
     }
 
-    /// `b` fixes the misrecognized `a`:`a` is not in German use, `b` is, and they are at least 65 % alike.
     static func recognitionFix(_ a: String, _ b: String, known: (String) -> Bool) -> Bool {
         a != b && !known(a) && known(b) && similarity(a, b) >= 65
     }
 
-    /// rapidfuzz's ratio: twice the longest common subsequence of letters over both lengths, in percent.
     static func similarity(_ a: String, _ b: String) -> Double {
         let x = Array(a.unicodeScalars), y = Array(b.unicodeScalars)
         guard !x.isEmpty || !y.isEmpty else { return 100 }
@@ -412,7 +346,6 @@ public enum Smoother {
         return 100 * Double(2 * row[y.count]) / Double(x.count + y.count)
     }
 
-    /// Every word a change drops is a filler or occurs twice within its span and as many words on either side.
     static func repeatOrFiller(_ words: [String], _ edit: Edit) -> Bool {
         let n = max(3, edit.range.count)
         let window = words[max(0, edit.range.lowerBound - n)..<min(words.count, edit.range.upperBound + n)].map(key)
@@ -423,7 +356,6 @@ public enum Smoother {
         return gone.allSatisfy { k in k.isEmpty || fillers.contains(k) || window.count { $0 == k } >= 2 }
     }
 
-    /// The guard's words of some tokens: their keys' words in standard form.
     static func guardWords(_ tokens: [String]) -> [String] {
         tokens.flatMap { key($0).split(separator: " ").map { canon(String($0)) } }
     }
@@ -433,8 +365,6 @@ public enum Smoother {
             .map { numberWords[$0] ?? (String($0.filter(\.isASCIIDigit)).nonEmpty ?? $0) })
     }
 
-    /// The numbers in words as written, with a decimal comma and without a thousands point: "1,5" stays apart from
-    /// "15", which the words' keys are not.
     private static func written(_ words: some Sequence<String>) -> [String] {
         words.joined(separator: " ").matches(of: /\d+(?:[.,]\d+)*/).map { $0.output.replacingOccurrences(of: ".", with: "") }
     }
@@ -443,8 +373,6 @@ public enum Smoother {
         words.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
-    /// A colloquial word in its standard form (drauf as darauf, rausgekriegt as herausgekriegt, nee as nein), a number
-    /// word in digits.
     static func canon(_ k: String) -> String {
         if let digits = numberWords[k] { return digits }
         for (short, long) in colloquial
@@ -454,7 +382,6 @@ public enum Smoother {
         return k
     }
 
-    /// A word's first four letters in standard form, after a participle's ge-: words that share them are forms of one.
     static func stem(_ k: String) -> String {
         var k = canon(k)
         if k.unicodeScalars.count > 6, k.hasPrefix("ge") { k.removeFirst(2) }
@@ -473,8 +400,6 @@ public enum Smoother {
         !k.isEmpty && k.unicodeScalars.allSatisfy { $0.properties.numericType == .decimal || $0.properties.numericType == .digit }
     }
 
-    /// A word as changes are compared: in lower case, "ß" as "ss", with dashes and slashes as spaces and without other
-    /// punctuation, and without fillers such as "äh"; it can be empty, or several words.
     static func key(_ text: String) -> String {
         let lower = text.precomposedStringWithCompatibilityMapping.lowercased().replacingOccurrences(of: "ß", with: "ss")
         var scalars = String.UnicodeScalarView()
@@ -489,15 +414,12 @@ public enum Smoother {
             .joined(separator: " ")
     }
 
-    /// Python's `\w` without the underscore: letters and numbers.
     private static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
         default: scalar.properties.numericType != nil
         }
     }
-
-    // MARK: Word lists
 
     static let abbreviations: Set = [
         "dr", "prof", "nr", "st", "hr", "fr", "bzw", "ca", "vgl", "usw", "etc", "ggf", "evtl", "inkl", "max", "min", "mio",
@@ -543,7 +465,6 @@ public enum Smoother {
         ("raus", "heraus"), ("rein", "herein"), ("rauf", "herauf"), ("runter", "herunter"), ("rüber", "herüber"),
         ("nee", "nein"), ("nö", "nein"), ("nix", "nichts"), ("nich", "nicht"), ("sowas", "soetwas"),
     ]
-    /// The colloquial prefixes that also stand before other words: "rausgekriegt".
     static let prefixed: Set = ["raus", "rein", "rauf", "runter", "rüber"]
 }
 

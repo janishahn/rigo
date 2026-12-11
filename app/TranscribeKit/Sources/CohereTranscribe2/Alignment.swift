@@ -1,13 +1,6 @@
 import Foundation
 
-/// Word times from the encoder's two timestamp heads, as mlx-audio's `cohere_asr_v2/alignment.py` places them: a CTC
-/// forced alignment of the transcript's words gives each word's frames, and a dynamic program moves its start and end
-/// to the boundary head's most likely frames near them.
 public enum Alignment {
-    /// mlx-audio's WordAligner.align: words with times in seconds, `offset` added.
-    /// `ctc` is the word timestamp head's logits, frame-major with `vocabulary` labels per frame, of which the first
-    /// `(length + 7) / 8` frames are used; `boundary` the boundary head's, two per frame (start, end); `length` the
-    /// window's valid feature frames. In Chinese and Japanese ("zh", "ja") each piece is a word.
     public static func words(
         text: String, language: String, ctc: [Float], vocabulary: Int, boundary: [Float], length: Int,
         offset: Double, tokenizer: Tokenizer
@@ -16,7 +9,7 @@ public enum Alignment {
         let eachPieceAWord = language == "ja" || language == "zh"
         var words: [String] = []
         var labels: [Int] = []
-        var lastLabel: [Int] = []  // per word, the end of its labels in `labels`
+        var lastLabel: [Int] = []
         var groupStart = 0
         while groupStart < ids.count {
             var groupEnd = groupStart + 1
@@ -44,7 +37,6 @@ public enum Alignment {
         }
         let spans = try ctcSpans(
             ctc: ctc, vocabulary: vocabulary, frames: min((length + 7) / 8, ctc.count / vocabulary), labels: labels)
-        // each word's start and end, in feature frames: 8 per encoder frame
         var anchors: [Int] = []
         anchors.reserveCapacity(2 * words.count)
         var firstLabel = 0
@@ -53,7 +45,6 @@ public enum Alignment {
             anchors.append(spans[2 * (end - 1) + 1] * 8)
             firstLabel = end
         }
-        // log sigmoid of the boundary logits as NumPy computes it, the last frame repeated
         let rows = min(length, boundary.count / 2)
         guard rows > 0 else { throw CohereTranscribe2Error.noBoundaryPlacement }
         var starts = [Double](repeating: 0, count: rows + 1), ends = starts
@@ -71,12 +62,10 @@ public enum Alignment {
         }
     }
 
-    /// Python's `round(seconds, 3)`: the nearest of the decimals, ties to even on the exact binary value.
     static func rounded(_ seconds: Double) -> Double {
         Double(String(format: "%.3f", seconds))!
     }
 
-    /// NumPy's `logaddexp`.
     private static func logAddExp(_ x: Double, _ y: Double) -> Double {
         if x == y { return x + M_LN2 }
         let difference = x - y
@@ -85,9 +74,6 @@ public enum Alignment {
         return difference
     }
 
-    /// The text as the CTC vocabulary has it: NFKC, case folded, without control characters, punctuation or symbols
-    /// except a decimal point between digits, single spaces; without spaces (in Chinese and Japanese, or with
-    /// `keepSpaces` off) every point is kept.
     static func normalize(_ text: String, keepSpaces: Bool, language: String?) -> String {
         let keepSpaces = keepSpaces && language != "ja" && language != "zh"
         let scalars = Array(text.precomposedStringWithCompatibilityMapping.unicodeScalars)
@@ -111,8 +97,6 @@ public enum Alignment {
                     index > 0 && index < scalars.count - 1 && isDigit(scalars[index - 1]) && isDigit(scalars[index + 1])
                 if scalar == "." || scalar == "\u{066B}", betweenDigits || !keepSpaces { result.append(".") }
             default:
-                // Python's `casefold`, which Foundation's folding equals but for Cherokee, whose capitals are the folded
-                // form, and the old Cyrillic letter variants
                 switch scalar.value {
                 case 0x41...0x5A: result.append(Unicode.Scalar(scalar.value + 0x20)!)
                 case 0...0x7F, 0x13A0...0x13F5: result.append(scalar)
@@ -128,8 +112,6 @@ public enum Alignment {
         return String(result)
     }
 
-    /// A tokenizer piece as a piece of the CTC vocabulary ("" if nothing is left): byte pieces as they are, else the
-    /// normalized text after its "▁".
     static func normalize(piece: String) -> String {
         let utf8 = Array(piece.utf8)
         if utf8.count == 6, utf8.starts(with: Array("<0x".utf8)), utf8[5] == UInt8(ascii: ">"),
@@ -144,18 +126,14 @@ public enum Alignment {
         return normalized.isEmpty ? "" : (prefix ? "▁" : "") + normalized
     }
 
-    /// Python's `str.isspace`.
     private static func isSpace(_ scalar: Unicode.Scalar) -> Bool {
         scalar.properties.isWhitespace || (0x1C...0x1F).contains(scalar.value)
     }
 
-    /// Python's `str.isdigit`.
     private static func isDigit(_ scalar: Unicode.Scalar) -> Bool {
         scalar.properties.numericType == .decimal || scalar.properties.numericType == .digit
     }
 
-    /// Viterbi CTC forced alignment, the first of equal options (stay, one state on, two states on) at each step:
-    /// the encoder frames [first, last + 1) of each label, flat. The blank is the last label.
     static func ctcSpans(ctc: [Float], vocabulary: Int, frames: Int, labels: [Int]) throws -> [Int] {
         guard frames > 0 else { throw CohereTranscribe2Error.tooFewFramesForCTC }
         let blank = vocabulary - 1
@@ -195,7 +173,7 @@ public enum Alignment {
         var spans = [Int](repeating: 0, count: 2 * labels.count)
         for frame in stride(from: frames - 1, through: 0, by: -1) {
             if state % 2 == 1 {
-                if spans[state] == 0 { spans[state] = frame + 1 }  // the end, met first going back
+                if spans[state] == 0 { spans[state] = frame + 1 }
                 spans[state - 1] = frame
             }
             state -= Int(back[frame * states + state])
@@ -203,18 +181,13 @@ public enum Alignment {
         return spans
     }
 
-    /// The starts and ends of the words, flat, `start_1 < end_1 <= start_2 < end_2 <= ...`, each word at least 6
-    /// frames long and each boundary within 48 frames of its anchor, maximizing the boundary scores less 0.05 per frame
-    /// away from the anchors; nil if no placement fits. `anchors` are the CTC starts and ends, flat.
     static func placeBoundaries(starts: [Double], ends: [Double], anchors: [Int]) -> [Int]? {
         let window = 48, penalty = 0.05, minDuration = 6, width = 2 * window + 1
         let unreachable = -1e18
         let positions = starts.count
         var lows = [Int](repeating: 0, count: anchors.count)
-        // per boundary and position in its window, the position in the previous boundary's window it continues
         var back = [Int](repeating: 0, count: anchors.count * width)
         var values = [Double](repeating: 0, count: width)
-        // the running maximum of the previous boundary's values and, among equals, its latest position
         var best = values
         var bestIndex = [Int](repeating: 0, count: width)
         var previousLow = 0, previousCount = 0
@@ -230,7 +203,6 @@ public enum Alignment {
                 let position = low + k
                 var value = scores[position] - penalty * Double(abs(position - anchor))
                 if boundary > 0 {
-                    // a start no earlier than the previous end, an end at least `minDuration` after its start
                     let latest = min(position - gap, previousLow + previousCount - 1) - previousLow
                     let reached = latest >= 0 ? best[latest] : unreachable
                     value = reached > unreachable / 2 ? value + reached : unreachable
@@ -251,7 +223,6 @@ public enum Alignment {
                 bestIndex[k] = runningIndex
             }
         }
-        // the first of equal maxima
         var last = 0
         for k in 0..<previousCount where values[k] > values[last] { last = k }
         var path = [Int](repeating: 0, count: anchors.count)

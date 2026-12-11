@@ -19,8 +19,6 @@ import jiwer
 from bench.run import RESULTS, SETS
 from bench.score import normalize
 
-# Spellings that transcripts disagree on, mapped to one form on both sides. Short forms that are ambiguous alone
-# ("ne": eine or the tag question; "des": Saxon das or the genitive) count only in place of their long form (`REDUCED`).
 LENIENT = {
     "hab": "habe", "ham": "haben", "hamse": "haben sie", "is": "ist", "nich": "nicht", "net": "nicht",
     "nix": "nichts", "nischt": "nichts", "grad": "gerade", "grade": "gerade", "glaub": "glaube", "sach": "sage",
@@ -32,17 +30,13 @@ LENIENT = {
     "übertage": "über tage", "nee": "nein", "nö": "nein",
 }  # fmt: skip
 REDUCED = {"ne": {"eine"}, "n": {"ein"}, "nen": {"einen"}, "nem": {"einem"}, "ner": {"einer"}, "m": {"dem", "einem"}, "des": {"das"}, "de": {"du", "die", "der"}}  # fmt: skip
-# Reduced articles and pronouns, which one side writes and the other leaves out or joins to the word before.
 CLITICS = {"n", "s", "m", "nen", "nem", "ner"}
-# Discourse particles, which transcribers leave out or keep by their own rules.
 PARTICLES = {"ja", "also", "halt", "eben", "ne", "genau", "irgendwie", "so", "mal", "naja", "na", "gell", "quasi", "sozusagen"}  # fmt: skip
 NUMBER = re.compile(
     r"\d+|(ein|eins|zwei|drei|vier|fünf|sech|sechs|sieb|sieben|acht|neun|zehn|elf|zwölf|zwan|zig|dreissig|ssig|hundert"
     r"|tausend|und|komma)+(te|ten|ter|tes|tem|ste|sten|ster|stes|stem)?"
 )
 KINDS = ["particles", "contractions and dialect", "spelling and compounds", "repetitions and false starts", "numbers", "content"]  # fmt: skip
-# English and Dutch words that German does not have. Three of them in six words are a stretch where a system left
-# German; words the reference has, such as an English term the speaker used, do not count.
 FOREIGN = {
     "the", "and", "of", "that", "its", "it's", "is", "we", "with", "have", "this", "they", "you", "what", "when",
     "there", "which", "would", "because", "then", "than", "our", "their", "from", "been", "were", "are", "or", "but",
@@ -53,17 +47,14 @@ FOREIGN = {
     "kunnen", "moet",
 }  # fmt: skip
 
-
 def lenient(words):
     return " ".join(LENIENT.get(w, w) for w in words).split()
-
 
 def repeats(words, i):
     """Whether words[i] is said again next to it, or starts the next word (a false start: "rus russen")."""
     w = words[i]
     after = words[i + 1] if i + 1 < len(words) else ""
     return (i > 0 and words[i - 1] == w) or after == w or (after.startswith(w) and len(w) < len(after))
-
 
 def convention(r, h):
     """The kind of a run of edits, reference words r for hypothesis words h, that transcription conventions decide as
@@ -76,10 +67,8 @@ def convention(r, h):
         return "contractions and dialect"
     if len(r) == len(h) == 1:
         short, long = sorted((r[0], h[0]), key=len)
-        # A final e dropped: "wüsst", "hätt", "würd", "heut".
         if long in REDUCED.get(short, ()) or (long == short + "e" and long.endswith(("te", "de"))):
             return "contractions and dialect"
-    # Digits on one side and number words on the other; other digits are wrong numbers.
     if (
         any(w.isdigit() for w in r + h)
         and not all(w.isdigit() for w in r + h)
@@ -87,7 +76,6 @@ def convention(r, h):
     ):
         return "numbers"
     return None
-
 
 def kinds(ref, hyp):
     """The errors of hyp as (kind, reference index, reference words, hypothesis words, edits). Within each run of
@@ -134,7 +122,6 @@ def kinds(ref, hyp):
             i += size
     return out
 
-
 def outputs(ref, hyp):
     """What the system wrote for each reference word (the word, another word, or None for nothing), and how many
     words it inserted."""
@@ -148,7 +135,6 @@ def outputs(ref, hyp):
             inserted += c.hyp_end_idx - c.hyp_start_idx
     return out, inserted
 
-
 def stretches(hyp, said):
     flags = [w in FOREIGN and w not in said for w in hyp]
     count = i = 0
@@ -159,7 +145,6 @@ def stretches(hyp, said):
         else:
             i += 1
     return count
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -254,7 +239,6 @@ def main():
     random.seed(0)
     for file_id, before, r, w, after in random.sample(shown, min(args.show, len(shown))):
         print(f"\n{file_id}: {before} [{r or '–'} → {w or '–'}] {after}")
-
 
 if __name__ == "__main__":
     main()

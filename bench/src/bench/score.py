@@ -14,9 +14,7 @@ from bench.run import RESULTS, SETS, SYSTEMS, vocabulary
 
 ENGLISH = {"the", "and", "of", "is", "that", "this", "with", "for", "are", "be", "it", "you", "they", "we", "to", "a"}
 FILLERS = {"äh", "ähm", "öh", "öhm", "hm", "hmm", "mhm", "uh", "uhm", "erm", "ah"}
-# "er" (he) and "um" (around) are German words, so they only count as fillers in English.
 ENGLISH_FILLERS = FILLERS | {"er", "um"}
-
 
 def normalize(text, lang):
     text = unicodedata.normalize("NFKC", text).lower().replace("ß", "ss")
@@ -25,7 +23,6 @@ def normalize(text, lang):
     fillers = ENGLISH_FILLERS if lang == "en" else FILLERS
     return " ".join(w for w in text.split() if w not in fillers)
 
-
 def annotation(segments):
     a = Annotation()
     for i, s in enumerate(segments):
@@ -33,20 +30,17 @@ def annotation(segments):
             a[Segment(s["start"], s["end"]), i] = s["speaker"]
     return a
 
-
 def errors(ref, hyp):
     if not ref or not hyp:
         return len(ref.split()) + len(hyp.split())
     out = jiwer.process_words(ref, hyp)
     return out.substitutions + out.deletions + out.insertions
 
-
 def speaker_errors(refs, hyps):
     r, h = list(refs.values()), list(hyps.values())
     n = max(len(r), len(h))
     cost = np.array([[errors(a, b) for b in h + [""] * (n - len(h))] for a in r + [""] * (n - len(r))])
     return cost[linear_sum_assignment(cost)].sum()
-
 
 def words_by_speaker(words, turns, lang):
     if not turns:
@@ -57,10 +51,8 @@ def words_by_speaker(words, turns, lang):
         out[turns[np.argmax(np.minimum(ends, w["end"]) - np.maximum(starts, w["start"]))]["speaker"]].append(w["text"])
     return {s: normalize(" ".join(ws), lang) for s, ws in out.items()}
 
-
 def occurrences(term, text):
     return len(re.findall(rf"(?<!\S){re.escape(term)}(?!\S)", text))
-
 
 def main():
     parser = argparse.ArgumentParser(description="Score the results and write results/summary.md.")
@@ -80,7 +72,6 @@ def main():
         ref = manifests[set_name][path.stem]
         res = json.loads(path.read_text())
         by_file[(set_name, path.stem)][system] = res
-        # A system that writes words and segments, such as the app, counts in both tables.
         tables = []
         if "words" in res:
             tables.append(asr)
@@ -137,9 +128,6 @@ def main():
         for system, res in results.items():
             if "words" not in res:
                 continue
-            # Each dictionary term is counted as a whole word or phrase in the file. Occurrences beyond the
-            # reference count are wrong insertions, which is what a vocabulary rescorer risks. Judge results
-            # store the dictionary they got, which for the absent control has only terms that are not in the file.
             hyp_text = normalize(" ".join(w["text"] for w in res["words"]), lang)
             for term in {normalize(t, lang) for t in vocabulary(row) + res.get("terms", [])}:
                 in_ref, in_hyp = occurrences(term, ref_text), occurrences(term, hyp_text)
@@ -150,7 +138,6 @@ def main():
                 continue
             hyps = {diarizer: words_by_speaker(res["words"], t, lang) for diarizer, t in turns.items()}
             if res["words"] and "speaker" in res["words"][0]:
-                # The speakers the system gave its words itself, such as the app.
                 own = defaultdict(list)
                 for w in res["words"]:
                     own[w["speaker"]].append(w["text"])

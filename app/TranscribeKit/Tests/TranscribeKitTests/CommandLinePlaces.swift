@@ -2,8 +2,6 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// How the command line reads the places agents give it (`rigo edit`, `speaker`, `laugh`), on the
-/// current fixture; the command line turns usage errors into exit code 2 and places not found into 3.
 @Suite struct CommandLinePlaces {
     let t: Transcript
 
@@ -58,12 +56,10 @@ import TranscribeKit
         }
     }
 
-    /// Text copied from a paragraph as it reads holds its laughter tags; written back, each would stand twice.
     @Test func laughterTagsInWrittenText() throws {
         #expect(t.laughterTag(in: "die Forschung (lacht)", at: 21..<23) == "(lacht)")
         #expect(t.laughterTag(in: "die Forschung", at: 21..<23) == nil)
         #expect(t.laughterTag(in: "(Lachen)", at: 0..<1) == nil)
-        // A paragraph whose text has the words itself keeps them.
         var state = try Fixture.interview.state()
         try state.apply(.text([.init(words: 15..<27, text: "Mein Vater (lacht) war schon bei der Forschung.")]))
         #expect(state.transcript!.laughterTag(in: "(lacht)", at: 15..<27) == nil)

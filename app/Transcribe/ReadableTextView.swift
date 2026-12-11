@@ -3,12 +3,9 @@ import SwiftUI
 import TranscribeKit
 
 extension NSAttributedString.Key {
-    /// A laughter tag's `LaughTag`, on its characters and the space that separates it.
     static let laugh = NSAttributedString.Key("TranscribeLaugh")
 }
 
-/// The laugh a tag in the text stands for. The text keeps it, so typing, undo and redo carry it with the tag; each
-/// tag has its own, so two tags side by side stay two.
 final class LaughTag: NSObject {
     let laugh: Transcript.Laugh
 
@@ -17,7 +14,6 @@ final class LaughTag: NSObject {
     }
 }
 
-/// A menu item that runs a closure.
 final class ClosureMenuItem: NSMenuItem {
     private let run: () -> Void
 
@@ -32,7 +28,6 @@ final class ClosureMenuItem: NSMenuItem {
     @objc private func runAction() { run() }
 }
 
-/// A button's title with the key that presses it, dimmed after it: "Keep ↩".
 struct KeyLabel: View {
     let title: LocalizedStringKey
     let key: String
@@ -57,11 +52,8 @@ enum Style {
     static let bodyFont = NSFont.systemFont(ofSize: 16)
     static let nameFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-    /// The space under each line, where the marks go: lines 26 pt apart.
     static let lineGap = 26 - bodyFont.ascender + bodyFont.descender
 
-    /// A paragraph's attributes: lines 26 pt apart, with the space under each line where the marks go; 6 pt between
-    /// paragraphs of one turn and 22 pt before a new turn; indented past the margin.
     static func body(turnStart: Bool, indent: CGFloat) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = lineGap
@@ -71,13 +63,10 @@ enum Style {
         return [.font: bodyFont, .foregroundColor: NSColor.labelColor, .paragraphStyle: style]
     }
 
-    /// Whole seconds, cut off as players show them, with hours when the recording has them, so all its times have one
-    /// form.
     nonisolated static func clock(_ seconds: TimeInterval, duration: TimeInterval) -> String {
         Duration.seconds(Int(seconds)).formatted(.time(pattern: duration >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
-    /// A dictionary term from selected text: its words without punctuation around them.
     static func term(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace)
             .map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
@@ -89,16 +78,11 @@ enum Style {
     }
 }
 
-/// A text view that keeps its text in a centered column of a readable width with a margin for the speakers, and
-/// draws the margin, the marks under words and the playhead behind the current word.
 final class ReadableTextView: NSTextView {
     static let column: CGFloat = 600
     weak var coordinator: TranscriptView.Coordinator?
-    /// The margin's width, for the speakers' names and the paragraphs' times: the same in every interview, so the
-    /// text's edge stays put. The default names, such as „Befragte Person 12“, fit; a longer name ends in "…".
     static let gutter: CGFloat = 148
     var gutter: CGFloat { Self.gutter }
-    /// The word being played. Its place is found when drawing, so it follows layout changes such as a resize.
     var playhead: NSRange? {
         didSet { if playhead != oldValue { setNeedsDisplay(visibleRect) } }
     }
@@ -111,13 +95,9 @@ final class ReadableTextView: NSTextView {
             if isPlaying { leftOff = nil }
         }
     }
-    /// The words where the user left off, where the caret was put back as the interview opened: a short pencil stroke
-    /// in the margin finds their line until the user moves on.
     var leftOff: NSRange? {
         didSet { if leftOff != oldValue { setNeedsDisplay(visibleRect) } }
     }
-    /// The text the project search found, in the system's find highlight while its result is chosen; the text stays
-    /// black on it, as the highlight is light in both appearances.
     var found: NSRange? {
         didSet {
             guard found != oldValue, let layoutManager = textLayoutManager else { return }
@@ -129,7 +109,6 @@ final class ReadableTextView: NSTextView {
                 let end = content.location(start, offsetBy: found.length) {
                 foundRange = NSTextRange(location: start, end: end)
             }
-            // TextKit drops rendering attributes when it lays a fragment out again, as on a resize: they go back then.
             layoutManager.renderingAttributesValidator = { [weak self] layoutManager, fragment in
                 guard let range = self?.foundRange?.intersection(fragment.rangeInElement) else { return }
                 Self.highlight(range, in: layoutManager)
@@ -144,25 +123,18 @@ final class ReadableTextView: NSTextView {
         layoutManager.addRenderingAttribute(.backgroundColor, value: NSColor.findHighlightColor, for: range)
         layoutManager.addRenderingAttribute(.foregroundColor, value: NSColor.black, for: range)
     }
-    /// The paragraph under the pointer, whose time in the margin gets a play button.
     private var hovered: Int? {
         didSet { if hovered != oldValue { setNeedsDisplay(visibleRect) } }
     }
-    /// The reader's place while the width changes; scrolling drops it.
     var widthPlace: (word: Int, offset: CGFloat)?
-    /// Whether the text was wrapped again since the place was last put back.
     private var placeWaits = false
     private var widthChanges = 0
-    /// The names and times drawn last, for clicks on them.
     private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
 
-    /// Where a range of the text is, in the view's coordinates.
     func rects(for range: NSRange) -> [NSRect] {
         segments(for: range).map(\.rect)
     }
 
-    /// Lays out the text from the start to the end of a range. TextKit lays out a long text as it scrolls into view
-    /// and estimates where the rest is; the text below a correction moves once the text above it is laid out.
     func layOut(through range: NSRange) {
         guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
             let end = content.location(content.documentRange.location, offsetBy: NSMaxRange(range)),
@@ -171,7 +143,6 @@ final class ReadableTextView: NSTextView {
         layoutManager.ensureLayout(for: textRange)
     }
 
-    /// Where a range of the text is, line by line, with each line's baseline.
     func segments(for range: NSRange) -> [(rect: NSRect, baseline: CGFloat)] {
         guard let layoutManager = textLayoutManager, let content = layoutManager.textContentManager,
             let start = content.location(content.documentRange.location, offsetBy: range.location),
@@ -189,11 +160,6 @@ final class ReadableTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        // Another width wraps the lines again, and TextKit only estimates where text it has not laid out goes, so the
-        // reader's place is put back in the same pass, and once more when the width has settled, as the layout of the
-        // text above can still move it until then. Opening the inspector passes the view through several widths,
-        // some without height, so the place is the one before the first of them, put back at the first size that
-        // shows text.
         let resized = newSize.width != frame.width
         if resized, widthPlace == nil { widthPlace = coordinator?.topPlace() }
         layoutColumn(width: newSize.width)
@@ -213,16 +179,11 @@ final class ReadableTextView: NSTextView {
         coordinator?.restore(widthPlace)
     }
 
-    /// Centers the column of margin and text; the paragraphs' indent keeps the text out of the margin.
     private func layoutColumn(width: CGFloat) {
         let inset = NSSize(width: max(20, (width - Self.column - gutter) / 2), height: Space.page)
         if textContainerInset != inset { textContainerInset = inset }
     }
 
-    /// Takes the keyboard focus when the transcript appears, so typing, Select All and Find work without a click, but
-    /// not when it appears to show a place found in the project search, whose list keeps it.
-    /// Spelling and grammar checking start off here, because the window applies the app's settings: speech is not
-    /// written language, and the marks would cover the page.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         isContinuousSpellCheckingEnabled = false
@@ -230,10 +191,8 @@ final class ReadableTextView: NSTextView {
         if coordinator?.editor.reveal?.focuses != false, coordinator?.editor.focusesTitle != true { window?.makeFirstResponder(self) }
     }
 
-    /// Pasted and dropped text arrives as plain text in the paragraph's style.
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
 
-    /// Copied text leaves as plain text.
     override func copy(_ sender: Any?) {
         let text = selectedRanges.map { (string as NSString).substring(with: $0.rangeValue) }.joined(separator: "\n")
         NSPasteboard.general.clearContents()
@@ -245,13 +204,10 @@ final class ReadableTextView: NSTextView {
         delete(sender)
     }
 
-    /// A match found right after a resize stays in view.
     override func performTextFinderAction(_ sender: Any?) {
         widthPlace = nil
         super.performTextFinderAction(sender)
     }
-
-    // MARK: Mouse and keys
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -271,7 +227,6 @@ final class ReadableTextView: NSTextView {
         hovered = nil
     }
 
-    /// Finds the paragraph under a pointer that stays put while the text scrolls under it.
     func updateHover() {
         guard let window else { return }
         hover(at: convert(window.mouseLocationOutsideOfEventStream, from: nil))
@@ -285,7 +240,6 @@ final class ReadableTextView: NSTextView {
         hovered = coordinator.paragraph(atY: point.y)
     }
 
-    /// What the words or the margin under the pointer are, as a tooltip.
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         let point = convert(event.locationInWindow, from: nil)
@@ -308,7 +262,6 @@ final class ReadableTextView: NSTextView {
                     : String(localized: "Dictionary: \(match.text)")
             case .correction(let original, let term):
                 let what = original.isEmpty ? String(localized: "Added") : String(localized: "Was: \(original)")
-                // Each on a line of its own.
                 tip = term != nil ? what + "\n" + String(localized: "From the dictionary") : what
             case .smoothed(let c):
                 tip = String(localized: "Smoothed") + "\n"
@@ -339,7 +292,6 @@ final class ReadableTextView: NSTextView {
             return
         }
         super.mouseDown(with: event)
-        // A click on a word to check opens its popover.
         guard event.clickCount == 1, selectedRange().length == 0, let coordinator, !coordinator.showsOriginal,
             let (p, mark) = coordinator.mark(at: characterIndexForInsertion(at: point)),
             mark.needsCheck, rects(for: coordinator.range(ofTokens: mark.tokens, inParagraph: p) ?? NSRange())
@@ -367,7 +319,6 @@ final class ReadableTextView: NSTextView {
         super.keyDown(with: event)
     }
 
-    /// Escape plays or pauses: it has nothing else to do in the text, and it is the key transcription tools use.
     override func cancelOperation(_ sender: Any?) {
         if coordinator?.checking != nil {
             coordinator?.closeCheck()
@@ -375,8 +326,6 @@ final class ReadableTextView: NSTextView {
             coordinator?.editor.playPause()
         }
     }
-
-    // MARK: Drawing
 
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
@@ -396,8 +345,6 @@ final class ReadableTextView: NSTextView {
         drawLeftOff()
     }
 
-    /// Where the user left off: a short graphite stroke between the turn's stroke and the text, at the middle of the
-    /// line's lowercase letters, free of the name, the time and its play button.
     private func drawLeftOff() {
         guard let leftOff, let line = segments(for: leftOff).first else { return }
         let x = textContainerOrigin.x + gutter, y = line.baseline - Style.bodyFont.xHeight / 2
@@ -410,8 +357,6 @@ final class ReadableTextView: NSTextView {
         stroke.stroke()
     }
 
-    /// Dotted underlines under suggestions. Corrections and smoothing changes ask for nothing, so the page leaves them
-    /// unmarked; Review lists them.
     private func drawMarks(ofParagraph p: Int, coordinator: TranscriptView.Coordinator, in rect: NSRect) {
         for mark in coordinator.marks[p] where mark.needsCheck {
             guard let range = coordinator.range(ofTokens: mark.tokens, inParagraph: p) else { continue }
@@ -434,7 +379,6 @@ final class ReadableTextView: NSTextView {
         }
     }
 
-    /// The speakers' names at the start of their turns, each paragraph's time, and a pencil stroke down each turn.
     private func drawMargin(_ visible: Range<Int>, coordinator: TranscriptView.Coordinator) {
         let right = textContainerOrigin.x + gutter - 24
         let turnStart = coordinator.isTurnStart
@@ -461,7 +405,6 @@ final class ReadableTextView: NSTextView {
             let size = time.size()
             let box = NSRect(x: right - size.width, y: y - Style.timeFont.ascender, width: size.width, height: size.height)
             time.draw(at: box.origin)
-            // Under the pointer, a button before the time plays the paragraph, or pauses it while it plays.
             let button = NSRect(x: box.minX - 15, y: box.midY - 5, width: 10, height: 10)
             if p == hovered, let symbol = NSImage(
                 systemSymbolName: isPlaying && playingParagraph == p ? "pause.fill" : "play.fill", accessibilityDescription: nil)?
@@ -499,7 +442,6 @@ final class ReadableTextView: NSTextView {
     }
 }
 
-/// What can be done with a marked word: shown under it when stepping through the marks or clicking a suggestion.
 struct CheckPopover: View {
     let mark: Mark
     let transcript: Transcript
@@ -554,11 +496,8 @@ struct CheckPopover: View {
     }
 }
 
-/// The popover for a speaker's name, colour and role. A colour and the role take effect as they are picked; the name
-/// on Return, which closes the popover, and when it closes. An empty name goes back to the default.
 struct RenameSpeaker: View {
     let speaker: Int
-    /// The transcript with the role picked here, for the default name.
     @State private var transcript: Transcript
     @State private var name: String
     @State private var color: Int
@@ -607,13 +546,11 @@ struct RenameSpeaker: View {
                     .accessibilityAddTraits(color == index ? .isSelected : [])
                 }
             }
-            // The others with a share of the words become participants; without an interviewer, nobody has a role.
             Toggle("Interviewer", isOn: $interviewer)
                 .onChange(of: interviewer) { _, interviewer in
                     let shown = transcript.speakerName(speaker)
                     change(nil, nil, interviewer)
                     transcript.roles = interviewer ? transcript.roles(interviewer: speaker) : []
-                    // A default name follows the role.
                     if name == shown { name = transcript.speakerName(speaker) }
                 }
         }
@@ -621,7 +558,6 @@ struct RenameSpeaker: View {
         .onDisappear { rename() }
     }
 
-    /// Changes the name if the user changed it, so a default name is not kept as the speaker's own.
     private func rename() {
         if name != transcript.speakerName(speaker) { change(name, nil, nil) }
     }

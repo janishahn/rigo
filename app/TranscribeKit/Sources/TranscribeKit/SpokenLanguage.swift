@@ -1,11 +1,6 @@
 import CoreML
 import Foundation
 
-/// The language spoken in a recording, by Whisper base's language detection (`ModelFiles.language`): its features on
-/// the CPU in fp32, then its encoder and the decoder's first step on the Neural Engine, over eight 10 s windows spread
-/// evenly over the recording, each padded to Whisper's 30 s, their probabilities averaged. On 79 recordings of the
-/// benchmark it named none wrong; on FLEURS clips one at a time, 99.3 % of the 14 languages Cohere Transcribe 2 knows
-/// and all 200 German ones.
 enum SpokenLanguage {
     static let window = 160_000
     static let input = 480_000
@@ -13,7 +8,6 @@ enum SpokenLanguage {
 
     struct Unreadable: Error {}
 
-    /// Whisper's code of the most likely language ("de") of the 16 kHz `samples`.
     static func language(of samples: [Float]) async throws -> String {
         let directory = ModelFiles.language.directory
         let cpu = MLModelConfiguration()

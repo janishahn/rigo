@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The window the app opens with when no project is open: recordings dropped on it start a new project, and the
-/// projects opened last are a click away.
 struct StartView: View {
     static let id = "start"
 
@@ -10,12 +8,10 @@ struct StartView: View {
     @Environment(\.openDocument) private var openDocument
     @State private var choosing = false
 
-    /// Projects the user closed while they transcribe.
     private var transcribing: [(key: UUID, value: OpenProjects.Window)] {
         OpenProjects.shared.windows.filter { $0.value.transcriber.windowClosed }.sorted { $0.value.name < $1.value.name }
     }
 
-    /// The projects opened last, other than those transcribing.
     private var recents: [URL] {
         let open = Set(OpenProjects.shared.windows.values.compactMap { $0.url?.canonicalPath })
         return Array(
@@ -48,7 +44,6 @@ struct StartView: View {
                     ForEach(transcribing, id: \.key) { project in
                         TranscribingRow(project: project.value)
                     }
-                    // The rows' content on the zone's edge, their hover beyond it.
                     .padding(.horizontal, -Space.row)
                 }
                 .padding(.top, Space.xxl)
@@ -72,7 +67,6 @@ struct StartView: View {
                 Spacer(minLength: Space.m)
                 UpdateLine()
             }
-            // As high as with the update's line, so the window keeps its size when the line appears.
             .frame(height: 22)
             .padding(.top, Space.m)
         }
@@ -84,7 +78,6 @@ struct StartView: View {
         }
     }
 
-    /// A new project that adds the recordings when its window opens.
     private func start(_ urls: [URL]) {
         newDocument { ProjectDocument(adding: urls) }
     }
@@ -100,8 +93,6 @@ struct StartView: View {
     }
 }
 
-/// A project whose window the user closed while it transcribes: what it transcribes now. A click shows its window;
-/// Stop closes it, and what is left waits in the project.
 private struct TranscribingRow: View {
     let project: OpenProjects.Window
     @State private var hovering = false
@@ -118,14 +109,12 @@ private struct TranscribingRow: View {
                         .fontWeight(.semibold)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    // The step keeps its room before a long project name does.
                     Text(row?.line ?? "")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .layoutPriority(1)
                     Spacer(minLength: Space.m)
-                    // How far its step has got, as the project's sidebar ends the step's line.
                     if let percent = row?.percent {
                         Text(percent)
                             .font(.callout)
@@ -147,8 +136,6 @@ private struct TranscribingRow: View {
         .onHover { hovering = $0 }
     }
 
-    /// The interview it transcribes, or waits to, as the project's sidebar shows it: its step goes after the project's
-    /// name, as clicking the row shows which interview it is.
     private var row: InterviewRow? {
         let interviews = project.document.project.interviews
         guard let interview = interviews.first(where: { project.transcriber.job($0.id) != nil })
@@ -158,7 +145,6 @@ private struct TranscribingRow: View {
     }
 }
 
-/// A project opened lately: its name and folder, and when it last changed.
 private struct RecentRow: View {
     let url: URL
     let open: () -> Void

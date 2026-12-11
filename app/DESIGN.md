@@ -30,7 +30,7 @@ gives the idea in a paragraph; this file holds the rules.
   project's drop page, the transcript, the progress screen and the export sheet's preview of the file. The sidebar,
   sheets, popovers and Settings keep the system's backgrounds.
 - **`Palette`** (`Sketch.swift`) is the only place with literal colours. It holds the paper, the six speaker colours
-  and the mark inks. A new colour role is added there with a comment saying what it is for.
+  and the mark inks. A new colour role is added there with a clear role name.
 - **Chrome** uses the system's semantic colours: the label colours for text, `separatorColor` for lines, the accent
   colour for selection, the playhead and progress. A failure is red in one form, `.red`.
 - **Speakers** have six colours: terracotta, moss, plum, teal, rose and olive, each with a light and a dark value. Blue
@@ -84,7 +84,7 @@ Padding and stack spacing come from `Space` in `Sketch.swift`, chosen by role:
 Values that must move together, such as a section label and the rows under it, use the same name. The geometry of what
 Rigo draws is not spacing: the waveform's heights and stroke pitch, the marks' offset, the margin and its offsets, the
 reading column, the line pitch, corner radii, and control and icon sizes are named constants where they are drawn. A
-value off the scale that only looks right in one place carries an ignore comment with its reason (Enforcement).
+value off the scale that only looks right in one place carries `// ast-grep-ignore: <rule>` (Enforcement).
 
 ## The reading and editing surface
 
@@ -363,6 +363,5 @@ For a change to the windows, check each affected window in light and dark, Engli
 rules are `title-case` (Title Case on buttons, menus, menu items, pop-up items and toolbar labels), `spacing-scale`
 (padding and stack spacing from `Space`), `palette-colors` (literal colours and shadows only in `Palette`),
 `fixed-font-size` (fixed sizes only in `Style` and written files), `icon-only-button-help` (`.help` on icon-only
-buttons) and `no-dot-separator` (no "·" in a string). Each rule's message says what to do instead, and `rule-tests/` holds its examples. An exception says why in a
-comment and has `// ast-grep-ignore: <rule>` on the line above it. What the rules cannot see, such as the Glossary, the
+buttons) and `no-dot-separator` (no "·" in a string). Each rule's message says what to do instead, and `rule-tests/` holds its examples. An exception carries `// ast-grep-ignore: <rule>` on the line above it. What the rules cannot see, such as the Glossary, the
 Number forms and layout shift, is up to the reviewer, with the checklist above.

@@ -3,43 +3,24 @@ import FluidAudio
 import Foundation
 import Synchronization
 
-/// Dictionary terms, with the speech model that recognized the words as the judge (Cohere Transcribe 2, or Parakeet
-/// in the languages Cohere does not know). Recognized words that look or sound like a term are scored against
-/// the audio with the term in their place and as recognized, on the encoder output of the transcription itself:
-/// margin = log P(term | audio) − log P(recognized words | audio). The benchmark's `app+judge` system measures it.
 public enum Judge {
-    /// The margins a speech model's judge decides by. `auto`: matches above it are clear and replace their words.
-    /// `review`: matches above it are suggested, the others left out. `names`: names used elsewhere in the interview
-    /// (`Pipeline.recurringNames`) above it are suggested; they are never applied unasked.
     struct Thresholds {
         let auto: Double, review: Double, names: Double
 
-        /// Parakeet: at an `auto` of 0, the controls with absent terms on the benchmark had "Aber" become "Uber" twice
-        /// (+1.18, +0.18). On the term sets and interviews, the 13 matches from −8 to −5 all made the text better, and
-        /// the controls had one there; below −8, wrong ones begin.
         static let parakeet = Thresholds(auto: 2, review: -8, names: 0)
-        /// Cohere Transcribe 2, whose decoder favours the words it heard, so right terms score below 0. On the term
-        /// sets and interviews, the 10 matches above −3 all make the text better and the first that makes it worse is
-        /// at −4.8; of the 9 from −7 to −3, 7 make it better; the controls change nothing above −7.5.
         static let cohere = Thresholds(auto: -3, review: -7, names: 0)
     }
 
-    /// Recognized words scored on each side of a candidate, and words before those that condition the prediction
-    /// network without being scored.
     static let context = 2
     static let prefixWords = 8
-    /// Seconds of audio scored before and after the words.
     static let pad = 0.15
     static let frameSeconds = 0.08
     static let minChars = 0.6
     static let minSound = 0.75
-    /// Endings after a term that make the words an inflected form of it, which is not a candidate.
     static let inflections: Set<String> = ["s", "es", "e", "n", "en", "er", "ern", "ns"]
 
     typealias Word = (text: String, start: Double, end: Double)
 
-    /// Recognized words that may be a term: `variants` are the texts that may replace them, the term with their
-    /// punctuation. A respelling has the term's letters already, so it is not scored.
     struct Candidate {
         let words: Range<Int>
         let term: String
@@ -48,11 +29,8 @@ public enum Judge {
         let isRespelling: Bool
     }
 
-    /// log P(text | audio) of each text of an item in place of its words, by the speech model that recognized them.
     typealias Scores = ([(words: Range<Int>, texts: [String])]) throws -> [[Double]]
 
-    /// The matches of the terms in the words, judged against the audio by `scores`: every candidate above `review`
-    /// that no larger margin overlaps, and every respelling, in the order of the words.
     static func matches(_ words: [Word], terms: [String], thresholds: Thresholds, scores: Scores) throws
         -> [Transcript.Match]
     {
@@ -63,11 +41,9 @@ public enum Judge {
             uniqueKeysWithValues: zip(
                 scoredCands, try scores(scoredCands.map { (cands[$0].words, [cands[$0].span] + cands[$0].variants) })))
         let judged = cands.enumerated().map { k, c in
-            // [original, variants...]
             guard let scores = candidateScores[k] else {
                 return Transcript.Match(words: c.words, text: c.variants[0], term: c.term, margin: nil, clear: true)
             }
-            // The likeliest variant; the first of equals.
             let best = scores.indices.dropFirst().max {
                 scores[$0] < scores[$1] || (scores[$0] == scores[$1] && $0 > $1)
             }!
@@ -78,10 +54,6 @@ public enum Judge {
         return select(judged, above: thresholds.review).sorted { $0.words.lowerBound < $1.words.lowerBound }
     }
 
-    /// Cohere Transcribe 2's `Scores`: log P(text | audio) of each text of an item in place of its words, with
-    /// `context` recognized words on each side scored too, teacher-forced on the decoder after the words of the window
-    /// before them, on the encoder output of the window where the item's first word starts. One scoring job per
-    /// distinct (window, prefix, text).
     static func scores(
         of items: [(words: Range<Int>, texts: [String])], in words: [Word], windows: [Engine.Window], engine: Engine
     ) throws -> [[Double]] {
@@ -94,7 +66,6 @@ public enum Judge {
             let prefix = words[first..<a].isEmpty ? [] : engine.encode(words[first..<a].map(\.text).joined(separator: " "))
             let left = words[a..<item.words.lowerBound].map(\.text), right = words[item.words.upperBound..<b].map(\.text)
             return item.texts.map { x in
-                // An empty text is the words left out.
                 let tokens = engine.encode((left + [x] + right).filter { !$0.isEmpty }.joined(separator: " "))
                 let key = [window, prefix.count] + prefix + tokens
                 if let hit = jobIndex[key] { return hit }
@@ -108,15 +79,11 @@ public enum Judge {
         return itemJobs.map { $0.map { ll[$0] } }
     }
 
-    /// The window whose encoder output Cohere's `Scores` uses for an item whose first word starts at `start`: the last
-    /// that starts at or before it.
     static func window(at start: Double, in windows: [Engine.Window]) throws -> Int {
         guard let window = windows.lastIndex(where: { $0.start <= start }) else { throw JudgeError.wordsAfterRecording }
         return window
     }
 
-    /// Parakeet's `Scores`: log P(text | audio) of each text of an item in place of its words, with `context`
-    /// recognized words on each side scored too. One scoring job per distinct (frames, prefix, text).
     static func scores(
         of items: [(words: Range<Int>, texts: [String])], in words: [Word], windows: [Window], model: JudgeModel,
         tokenizer: SentencePiece
@@ -134,7 +101,6 @@ public enum Judge {
             let prefixText = words[max(0, a - prefixWords)..<a].map(\.text).joined(separator: " ")
             let prefix = prefixText.isEmpty ? [] : tokenizer.encode(prefixText)
             return item.texts.map { x in
-                // An empty text is the words left out.
                 let tokens = tokenizer.encode((left + [x] + right).filter { !$0.isEmpty }.joined(separator: " "))
                 let job = Job(sources: sources, prefix: prefix, tokens: tokens)
                 if let hit = jobIndex[job] { return hit }
@@ -148,8 +114,6 @@ public enum Judge {
         return itemJobs.map { $0.map { ll[$0] } }
     }
 
-    /// Non-overlapping matches above the threshold, larger margins first; respellings always. Among equal margins,
-    /// the earlier candidate.
     static func select(_ matches: [Transcript.Match], above threshold: Double) -> [Transcript.Match] {
         let pool = matches.enumerated().filter { $0.element.margin.map { $0 > threshold } ?? true }
         let ordered = pool.sorted {
@@ -164,9 +128,6 @@ public enum Judge {
         return chosen
     }
 
-    // MARK: Text
-
-    /// Python's `\w`: letters, numbers and the underscore.
     static func isWord(_ s: Unicode.Scalar) -> Bool {
         switch s.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber,
@@ -186,7 +147,6 @@ public enum Judge {
         return String(view)
     }
 
-    /// Leading non-word characters, the rest, and trailing non-word characters.
     static func splitPunct(_ word: String) -> (lead: String, core: String, trail: String) {
         let s = Array(word.unicodeScalars)
         guard let first = s.firstIndex(where: isWord), let last = s.lastIndex(where: isWord) else {
@@ -195,11 +155,8 @@ public enum Judge {
         return (string(s[..<first]), string(s[first...last]), string(s[(last + 1)...]))
     }
 
-    /// Kölner Phonetik: a German sound code, so März and Merz, or aber and Uber, get the same code.
     static func koelner(_ text: String) -> [UInt8] { koelnerCode(koelnerLetters(text)) }
 
-    /// The letters Kölner Phonetik codes: a-z after lowercasing and ä, ö, ü, ß -> a, o, u, s. The letters of a
-    /// span are the letters of its words, one after another.
     static func koelnerLetters(_ text: String) -> [UInt8] {
         text.lowercased().replacingOccurrences(of: "ä", with: "a").replacingOccurrences(of: "ö", with: "o")
             .replacingOccurrences(of: "ü", with: "u").replacingOccurrences(of: "ß", with: "s")
@@ -255,13 +212,11 @@ public enum Judge {
         return row[b.count]
     }
 
-    /// rapidfuzz's Levenshtein.normalized_similarity.
     static func similarity<T: Equatable>(_ a: [T], _ b: [T]) -> Double {
         let longest = max(a.count, b.count)
         return longest == 0 ? 1 : 1 - Double(levenshtein(a, b)) / Double(longest)
     }
 
-    /// Letter similarity, or nil when the text is too far from the term in letters and sound.
     static func similar(_ text: String, termLetters t: [Unicode.Scalar], termSound kt: [UInt8]) -> Double? {
         let s = letters(text)
         let ratio = Double(s.count) / Double(t.count)
@@ -285,15 +240,11 @@ public enum Judge {
         return false
     }
 
-    // MARK: Candidates
-
-    /// The candidates of all terms, in the order of the terms.
     static func candidates(_ words: [Word], terms: [String]) -> [Candidate] {
         let wordLetters = words.map { letters($0.text) }
         let wordSound = words.map { koelnerLetters($0.text) }
         let punct = words.map { splitPunct($0.text) }
-        let letterCount = wordLetters.reduce(into: [0]) { $0.append($0.last! + $1.count) }  // letters before word i
-        // Per term, in parallel.
+        let letterCount = wordLetters.reduce(into: [0]) { $0.append($0.last! + $1.count) }
         let results = Mutex([[Candidate]](repeating: [], count: terms.count))
         DispatchQueue.concurrentPerform(iterations: terms.count) { k in
             let found = candidates(
@@ -315,16 +266,12 @@ public enum Judge {
         let termWords = term.split(whereSeparator: \.isWhitespace)
         let n = termWords.count
         let tWords = Array(termWords.map { string(letters(String($0))) }.joined(separator: " ").unicodeScalars)
-        // Spoken, the parts of a hyphenated term may be words of their own: "Mecklenburg vor Pommern".
         let parts = term.split { $0.isWhitespace || $0 == "-" }.count
         for m in max(1, n - 1)...max(n, parts) + 1 where m <= words.count {
             for i in 0...(words.count - m) {
-                // Everything below needs this ratio, except a respelling, which has ratio 1.
                 let count = letterCount[i + m] - letterCount[i]
                 let ratio = Double(count) / Double(t.count)
                 guard count > 0, 0.65 <= ratio, ratio <= 1.5 else { continue }
-                // Not across the end of a sentence: "eine E Mail. Adresse steht" is no "E-Mail-Adresse", and "sie
-                // hatten. Ausweis," no "Hartenstein,".
                 guard !punct[i..<i + m - 1].contains(where: { $0.trail.contains(where: ".?!".contains) }) else { continue }
                 let s = Array(wordLetters[i..<i + m].joined())
                 let span = words[i..<i + m].map(\.text).joined(separator: " ")
@@ -358,7 +305,6 @@ public enum Judge {
             }
         }
         guard n <= 1 else { return out }
-        // A part of a hyphenated compound may be the term: "SARS-Software" -> "SaaS-Software".
         for (i, w) in words.enumerated() where w.text.contains("-") {
             let parts = w.text.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
             for (p, part) in parts.enumerated() {
@@ -371,25 +317,18 @@ public enum Judge {
         return out
     }
 
-    // MARK: Encoder frames
-
     #if arch(arm64)
     typealias Feature = Float16
     #else
-    /// Intel Macs have no Float16. The app is built for Apple Silicon only; this lets its package compile for Intel.
     typealias Feature = Float
     #endif
 
-    /// One encoder window: frame-major features [frames x 1024] in fp16, which holds the Neural Engine's output
-    /// exactly; local frame f is global frame f + globalFrameOffset.
     struct Window: Sendable {
         let features: [Feature]
         let frames: Int
         let globalFrameOffset: Int
     }
 
-    /// The encoder windows of one transcription, collected from FluidAudio's workers: their features, and where each
-    /// window of the recording ends.
     final class Windows: Sendable {
         private let all = Mutex<[Window]>([])
         private let allEnds = Mutex<[Double]>([])
@@ -403,16 +342,11 @@ public enum Judge {
             all.withLock { $0.append(window) }
         }
 
-        /// The windows in the order of their frames.
         var sorted: [Window] { all.withLock { $0 }.sorted { $0.globalFrameOffset < $1.globalFrameOffset } }
 
-        /// Where the windows of the recording end, in seconds, in order, without the seam-gap repair's probes and
-        /// without the last window, which ends with the recording.
         var ends: [Double] { Array(allEnds.withLock { $0 }.sorted().dropLast()) }
     }
 
-    /// Where each frame of a scoring region comes from: one window that contains the whole region, the one
-    /// where it is most central; or, when no window contains it, each frame from the window where it is.
     static func frameSources(_ windows: [Window], from f0: Int, to f1: Int) -> [(window: Int, frame: Int)] {
         func margin(_ w: Window, _ a: Int, _ b: Int) -> Int {
             min(a - w.globalFrameOffset, w.globalFrameOffset + w.frames - b)
@@ -430,17 +364,12 @@ public enum Judge {
         }
     }
 
-    // MARK: Scoring
-
-    /// Scores one text: log P(tokens | frames) after the prefix tokens.
     struct Job: Hashable {
-        let sources: [Int]  // window * 100_000 + local frame, per frame
+        let sources: [Int]
         let prefix: [Int]
         let tokens: [Int]
     }
 
-    /// log P(text | frames) of each job. Every encoder frame and prediction state is projected once, and every joint
-    /// cell (frame, state) is computed once, whichever jobs share it.
     static func likelihoods(of jobs: [Job], windows: [Window], model: JudgeModel) throws -> [Double] {
         var frameRow: [Int: Int] = [:], frames: [Int] = []
         for job in jobs {
@@ -449,7 +378,6 @@ public enum Judge {
                 frames.append(source)
             }
         }
-        // Projected in chunks of frames, converted to fp32 on the way.
         let E = JudgeModel.encoderHidden, H = JudgeModel.hidden, chunk = 1024
         var encoder = [Float](repeating: 0, count: frames.count * H)
         let raw = UnsafeMutablePointer<Float>.allocate(capacity: chunk * E)
@@ -469,7 +397,6 @@ public enum Judge {
         }
         let states = try model.predict(jobs.map { ($0.prefix + $0.tokens, $0.prefix.count) })
 
-        // Joint cells (encoder row, prediction row) and label requests (cell, token), each computed once.
         var cells: [(encoder: Int, prediction: Int)] = [], cellIndex: [Int: Int] = [:]
         var requests: [(cell: Int, token: Int)] = [], requestIndex: [Int: Int] = [:]
         var jobCells: [[Int]] = [], jobLabels: [[Int]] = []
@@ -513,13 +440,9 @@ public enum Judge {
     }
 }
 
-/// Why the dictionary judge could not run.
 enum JudgeError: LocalizedError {
-    /// The server did not answer a download with the bytes asked for.
     case download(URL, status: Int)
-    /// A file of the judge does not have the content it needs.
     case badFile(URL)
-    /// A word is after the end of the recording's audio, so the words are not the recording's.
     case wordsAfterRecording
 
     var errorDescription: String? {

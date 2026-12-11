@@ -3,7 +3,6 @@ import CryptoKit
 import SwiftUI
 import Synchronization
 
-/// A release on GitHub: its version, its page, and `Rigo.zip` when the release has it with a SHA-256.
 struct Release: Sendable, Equatable {
     struct Archive: Sendable, Equatable {
         let url: URL
@@ -16,7 +15,6 @@ struct Release: Sendable, Equatable {
     let archive: Archive?
 }
 
-/// The latest release on GitHub; nil while the repository has no public release.
 func latestRelease() async throws -> Release? {
     struct Response: Decodable {
         struct Asset: Decodable {
@@ -53,9 +51,6 @@ func latestRelease() async throws -> Release? {
     }
 }
 
-/// Keeps Rigo up to date: asks GitHub for the latest release when the app starts and once a day, downloads it in the
-/// background when the setting allows, and on Update and Relaunch replaces the app with it and opens it again.
-/// A download is unpacked and checked (size, SHA-256, signature, bundle and version) before it can be installed.
 @MainActor @Observable
 final class Updater {
     static let shared = Updater()
@@ -66,30 +61,23 @@ final class Updater {
     enum State: Equatable {
         case unchecked
         case checking
-        /// No release is newer than this version.
         case current
         case checkFailed(String)
         case available(Release)
-        /// `relaunches` when the user asked for the update; otherwise it downloads in the background.
         case downloading(Release, progress: Double, relaunches: Bool)
         case ready(Release, app: URL)
         case failed(Release, String)
     }
 
     private(set) var state = State.unchecked
-    /// The version whose notice the user closed: it does not show again, and Settings still offers it.
     private(set) var dismissed = UserDefaults.standard.string(forKey: dismissedKey)
-    /// Set by Update and Relaunch: the checked app that replaces this one when it quits.
     @ObservationIgnored private(set) var relaunching: URL?
-    /// The projects open in windows when the user chose Update and Relaunch, which the new version opens.
     @ObservationIgnored private var projects: [URL] = []
     @ObservationIgnored private var reviewer: Reviewer?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
-    /// Whether Rigo can replace itself: not run from where macOS put it to check it (`AppTranslocation`), and in a
-    /// folder the user can write to.
     let canInstall: Bool = {
         let app = Bundle.main.bundleURL
         return !app.path.contains("/AppTranslocation/")
@@ -104,15 +92,12 @@ final class Updater {
         }
     }
 
-    /// Whether the window shows the notice: an update is there, the user has not closed it, and a download runs only
-    /// because they asked for it.
     var showsNotice: Bool {
         guard let release, release.version != dismissed else { return false }
         if case .downloading(_, _, relaunches: false) = state { return false }
         return true
     }
 
-    /// Checks now and then once a day.
     func start() {
         Task {
             while true {
@@ -133,7 +118,6 @@ final class Updater {
             if known == nil { state = .checkFailed(error.localizedDescription) }
             return
         }
-        // Update and Relaunch may have started a download while GitHub answered.
         if case .downloading = state { return }
         guard let latest, latest.version.compare(version, options: .numeric) == .orderedDescending else {
             state = .current
@@ -148,13 +132,11 @@ final class Updater {
         }
     }
 
-    /// Downloads an available update in the background when the setting allows.
     func downloadIfAutomatic() {
         guard Self.automatic, canInstall, case .available(let release) = state, release.archive != nil else { return }
         download(release, relaunches: false)
     }
 
-    /// Update and Relaunch: downloads the update if it is not there yet, then quits and opens the new version.
     func update() {
         guard let release else { return }
         guard canInstall, release.archive != nil else {
@@ -163,12 +145,8 @@ final class Updater {
         }
         switch state {
         case .ready(_, let app):
-            // Asked before the review of unsaved documents, which may close a project and so stop its transcription.
             let transcribing = OpenProjects.shared.windows.values.filter { $0.transcriber.transcribing }
             guard AppDelegate.confirmStopping(Array(transcribing), relaunch: true) else { return }
-            // Unsaved documents are reviewed next, so a quit the user stops there leaves no update to install at the
-            // next Quit; then the quit asks nothing more. The projects to open again are those open now, which the
-            // review may close, and those it saved for the first time.
             let open = Self.openProjects()
             reviewer = Reviewer { [self] reviewed in
                 reviewer = nil
@@ -189,22 +167,18 @@ final class Updater {
         }
     }
 
-    /// Closes the notice for this version.
     func dismiss() {
         guard let release else { return }
         dismissed = release.version
         UserDefaults.standard.set(release.version, forKey: Self.dismissedKey)
     }
 
-    /// Stops the download Update and Relaunch started; the notice offers the update again.
     func cancelDownload() {
         guard case .downloading(let release, _, relaunches: true) = state else { return }
         task?.cancel()
         state = .available(release)
     }
 
-    /// Downloads an available update when the setting is switched on, and stops a download in the background when it
-    /// is switched off.
     func automaticChanged() {
         if Self.automatic {
             downloadIfAutomatic()
@@ -214,14 +188,10 @@ final class Updater {
         }
     }
 
-    /// The projects open in windows.
     private static func openProjects() -> [URL] {
         OpenProjects.shared.windows.values.filter { !$0.transcriber.windowClosed }.compactMap(\.url)
     }
 
-    /// Replaces this app with the checked one, before the app quits; on failure the notice says why. The checked app
-    /// is copied beside this one first, as it can only replace an app on its own disk; on the same disk the copy is a
-    /// clone and takes no time.
     func install() throws {
         guard let app = relaunching, let release else { return }
         do {
@@ -240,8 +210,6 @@ final class Updater {
         }
     }
 
-    /// Opens the new version, with the projects whose windows were open, once this process has ended. Projects that
-    /// are gone are left out, and should opening them fail, the app opens alone.
     func relaunch() {
         guard relaunching != nil else { return }
         let process = Process()
@@ -255,7 +223,6 @@ final class Updater {
     }
 
     private func download(_ release: Release, relaunches: Bool) {
-        // A download the user stopped may still be unpacking; it must not finish this one.
         task?.cancel()
         state = .downloading(release, progress: 0, relaunches: relaunches)
         task = Task {
@@ -271,22 +238,15 @@ final class Updater {
                 if relaunches { update() }
             } catch {
                 guard !Task.isCancelled, case .downloading(release, _, let relaunches) = state else { return }
-                // A background download that fails leaves the update to the user's Update and Relaunch, which tries
-                // again and shows what goes wrong.
                 state = relaunches ? .failed(release, error.localizedDescription) : .available(release)
             }
         }
     }
 
-    // MARK: Downloading
-
-    /// Where an update is unpacked and checked: `Rigo.app` there is a checked update, and `Rigo.sha256` the SHA-256
-    /// of the `Rigo.zip` it came from.
     private nonisolated static var folder: URL {
         URL.cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? "Rigo")/Update")
     }
 
-    /// The checked app of a release, downloaded earlier from the release's `Rigo.zip` as it is now.
     private nonisolated static func staged(_ release: Release) -> URL? {
         let app = folder.appending(path: "Rigo.app")
         let digest = try? String(contentsOf: folder.appending(path: "Rigo.sha256"), encoding: .utf8)
@@ -294,8 +254,6 @@ final class Updater {
         return version == release.version && digest != nil && digest == release.archive?.sha256 ? app : nil
     }
 
-    /// Downloads `Rigo.zip`, checks it and unpacks the app into `folder`, replacing what was there. Each download
-    /// works in a folder of its own, so one the user stopped cannot spoil the next.
     private nonisolated static func fetch(_ release: Release, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         guard let archive = release.archive else { throw UpdateError.noArchive }
         let fileManager = FileManager.default
@@ -328,11 +286,9 @@ final class Updater {
     private nonisolated static func download(
         _ url: URL, to destination: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        // The task and its progress observation; cancelled, when the cancellation came before the task.
         let box = Mutex<(task: URLSessionDownloadTask?, observation: NSKeyValueObservation?, cancelled: Bool)>((nil, nil, false))
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                // The file is deleted when the handler returns, so it is moved there.
                 let task = URLSession.shared.downloadTask(with: url) { location, response, error in
                     let result = Result<Void, any Error> {
                         if let error { throw error }
@@ -373,7 +329,6 @@ final class Updater {
     }
 }
 
-/// Hears whether the user reviewed every unsaved document (`NSDocumentController.reviewUnsavedDocuments`) or stopped.
 private final class Reviewer: NSObject {
     private let reviewed: (Bool) -> Void
 
@@ -387,9 +342,7 @@ private final class Reviewer: NSObject {
 }
 
 enum UpdateError: LocalizedError {
-    /// The release has no `Rigo.zip` with a SHA-256.
     case noArchive
-    /// The download is not the release's app.
     case damaged
 
     var errorDescription: String? {
@@ -400,7 +353,6 @@ enum UpdateError: LocalizedError {
     }
 }
 
-/// What the update is at, for the notice and Settings.
 struct UpdateStatus: View {
     let updater: Updater
 
@@ -424,7 +376,6 @@ struct UpdateStatus: View {
     }
 }
 
-/// Update and Relaunch, or the download's progress while it runs for it; with What’s New before them.
 struct UpdateActions: View {
     let updater: Updater
     var whatsNew = true
@@ -457,7 +408,6 @@ struct UpdateActions: View {
     }
 }
 
-/// The notice of an update, in the bottom corner of the active window, until the user updates or closes it.
 struct UpdateNotice: View {
     var bottom: CGFloat = 0
     @Environment(\.appearsActive) private var active
@@ -478,7 +428,6 @@ struct UpdateNotice: View {
                     .controlSize(.small)
             }
             .padding(Space.l)
-            // Narrower only in a project window whose sidebar and inspector leave the transcript less.
             .frame(maxWidth: 320)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)))
@@ -488,7 +437,6 @@ struct UpdateNotice: View {
     }
 }
 
-/// The update in one line, for the start window, whose bottom corner holds the recent projects.
 struct UpdateLine: View {
     @Environment(\.appearsActive) private var active
     private let updater = Updater.shared

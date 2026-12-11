@@ -2,13 +2,11 @@ import Foundation
 import TranscribeKit
 
 extension Transcript {
-    /// Every mark of the transcript with where it is, in reading order.
     var review: [ReviewItem] {
         paragraphs.enumerated().flatMap { p, paragraph in
             let tokens = tokens(of: paragraph)
             return marks(in: paragraph, tokens: tokens).map { mark in
                 let text = { (range: Range<Int>) in tokens[range].map(\.word.text).joined(separator: " ") }
-                // Words the smoothing left out have no words of their own: their place is where the next word starts.
                 let time = mark.tokens.lowerBound < tokens.count
                     ? tokens[mark.tokens.lowerBound].word.start : tokens.last?.word.end ?? words[paragraph.words.lowerBound].start
                 return ReviewItem(
@@ -21,17 +19,11 @@ extension Transcript {
     }
 }
 
-/// Which marks Review lists, and ⌘U steps through while Review is on screen.
 enum ReviewFilter: Hashable {
-    /// The marks that wait for a decision: what Review lists first, and what ⌘U steps through without it.
     case toCheck
-    /// Every mark but the smoothing's changes, which are many and need no check, as `rigo review list` lists them.
     case everything, suggestions, names, corrections
-    /// The smoothing's applied changes.
     case smoothing
-    /// Every suggestion, of a dictionary term or of a name, as Review's menu puts them.
     case allSuggestions
-    /// A dictionary term's suggestions and the corrections it made.
     case term(String)
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
@@ -50,7 +42,6 @@ enum ReviewFilter: Hashable {
     }
 }
 
-/// A mark with its place and the words around it, for the review list.
 struct ReviewItem: Identifiable, Hashable {
     let mark: Mark
     let paragraph: Int

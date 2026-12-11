@@ -1,27 +1,16 @@
 import Foundation
 
-/// The model's tokenizer as Hugging Face's `tokenizers` runs its `tokenizer.json`: added tokens split out of the text,
-/// SentencePiece's normalization (a precompiled character map, "▁" before the text and for spaces), BPE over the whole
-/// text with byte fallback; decoding replaces "▁" with spaces, joins byte pieces and strips one leading space.
-/// Pieces are compared by code points, as Python and Rust do, never by Swift's canonical equivalence.
 public struct Tokenizer: Sendable {
     let pieces: [String]
     let special: [Bool]
-    /// Whether a piece starts with "▁", which starts a word.
     let startsWord: [Bool]
-    /// The label of a piece in the word timestamp head's CTC vocabulary; `noLabel` if nothing of it is left there,
-    /// `outsideLabels` if its normalized form isn't in it.
     let ctcLabel: [Int]
-    /// The CTC vocabulary's size; its blank is this label.
     let ctcCount: Int
     private let ids: [[UInt8]: Int]
     private let scalarIds: [UInt32: Int]
     private let byteIds: [Int]
-    /// Byte of a byte fallback piece ("<0x41>"), else -1.
     private let byteValue: [Int]
-    /// Rank and merged id of a pair of ids, keyed by `left << 32 | right`.
     private let merges: [Int: (rank: Int, merged: Int)]
-    /// The added tokens' UTF-8, longest first.
     private let added: [(bytes: [UInt8], id: Int)]
     private let charsmap: Charsmap
 
@@ -69,7 +58,6 @@ public struct Tokenizer: Sendable {
                 byteValue[id] = Int(byte)
             }
         }
-        // Every byte has its piece, so no character is unknown.
         let byteIds = (0..<256).compactMap { ids[Array(String(format: "<0x%02X>", $0).utf8)] }
         guard byteIds.count == 256 else { throw CohereTranscribe2Error.badTokenizer(file) }
         var merges: [Int: (rank: Int, merged: Int)] = [:]
@@ -77,9 +65,8 @@ public struct Tokenizer: Sendable {
             guard merge.count == 2, let left = ids[Array(merge[0].utf8)], let right = ids[Array(merge[1].utf8)],
                 let merged = ids[Array((merge[0] + merge[1]).utf8)]
             else { throw CohereTranscribe2Error.badTokenizer(file) }
-            merges[left << 32 | right] = (rank, merged)  // a later duplicate wins, as in `tokenizers`
+            merges[left << 32 | right] = (rank, merged)
         }
-        // mlx-audio's WordAligner: "<unk>" is label 0, then each new normalized piece of the non-special pieces in order.
         var labels: [[UInt8]: Int] = [Array("<unk>".utf8): 0]
         var normalizedPieces: [[UInt8]] = []
         for (id, piece) in pieces.enumerated() {
@@ -110,7 +97,6 @@ public struct Tokenizer: Sendable {
 
     public func id(_ piece: String) -> Int? { ids[Array(piece.utf8)] }
 
-    /// The text of tokens without the special ones (`decode(ids, skip_special_tokens=True)`).
     public func decode(_ ids: [Int]) -> String { decode(ids, skipSpecial: true) }
 
     func decode(_ ids: [Int], skipSpecial: Bool) -> String {
@@ -136,8 +122,6 @@ public struct Tokenizer: Sendable {
         return text
     }
 
-    /// The ids of a text (`encode(text, add_special_tokens=False)`): added tokens matched leftmost-longest in the raw
-    /// text, the stretches between them encoded on their own.
     func encode(_ text: String) -> [Int] {
         let bytes = Array(text.utf8)
         var result: [Int] = []
@@ -171,7 +155,6 @@ public struct Tokenizer: Sendable {
                 for byte in String(scalar).utf8 { symbols.append(byteIds[Int(byte)]) }
             }
         }
-        // Merge the pair of the lowest rank, the leftmost of equals, until no pair merges.
         var ranks = [Int](repeating: .max, count: symbols.count)
         for index in 0..<symbols.count - 1 {
             ranks[index] = merges[symbols[index] << 32 | symbols[index + 1]]?.rank ?? .max
@@ -193,9 +176,6 @@ public struct Tokenizer: Sendable {
     }
 }
 
-/// SentencePiece's precompiled normalization map: a double-array trie from UTF-8 strings to offsets of replacements.
-/// As `tokenizers` applies it, a grapheme shorter than 6 bytes with a match is replaced as a whole by the replacement of
-/// its shortest matching prefix; otherwise each of its characters is.
 private struct Charsmap: Sendable {
     let trie: [UInt32]
     let normalized: [UInt8]
@@ -230,7 +210,6 @@ private struct Charsmap: Sendable {
         return String(decoding: result, as: UTF8.self)
     }
 
-    /// The replacement of the shortest prefix of `chunk` in the trie (Darts' common prefix search).
     private func transform(_ chunk: some Sequence<UInt8>) -> ArraySlice<UInt8>? {
         var position = Self.offset(trie[0])
         for byte in chunk {

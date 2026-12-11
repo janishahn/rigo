@@ -5,17 +5,12 @@ import TranscribeKit
 import UniformTypeIdentifiers
 
 extension UTType {
-    /// A project: a package with the interviews, their dictionaries and their transcripts.
     static let rigoProject = UTType(exportedAs: "io.github.janishahn.rigo.project")
-    /// A project from before the app was called Rigo, in the same format; it saves in its place, under its name.
     static let transcribeProject = UTType(exportedAs: "io.github.janishahn.transcribe.project")
-    /// One transcript as JSON, as earlier versions saved it; it opens as a project with one interview.
     static let transcript = UTType(exportedAs: "io.github.janishahn.transcribe.transcript")
 }
 
 extension Recording {
-    /// The recording in a file, or nil when macOS cannot play it. Its bookmark finds the file later, also after it was
-    /// moved or renamed.
     init?(reading url: URL) {
         guard let file = try? AVAudioFile(forReading: url) else { return nil }
         self.init(
@@ -24,22 +19,15 @@ extension Recording {
     }
 }
 
-/// A project file: a package holding `Project.json` and a `.transcript` file per transcribed interview. Recordings
-/// stay where they are. The window owns a `Transcriber` that works through the interviews still to transcribe.
 final class ProjectDocument: ReferenceFileDocument {
     static let readableContentTypes: [UTType] = [.rigoProject, .transcribeProject, .transcript]
     static let writableContentTypes: [UTType] = [.rigoProject]
 
-    /// SwiftUI reads and saves documents on other threads than the main one.
     private let storage: Mutex<Project>
-    /// The revision of each transcript file last made for saving, and when it was made, to reuse unchanged files. An
-    /// existing file older than that is from before a save that failed, so it is not taken for the newer.
     private let written = Mutex<[UUID: (revision: Int, made: Date)]>([:])
 
     var project: Project { storage.withLock { $0 } }
-    /// The history of each interview's changes, for undo.
     let edits = Edits()
-    /// Recordings dropped on or chosen in the start window for a new project; its window adds them when it opens.
     private let recordingsToAdd: Mutex<[URL]>
 
     init(adding recordings: [URL] = []) {
@@ -47,7 +35,6 @@ final class ProjectDocument: ReferenceFileDocument {
         recordingsToAdd = Mutex(recordings)
     }
 
-    /// The recordings to add, once.
     func takeRecordingsToAdd() -> [URL] {
         recordingsToAdd.withLock { urls in
             defer { urls = [] }
@@ -65,13 +52,11 @@ final class ProjectDocument: ReferenceFileDocument {
     }
 
     func fileWrapper(snapshot: Project, configuration: WriteConfiguration) throws -> FileWrapper {
-        // A transcript from an earlier version opens as a project, which its file cannot hold.
         if configuration.contentType == .transcript {
             throw CocoaError(.fileWriteUnknown, userInfo: [
                 NSLocalizedRecoverySuggestionErrorKey: String(localized: "Choose File > Save As… to save it as a project.")
             ])
         }
-        // Saved as a project for the first time, the existing file is that transcript; asking it for children throws.
         let package = configuration.existingFile.flatMap { $0.isDirectory ? $0 : nil }
         let existing = package?.fileWrappers?["Transcripts"]?.fileWrappers ?? [:]
         let (files, now) = try Project.transcriptFiles(of: snapshot, existing: existing, written: written.withLock { $0 }, made: .now)
@@ -79,9 +64,6 @@ final class ProjectDocument: ReferenceFileDocument {
         return try Project.package(of: snapshot, transcripts: files)
     }
 
-    // MARK: Changes
-
-    /// Changes the project; every change is announced for the window's views.
     @MainActor
     private func change(_ body: (inout Project) -> Void) {
         objectWillChange.send()
@@ -97,21 +79,15 @@ final class ProjectDocument: ReferenceFileDocument {
         }
     }
 
-    /// Marks the document as edited, so it is saved, through the document AppKit keeps for it, whose undo manager the
-    /// window has. Not by registering an undo entry, as SwiftUI documents usually are: undo goes by `edits`, and an
-    /// entry taken out again before its undo group closed left the document unmarked.
     @MainActor
     private func markEdited(_ undoManager: UndoManager?) {
         NSDocumentController.shared.documents.first { $0.undoManager === undoManager }?.updateChangeCount(.changeDone)
     }
 
-    /// Keeps the stretches of an interview's recording that played. Not a change of the interview: it has no step in
-    /// the history, and undo leaves it. False when the document has closed, and saved, already.
     @MainActor
     func addPlayed(_ played: [Range<TimeInterval>], to id: UUID, undoManager: UndoManager?) -> Bool {
         guard let document = NSDocumentController.shared.documents.first(where: { $0.undoManager === undoManager })
         else { return false }
-        // A transcript from an earlier version cannot be saved as it is; listening to it is no reason to ask.
         guard document.fileType != UTType.transcript.identifier else { return true }
         change { project in
             guard let i = project.interviews.firstIndex(where: { $0.id == id }) else { return }
@@ -121,7 +97,6 @@ final class ProjectDocument: ReferenceFileDocument {
         return true
     }
 
-    /// Adds a recording to transcribe, as the newest interview.
     @MainActor
     func add(_ recording: Recording, undoManager: UndoManager?) -> UUID {
         let interview = Interview(
@@ -131,7 +106,6 @@ final class ProjectDocument: ReferenceFileDocument {
         return interview.id
     }
 
-    /// Points a queued interview at its recording where it is now.
     @MainActor
     func relocate(_ id: UUID, to recording: Recording, undoManager: UndoManager?) {
         change { project in
@@ -141,11 +115,9 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
-    /// Stores a finished transcription. Clear dictionary matches replace their words right away.
     @MainActor
     func finish(_ id: UUID, with transcript: Transcript, undoManager: UndoManager?) {
         var transcript = transcript
-        // Terms removed during the transcription are left out.
         let dictionary = dictionary(of: id)
         transcript.matches.removeAll { $0.source == .dictionary && !dictionary.contains($0.term) }
         transcript.judgedTerms.removeAll { !dictionary.contains($0) }
@@ -161,7 +133,6 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
-    /// Removes an interview and its transcript. It cannot be undone, so the window asks first.
     @MainActor
     func remove(_ id: UUID, undoManager: UndoManager?) {
         change {
@@ -172,17 +143,13 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
-    /// Stores the laughter heard in a transcript from before laughter was listened for.
     @MainActor
     func setLaughs(_ laughs: [Transcript.Laugh], of id: UUID, undoManager: UndoManager?) {
         edits.closeTyping(id)
-        // With laughs added while the recording was listened to.
         changeTranscript(id) { $0.laughs = (($0.laughs ?? []) + laughs).sorted { $0.start < $1.start } }
         markEdited(undoManager)
     }
 
-    /// Stores the smoothing of a transcript, outside its history, like what a dictionary check finds; the window's
-    /// Revert All Smoothing takes it back. Changes in paragraphs corrected while it ran are left out.
     @MainActor
     func setSmoothing(_ smoothing: Transcript.Smoothing, of id: UUID, undoManager: UndoManager?) {
         edits.closeTyping(id)
@@ -190,7 +157,6 @@ final class ProjectDocument: ReferenceFileDocument {
         markEdited(undoManager)
     }
 
-    /// Replaces a stale bookmark; it is saved with the next change.
     @MainActor
     func refreshBookmark(_ bookmark: Data, of id: UUID) {
         change { $0.transcripts[id]?.recordingBookmark = bookmark }
@@ -200,9 +166,6 @@ final class ProjectDocument: ReferenceFileDocument {
         project.interviews.first { $0.id == id }?.dictionary ?? []
     }
 
-    // MARK: Editing
-
-    /// An interview and its transcript as they are now.
     func state(of id: UUID) -> InterviewState? {
         let project = project
         return project.interviews.first { $0.id == id }.map { InterviewState(interview: $0, transcript: project.transcripts[id]) }
@@ -219,8 +182,6 @@ final class ProjectDocument: ReferenceFileDocument {
         }
     }
 
-    /// Makes a change of an interview as a step of its history, which undo takes back. Returns the interview as the
-    /// change leaves it, or nil when it changes nothing; a dry run only returns it.
     @MainActor
     @discardableResult
     func apply(
@@ -231,7 +192,6 @@ final class ProjectDocument: ReferenceFileDocument {
         try after.apply(change)
         guard after != before else { return nil }
         guard !dryRun else { return after }
-        // Typing in one paragraph adds to one step, until the caret moves or something else changes.
         var typing: Int?
         if case .text(let paragraphs) = change, actor == .user, paragraphs.count == 1 { typing = paragraphs[0].words.lowerBound }
         store(after)
@@ -242,7 +202,6 @@ final class ProjectDocument: ReferenceFileDocument {
         return after
     }
 
-    /// Takes back the interview's newest change, or does again the one last taken back. Returns it.
     @MainActor
     @discardableResult
     func undo(_ id: UUID, redo: Bool = false, undoManager: UndoManager?) -> Edits.Entry? {
@@ -253,11 +212,8 @@ final class ProjectDocument: ReferenceFileDocument {
         return entry
     }
 
-    /// Stores what the judge found for terms added after the transcription. Words that already have a match keep
-    /// it; clear matches replace their words right away.
     @MainActor
     func addMatches(_ matches: [Transcript.Match], checked terms: [String], to id: UUID, undoManager: UndoManager?) {
-        // Terms removed while they were checked are left out.
         let terms = terms.filter(dictionary(of: id).contains)
         let matches = matches.filter { terms.contains($0.term) }
         edits.closeTyping(id)

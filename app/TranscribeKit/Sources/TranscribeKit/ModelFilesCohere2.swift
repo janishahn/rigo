@@ -1,5 +1,3 @@
-// The files of our Cohere Transcribe 2 conversion, as `tools/cohere-coreml` writes them, with their sizes.
-
 extension ModelFiles {
     static let cohere2Repository = "j-m-h/cohere-transcribe-2-coreml"
     static let cohere2Commit = "22161162bdb5d3ff7ac7fb923ad43411d1af9c72"

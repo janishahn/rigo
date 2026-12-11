@@ -2,15 +2,12 @@ import AppKit
 import TranscribeKit
 
 extension URL {
-    /// The one form of a file's path that the app and the command line compare: absolute, links resolved, and
-    /// `/tmp` as `/private/tmp`.
     var canonicalPath: String {
         let resolved = standardizedFileURL.resolvingSymlinksInPath()
         return (try? resolved.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath) ?? resolved.path
     }
 }
 
-/// The project windows that are open, for the command line and the start window. Each window registers itself.
 @MainActor @Observable
 final class OpenProjects {
     static let shared = OpenProjects()
@@ -19,25 +16,17 @@ final class OpenProjects {
         let url: URL?
         let document: ProjectDocument
         let transcriber: Transcriber
-        /// What the window shows: the sidebar's selection, the panel on the right if it is open, and whether the
-        /// export sheet is.
         let view: @MainActor () -> (selection: SidebarItem?, panel: InspectorTab?, exporting: Bool)
-        /// Stores what was typed last into the document, as before saving.
         let storeEdits: @MainActor () -> Void
-        /// Shows the window, also one the user closed while it transcribes.
         let show: @MainActor () -> Void
-        /// Closes the window, also while it transcribes.
         let close: @MainActor () -> Void
-        /// Shows an interview, at recognized words or a mark if given (`EditorModel.reveal`).
         let reveal: @MainActor (UUID, Range<Int>?, String?) -> Void
-        /// Removes an interview as the sidebar's Remove does, without asking.
         let remove: @MainActor (UUID) -> Void
 
         var name: String { url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled") }
     }
 
     var windows: [UUID: Window] = [:]
-    /// Projects AppKit was asked to open, until their window is there, and why those that could not be opened failed.
     @ObservationIgnored private var opening: Set<String> = []
     @ObservationIgnored private var failures: [String: String] = [:]
     @ObservationIgnored private var waiters: [String: [DispatchSemaphore]] = [:]
@@ -121,9 +110,6 @@ final class OpenProjects {
         case waiting(DispatchSemaphore)
     }
 
-    /// The status of a project's window once it is open; until then a semaphore signaled when the window registers
-    /// or fails to open, after asking AppKit to open it behind the app the user works in. `shows` shows the window
-    /// again if the user closed it while it transcribes.
     func openOrWait(_ path: String, shows: Bool) -> OpenState {
         if let window = window(of: path) {
             opening.remove(path)
@@ -142,7 +128,6 @@ final class OpenProjects {
                 let message = error.localizedDescription
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        // Not for a command that gave up already: the next would read it as its own.
                         if OpenProjects.shared.opening.contains(path) {
                             OpenProjects.shared.failures[path] = message
                             OpenProjects.shared.wakeWaiters(for: path)
@@ -160,13 +145,11 @@ final class OpenProjects {
         return .waiting(semaphore)
     }
 
-    /// Gives up on a project whose window did not open.
     func stopOpening(_ path: String) {
         opening.remove(path)
         wakeWaiters(for: path)
     }
 
-    /// Adds recordings as the window does, without changing what it shows; its transcriber picks them up.
     func add(_ recordings: [Recording], to path: String) -> Result<(ids: [String], project: Agent.ProjectStatus), Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         let ids = recordings.map { window.document.add($0, undoManager: window.transcriber.undoManager).uuidString }
@@ -174,7 +157,6 @@ final class OpenProjects {
         return .success((ids, status(of: window)))
     }
 
-    /// Transcribes an interview again whose transcription failed, as its "Try Again" does.
     func retry(_ interview: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
@@ -183,8 +165,6 @@ final class OpenProjects {
         return .success(status(of: window))
     }
 
-    /// Smooths an interview's transcript, as its Smooth does; what was typed is stored first, and corrected paragraphs
-    /// stay as they are.
     func smooth(_ interview: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
@@ -203,9 +183,6 @@ final class OpenProjects {
         return .success(status(of: window))
     }
 
-    /// Removes an interview, as the window's Remove does, which stops its transcription. One with a transcript or a
-    /// dictionary only with `force`, as the window asks the user first, removing it cannot be undone; a transcript
-    /// first goes to the Trash as a copy, a file the app opens.
     func remove(_ interview: String?, in path: String, force: Bool) -> Result<(project: Agent.ProjectStatus, trashed: String?), Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
@@ -250,7 +227,6 @@ final class OpenProjects {
         return .success((status(of: window), trashed))
     }
 
-    /// Shows an interview in its window, at a place if given, and brings the window to the front.
     func show(_ interview: String?, words: Range<Int>?, mark: String?, in path: String) -> Result<Agent.ProjectStatus, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         guard let id = interview.flatMap(UUID.init(uuidString:)), window.document.project.interviews.contains(where: { $0.id == id })
@@ -261,7 +237,6 @@ final class OpenProjects {
         return .success(status(of: window))
     }
 
-    /// Makes an agent's change of an interview, and the corrections it carries further on when asked to.
     func spellLanguage(of interview: String?, in path: String) -> String? {
         guard let window = window(of: path), let id = interview.flatMap(UUID.init(uuidString:)) else { return nil }
         return window.document.project.transcripts[id]?.spellLanguage
@@ -271,7 +246,6 @@ final class OpenProjects {
         _ change: Change, of interview: String?, in path: String, dryRun: Bool, fixLater: Bool
     ) -> Result<Agent.Changed, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
-        // Typing not stored yet comes first, as the user's.
         window.storeEdits()
         guard let id = interview.flatMap(UUID.init(uuidString:)), let before = window.document.state(of: id) else {
             return .failure(Agent.Failure(message: "The project has no interview \(interview ?? "").")) }
@@ -287,7 +261,6 @@ final class OpenProjects {
                     later += new.laterCorrections(since: earlier, in: paragraph.words, language: language)
                 }
             }
-            // The reply shows the change and the later corrections apart, so `after` stays without the latter.
             if !later.isEmpty {
                 if dryRun {
                     var carried = after
@@ -314,7 +287,6 @@ final class OpenProjects {
         }
     }
 
-    /// Takes back the interview's newest change, if the agent made it.
     func undo(_ interview: String?, in path: String) -> Result<Agent.Changed, Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
@@ -334,7 +306,6 @@ final class OpenProjects {
         return .success(changed(id, in: window, name: top.name, dryRun: false, before: before, after: after, later: []))
     }
 
-    /// An interview's history, the newest change first.
     func history(of interview: String?, in path: String) -> Result<[Agent.Step], Agent.Failure> {
         guard let window = window(of: path) else { return .failure(Agent.Failure(message: "The project's window closed.")) }
         window.storeEdits()
@@ -347,14 +318,12 @@ final class OpenProjects {
         return .success(history.undone.map { step($0, true) } + history.done.reversed().map { step($0, false) })
     }
 
-    /// What a change did to the paragraphs, and whether the user sees it.
     private func changed(
         _ id: UUID, in window: Window, name: String, dryRun: Bool, before: InterviewState, after: InterviewState,
         later: [Agent.WordChange]
     ) -> Agent.Changed {
         var paragraphs: [Agent.ParagraphChange] = []
         if let old = before.transcript, let new = after.transcript {
-            // By speaker number, so renaming a speaker lists only the paragraphs whose tags name them.
             var was: [Range<Int>: (speaker: Int, text: String)] = [:]
             for (paragraph, text) in zip(old.paragraphs, old.readings()) { was[paragraph.words] = (paragraph.speaker, text) }
             for (paragraph, text) in zip(new.paragraphs, new.readings()) {
@@ -375,7 +344,6 @@ final class OpenProjects {
             paragraphs: paragraphs, later: later)
     }
 
-    /// The AppKit document of a window, found by its file; an untitled one only while it is the only one.
     private func document(of window: Window) -> NSDocument? {
         let documents = NSDocumentController.shared.documents
         if let url = window.url { return documents.first { $0.fileURL?.canonicalPath == url.canonicalPath } }
@@ -383,7 +351,6 @@ final class OpenProjects {
         return untitled.count == 1 && windows.values.filter({ $0.url == nil }).count == 1 ? untitled.first : nil
     }
 
-    /// What a dialog or sheet says: an open or save panel by its kind, else the texts of its labels and buttons.
     private func texts(of window: NSWindow) -> [String] {
         if let panel = window as? NSOpenPanel { return ["Open panel", panel.message].filter { !$0.isEmpty } }
         if let panel = window as? NSSavePanel { return ["Save panel", panel.message].filter { !$0.isEmpty } }

@@ -1,25 +1,17 @@
 import Foundation
 
-/// mmBERT's tokenizer (Gemma's vocabulary) for words given one by one, as Hugging Face's tokenizers encodes words
-/// already split: each word gets "▁" in front, its characters become tokens where the vocabulary has them and their
-/// UTF-8 bytes (`<0x..>`) where it has not, and the merges join them, the earliest-learnt pair first. Tokens are
-/// compared by their UTF-8 bytes: the vocabulary holds characters that Swift's strings count as equal, such as K and
-/// the Kelvin sign.
 struct TaggerTokenizer {
     static let start: Int32 = 2, end: Int32 = 1
 
     private let ids: [[UInt8]: Int32]
-    /// Each merge by its two tokens: when it was learnt, and the token it makes.
     private let merges: [Pair: (rank: Int32, id: Int32)]
 
     private struct Pair: Hashable {
         let a: Int32, b: Int32
     }
 
-    /// The tokenizer of `tokenizer.json` in a directory.
     init(directory: URL) throws {
         let data = try Data(contentsOf: directory.appending(path: "tokenizer.json"))
-        // NSDictionary keeps keys apart that Swift's dictionaries would take for one.
         guard let json = try JSONSerialization.jsonObject(with: data) as? NSDictionary,
             let model = json["model"] as? NSDictionary, let vocab = model["vocab"] as? NSDictionary,
             let list = model["merges"] as? [String]
@@ -42,9 +34,7 @@ struct TaggerTokenizer {
         self.merges = merges
     }
 
-    /// A word's tokens.
     func encode(word: String) -> [Int32] {
-        // Spaces are "▁" as well, and each "▁" starts a piece of its own.
         let text = "▁" + word.replacingOccurrences(of: " ", with: "▁")
         var pieces: [[Unicode.Scalar]] = []
         for scalar in text.unicodeScalars {
@@ -54,8 +44,6 @@ struct TaggerTokenizer {
         return pieces.flatMap(merged)
     }
 
-    /// A piece's tokens: its characters, or their bytes, joined pair by pair, the pair learnt earliest first and the
-    /// leftmost of equals.
     private func merged(_ piece: [Unicode.Scalar]) -> [Int32] {
         var tokens: [Int32] = []
         for scalar in piece {

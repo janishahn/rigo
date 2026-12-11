@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import TranscribeKit
 
-/// SplitMix64, so a seed always makes the same sequence.
 struct Seeded: RandomNumberGenerator {
     var state: UInt64
 
@@ -18,24 +17,13 @@ struct Seeded: RandomNumberGenerator {
     mutating func pick<T>(_ items: [T]) -> T? { items.randomElement(using: &self) }
 }
 
-/// The checked-in fixtures: the project the properties run on, and the formats of earlier versions.
 enum Fixture: String, CaseIterable, CustomTestStringConvertible {
-    /// A current project: a transcribed interview with every kind of mark, and one waiting to be transcribed.
     case interview = "Interview.transcribe"
-    /// A project from before the switch for clear matches went, with an interview from before dictionaries.
     case old = "Old.transcribe"
-    /// The current project as versions before speakers' roles wrote it.
     case beforeRoles = "BeforeRoles.transcribe"
-    /// The current project with the transcript cleaned up: words left out, one in a paragraph of its own, and one
-    /// capitalized.
     case cleaned = "Cleaned.transcribe"
-    /// `cleaned` smoothed: a word left out, three words read as two, a change held back, one taken back and one word
-    /// for another.
     case smoothed = "Smoothed.transcribe"
-    /// `smoothed` as versions without Apple's second opinion, Cohere and uncertain words write it.
     case withoutOpinion = "WithoutOpinion.transcribe"
-    /// Transcripts as the first versions wrote them: only the words and turns; with names and corrections; with
-    /// dictionary matches, the second opinion and laughter.
     case first = "First.transcript", edited = "Edited.transcript", laughter = "Laughter.transcript"
 
     var testDescription: String { rawValue }
@@ -48,7 +36,6 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
         try Project(file: FileWrapper(url: url, options: .immediate), isTranscript: url.pathExtension == "transcript")
     }
 
-    /// The fixture's first transcribed interview.
     func state() throws -> InterviewState { try Self.state(in: project()) }
 
     static func state(in project: Project) -> InterviewState {
@@ -57,7 +44,6 @@ enum Fixture: String, CaseIterable, CustomTestStringConvertible {
     }
 }
 
-/// Words the spell checker knows in the fixtures' languages; the made-up ones (Forschunk, Zwiggau) are not among them.
 let knownWords: Set<String> = [
     "erzählen", "sie", "mal", "wie", "zur", "gekommen", "sind", "ja", "also", "das", "war", "mein", "vater", "schon",
     "bei", "der", "die", "hat", "uns", "geholfen", "und", "dann", "kam", "weg", "haben", "erlebt", "schwer", "zu",
@@ -65,12 +51,8 @@ let knownWords: Set<String> = [
     "we", "laughed", "a", "lot", "very", "left",
 ]
 
-/// The system spell checker as fix-once asks it: whether it rejects a word.
 func rejected(_ word: String, _ language: String) -> Bool { !knownWords.contains(word.lowercased()) }
 
-/// An interview being edited as the app edits it (`ProjectDocument`): changes are made on a copy and kept as a step of
-/// the history when they change something; undo and redo go by `InterviewState.undoing`; typing in one paragraph adds
-/// to one step; saving writes the project's files and reading them gives the interview back.
 struct Session {
     struct Entry {
         var before: InterviewState
@@ -86,9 +68,7 @@ struct Session {
     var state: InterviewState
     var done: [Entry] = []
     var undone: [Entry] = []
-    /// Whether something changed the interview outside its history, as the dictionary check does.
     var outside = false
-    /// What saving needs: the rest of the project, the files saved last, and each transcript's revision.
     var project: Project
     var saved: (folder: URL, written: Project.Written)?
 
@@ -138,7 +118,6 @@ struct Session {
         return entry
     }
 
-    /// A change the history does not hold, as `ProjectDocument.addMatches` makes when a dictionary term is checked.
     mutating func changeOutside(_ body: (inout Transcript) -> Void) {
         guard var transcript = state.transcript else { return }
         body(&transcript)
@@ -155,8 +134,6 @@ struct Session {
         project.revisions[id, default: 0] += 1
     }
 
-    /// Saves the project as the document does, to a new folder, then reads it back. With `failing`, the files are made
-    /// but not written, as when a save fails.
     mutating func saveAndReload(failing: Bool = false, at step: String = "") throws {
         let existing: [String: FileWrapper]
         if let folder = saved?.folder {
@@ -178,7 +155,6 @@ struct Session {
         let id = state.interview.id
         #expect(read.interviews == project.interviews, "\(step): the interviews read back are not the ones saved")
         #expect(read.transcripts == project.transcripts, "\(step): the transcripts read back are not the ones saved")
-        // Go on with what was read, as after reopening the project.
         state = InterviewState(interview: read.interviews.first { $0.id == id }!, transcript: read.transcripts[id])
     }
 
@@ -187,14 +163,9 @@ struct Session {
     }
 }
 
-// MARK: Invariants
-
-/// What must hold after every step, whatever was done; `step` says which, for a failure's message.
 func checkInvariants(_ state: InterviewState, original: InterviewState, step: String) {
     guard let t = state.transcript, let o = original.transcript else { return }
-    // The recognized words never change.
     #expect(t.words == o.words && t.turns == o.turns && t.duration == o.duration, "\(step): recognized words changed")
-    // Each word has one speaker, and the paragraphs follow each other without a gap or an overlap.
     let speakers = t.speakers, paragraphs = t.paragraphs
     #expect(speakers.count == t.words.count && speakers.allSatisfy { (0..<t.speakerCount).contains($0) }, "\(step): speakers")
     #expect(paragraphs.first?.words.lowerBound == 0 && paragraphs.last?.words.upperBound == t.words.count, "\(step): paragraphs")
@@ -204,25 +175,21 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
     for p in paragraphs {
         #expect(!p.words.isEmpty && speakers[p.words].allSatisfy { $0 == p.speaker }, "\(step): paragraph \(p.words)")
     }
-    // Every correction is a paragraph's, one per paragraph: one that is not would be lost.
     let ranges = Set(paragraphs.map(\.words))
     #expect(t.edits.allSatisfy { ranges.contains($0.words) }, "\(step): a correction is not a paragraph's: \(t.edits.map(\.words))")
     #expect(Set(t.edits.map(\.words)).count == t.edits.count, "\(step): two corrections of one paragraph")
     var uncorrected = t
     uncorrected.edits = []
     #expect(!t.edits.contains { edit in edit.text == uncorrected.text(of: paragraphs.first { $0.words == edit.words }!) }, "\(step): a correction that changes nothing")
-    // Every address the command line reports names what it was read from.
     for p in paragraphs {
         #expect((try? t.words(at: Transcript.address(of: p)))?.words == p.words, "\(step): \(Transcript.address(of: p))")
         #expect((try? t.words(at: "p\(p.words.lowerBound)"))?.words == p.words, "\(step): p\(p.words.lowerBound)")
         let tokens = t.tokens(of: p)
-        // Each smoothing change in an uncorrected paragraph reads as its state says.
         for c in t.smoothing?.changes.indices ?? 0..<0 where p.words.contains(t.smoothing!.changes[c].words.lowerBound) {
             if let now = reading(of: c, in: t), !now.corrected {
                 #expect(now.text == expected(c, in: t), "\(step): r\(t.smoothing!.changes[c].words) is \(t.smoothing!.changes[c].state) but reads “\(now.text)”")
             }
         }
-        // Each applied smoothing change that reads in the paragraph has a mark, so it can be taken back.
         let smoothed = Set(t.marks(in: p, tokens: tokens).compactMap { if case .smoothed(let c) = $0.kind { c } else { nil } })
         #expect(Set(tokens.compactMap(\.smoothed)).isSubset(of: smoothed), "\(step): a smoothing change without a mark in \(p.words)")
         for mark in t.marks(in: p, tokens: tokens) {
@@ -236,12 +203,9 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
     for (address, laugh) in zip(laughAddresses, t.laughs ?? []) {
         #expect((try? t.laugh(at: address)) == laugh, "\(step): \(address)")
     }
-    // Two speakers never share a colour.
     #expect(Set((0..<t.speakerCount).map(t.colorIndex)).count == t.speakerCount, "\(step): two speakers share a colour")
 }
 
-/// The state with what order does not change: the order of corrections, matches and checked terms, which undo puts
-/// back at the end.
 func normalized(_ state: InterviewState) -> InterviewState {
     var state = state
     state.transcript?.edits.sort { $0.words.lowerBound < $1.words.lowerBound }
@@ -250,7 +214,6 @@ func normalized(_ state: InterviewState) -> InterviewState {
     return state
 }
 
-/// What differs between two states, after `normalized`, field by field: for a failure's message.
 func differences(_ a: InterviewState, _ b: InterviewState) -> String {
     let a = normalized(a), b = normalized(b)
     var out: [String] = []

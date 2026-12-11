@@ -22,17 +22,14 @@ extension Agent {
     }
 }
 
-/// The app's end of the socket: it answers on a thread of its own, and reads the windows on the main thread.
 @MainActor
 enum AgentServer {
-    /// Whether the socket is this copy's of the app, and so its to remove.
     private static var listening = false
 
     static func start() {
         let path = Agent.socketPath
         try? FileManager.default.createDirectory(
             atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-        // Another copy of the app that answers keeps its socket.
         if case .connected(let fd) = Socket.connect(to: path) {
             close(fd)
             return
@@ -44,10 +41,7 @@ enum AgentServer {
             while true {
                 let client = accept(fd, nil, nil)
                 guard client >= 0 else { continue }
-                // Each on a thread of its own: opening a project waits for its window, and reading a recording may wait
-                // for the user to let the app into a folder, while other commands go on.
                 Thread.detachNewThread {
-                    // A client that hung up, or sends or reads nothing for a while, gets no answer.
                     var timeout = timeval(tv_sec: 10, tv_usec: 0)
                     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
                     setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
@@ -61,7 +55,6 @@ enum AgentServer {
     }
 
     nonisolated private static func reply(to line: Data) -> Agent.Reply {
-        // The version first: a request of another version may not be read at all.
         struct Version: Decodable { var `protocol`: Int }
         guard let version = try? JSONDecoder().decode(Version.self, from: line) else {
             return Agent.Reply(error: "The app could not read the request.")
@@ -91,7 +84,6 @@ enum AgentServer {
         }
         guard let path = request.path else { return Agent.Reply(error: "The request names no project.") }
         if request.kind == .snapshot { return onMain { OpenProjects.shared.snapshot(of: path) } }
-        // A history lives in a project's window while it is open; opening one gives an empty one.
         if request.kind == .history || request.kind == .undo, onMain({ OpenProjects.shared.window(of: path) == nil }) {
             return Agent.Reply(error: """
                 The project is not open in the app, so its interviews have no history: a project's window keeps the \
@@ -99,7 +91,6 @@ enum AgentServer {
                 """)
         }
 
-        // The window registers once SwiftUI shows it.
         let deadline = DispatchTime.now() + .seconds(20)
         var project: Agent.ProjectStatus?
         while project == nil {
@@ -120,7 +111,6 @@ enum AgentServer {
         case .add:
             var recordings: [Recording] = []
             var unreadable: [String] = []
-            // Here rather than on the main thread: macOS may first ask the user whether the app may read the folder.
             for file in request.recordings ?? [] {
                 if let recording = Recording(reading: URL(fileURLWithPath: file)) { recordings.append(recording) } else { unreadable.append(file) }
             }
@@ -181,22 +171,17 @@ enum AgentServer {
         }
     }
 
-    /// Removes the socket when the app quits, so the command line knows at once that it is not running.
     static func stop() {
         if listening { unlink(Agent.socketPath) }
     }
 }
 
-/// The `rigo` command on the PATH, which the user installs in Settings: a link in /usr/local/bin to the app's
-/// executable, which `Entry` follows back into the app.
 @MainActor
 enum AgentCommand {
     static let link = "/usr/local/bin/rigo"
     private static let folder = "/usr/local/bin"
-    /// The command under the app's earlier name, Transcribe, which installing `rigo` replaces.
     private static let oldLink = "/usr/local/bin/transcribe"
 
-    /// Where `oldLink` points, when it is a link to a copy of Transcribe.
     private static var oldLinkDestination: String? {
         guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: oldLink),
             destination.hasSuffix(".app/Contents/MacOS/Transcribe")
@@ -207,11 +192,8 @@ enum AgentCommand {
     enum State: Equatable {
         case notInstalled
         case installed
-        /// A link to another copy of the app, at this path; it may have moved since.
         case otherCopy(String)
-        /// Another program has the name, which the app leaves alone.
         case taken
-        /// macOS runs the app from a temporary place until it is moved, so a link to it would not last.
         case translocated
     }
 
@@ -226,10 +208,7 @@ enum AgentCommand {
         return .otherCopy(target.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path)
     }
 
-    /// Links the command to this copy of the app, in place of a link to another copy. macOS asks for the user's
-    /// password when the folder needs it; nothing happens when they cancel.
     static func install() throws {
-        // Settings may show an older state: a program that took the name since stays.
         switch state {
         case .notInstalled, .otherCopy: break
         default: return
@@ -257,15 +236,11 @@ enum AgentCommand {
         }
     }
 
-    /// A shell test that the command's name is as the app saw it before macOS asked for the password, which the user
-    /// may take their time over: a link to `destination`, or nothing when nil.
     private static func unchanged(_ destination: String?) -> String {
         destination.map { "[ \"$(readlink \(quoted(link)))\" = \(quoted($0)) ]" }
             ?? "[ ! -e \(quoted(link)) ] && [ ! -L \(quoted(link)) ]"
     }
 
-    /// At launch, when that needs no password: after the app moved, a link left pointing at its old place points at
-    /// it again, and the `transcribe` command of Transcribe becomes `rigo`.
     static func repair() {
         guard FileManager.default.isWritableFile(atPath: folder) else { return }
         switch state {
@@ -292,13 +267,10 @@ enum AgentCommand {
     }
 }
 
-/// A Unix socket, at the level of file descriptors.
 enum Socket {
     enum Connection {
         case connected(Int32)
-        /// Nothing listens: the app is not running.
         case absent
-        /// The system refused, most likely an agent's sandbox, with the error number.
         case refused(Int32)
     }
 
@@ -326,7 +298,6 @@ enum Socket {
     static func listen(at path: String) -> Int32? {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0, var address = address(of: path) else { return nil }
-        // The sockets it accepts inherit this, even one whose client hung up before it was accepted.
         ignoreHangUps(fd)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
@@ -335,7 +306,6 @@ enum Socket {
             close(fd)
             return nil
         }
-        // Only this user may talk to the app.
         guard chmod(path, 0o600) == 0 else {
             close(fd)
             return nil
@@ -343,13 +313,11 @@ enum Socket {
         return fd
     }
 
-    /// Writing to a socket whose other end hung up then fails instead of ending the process with SIGPIPE.
     static func ignoreHangUps(_ fd: Int32) {
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
-    /// Nil when the path does not fit a socket address.
     private static func address(of path: String) -> sockaddr_un? {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)

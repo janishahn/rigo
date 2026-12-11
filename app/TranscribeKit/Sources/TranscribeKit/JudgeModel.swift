@@ -2,16 +2,13 @@ import Accelerate
 import Foundation
 import Synchronization
 
-/// Parakeet Ultra's prediction network and joint in fp32 on the CPU, to score texts against encoder frames
-/// exactly: log P(text | frames) summed over all TDT alignments.
 struct JudgeModel: Sendable {
     static let hidden = 640
     static let encoderHidden = 1024
     static let blank = 8192
-    static let outputs = 8198  // 8192 tokens, blank, 5 duration logits
+    static let outputs = 8198
     static let durations = [0, 1, 2, 3, 4]
 
-    /// The tensors the judge needs, with their shapes, named as in Parakeet's MLX weights: 72 MB in fp32.
     static let tensors: [String: [Int]] = {
         let lstm = "decoder.prediction.dec_rnn.lstm."
         return [
@@ -24,19 +21,13 @@ struct JudgeModel: Sendable {
         ]
     }()
 
-    let embed: [Float]  // 8193 x 640
-    // Weights are stored transposed, [inputs x outputs], which Accelerate multiplies faster at these sizes.
-    /// Layer 0's input and recurrent weights (640 x 2560) and bias; gates i, f, g, o. The g columns are doubled,
-    /// so one sigmoid pass gives all gates: tanh(x) = 2 sigmoid(2x) - 1.
+    let embed: [Float]
     let wx0: [Float], wh0: [Float], bias0: [Float]
-    /// Layer 1's input weights stacked on its recurrent weights (1280 x 2560), for one product with
-    /// [input | state], and its bias.
     let w1: [Float], bias1: [Float]
-    let encW: [Float], encB: [Float]  // 1024 x 640
-    let predW: [Float], predB: [Float]  // 640 x 640
-    let outW: [Float], outB: [Float]  // 640 x 8198
+    let encW: [Float], encB: [Float]
+    let predW: [Float], predB: [Float]
+    let outW: [Float], outB: [Float]
 
-    /// Reads the tensors from a safetensors file that has them in fp32, such as the one `JudgeFiles` writes.
     init(weights url: URL) throws {
         let data = try Data(contentsOf: url, options: .alwaysMapped)
         let file = try SafeTensors(data, url: url)
@@ -45,7 +36,6 @@ struct JudgeModel: Sendable {
             data[file.range(of: name)].withUnsafeBytes { body($0.bindMemory(to: Float.self)) }
         }
         func tensor(_ name: String) -> [Float] { floats(name) { Array($0) } }
-        // A [rows x columns] weight as [columns x rows], straight from the mapped file.
         func transposed(_ name: String, rows: Int) -> [Float] {
             floats(name) { w in
                 [Float](unsafeUninitializedCapacity: w.count) { t, count in
@@ -55,7 +45,6 @@ struct JudgeModel: Sendable {
             }
         }
         let H = Self.hidden, G = 4 * H, lstm = "decoder.prediction.dec_rnn.lstm."
-        // Doubles gate g, the third quarter of each row of gates.
         func doubleG(_ w: inout [Float]) {
             for row in stride(from: 0, to: w.count, by: G) {
                 for k in row + 2 * H..<row + 3 * H { w[k] *= 2 }
@@ -80,7 +69,6 @@ struct JudgeModel: Sendable {
         outB = tensor("joint.joint_net.2.bias")
     }
 
-    /// C[m x n] = A[m x k] · B[k x n] (+ bias per column when given, or + C when accumulating).
     static func matmul(
         _ a: UnsafePointer<Float>, _ b: UnsafePointer<Float>, _ c: UnsafeMutablePointer<Float>,
         m: Int, n: Int, k: Int, bias: [Float]? = nil, accumulate: Bool = false
@@ -94,19 +82,12 @@ struct JudgeModel: Sendable {
             Int32(n), bias != nil || accumulate ? 1 : 0, c, Int32(n))
     }
 
-    // MARK: Prediction network
-
-    /// Prediction-network outputs of token sequences. Sequences that share a history share its states: they are
-    /// nodes of a trie whose root is the output for the zero input before the first token.
     struct States {
-        /// Per sequence, the node after each token count, from 0 tokens up to all.
         var path: [[Int]] = []
-        /// Projected outputs [scored nodes x 640], and the row of each scored node.
         var projected: [Float] = []
         var row: [Int: Int] = [:]
     }
 
-    /// Runs the network over each sequence and projects the outputs at token counts `from...` into the joint.
     func predict(_ sequences: [(tokens: [Int], from: Int)]) throws -> States {
         let H = Self.hidden, G = 4 * H
         var parent = [-1], token = [-1], depth = [0]
@@ -131,9 +112,6 @@ struct JudgeModel: Sendable {
             scored.formUnion(path[s.from...])
         }
         let inputGates = inputGates(Set(token))
-        // Breadth first: all nodes of one depth are one batch; their parents are the batch before. Per layer, h and
-        // c of the previous and the current level: row k + 1 for the node at position k of its level; row 0 is the
-        // zero state before the root.
         let levels = Dictionary(grouping: parent.indices, by: { depth[$0] }).sorted { $0.key < $1.key }.map(\.value)
         let rows = levels.map(\.count).max()! + 1
         let state = UnsafeMutablePointer<Float>.allocate(capacity: 8 * rows * H)
@@ -145,7 +123,7 @@ struct JudgeModel: Sendable {
             gates.deallocate()
             input.deallocate()
         }
-        var before = state, now = state + 4 * rows * H  // h0, c0, h1, c1 of each level
+        var before = state, now = state + 4 * rows * H
         func h(_ level: UnsafeMutablePointer<Float>, _ layer: Int) -> UnsafeMutablePointer<Float> {
             level + 2 * layer * rows * H
         }
@@ -157,11 +135,10 @@ struct JudgeModel: Sendable {
         for level in levels {
             try Task.checkCancellation()
             let B = level.count
-            let from = level.map { parent[$0] < 0 ? 0 : slot[parent[$0]] + 1 }  // the parent's row
+            let from = level.map { parent[$0] < 0 ? 0 : slot[parent[$0]] + 1 }
             for (k, node) in level.enumerated() { slot[node] = k }
             for layer in 0..<2 {
                 if layer == 0 {
-                    // Input transform of the token + parent's h0 · Wh0ᵀ.
                     for (k, node) in level.enumerated() {
                         inputGates[token[node]]!.withUnsafeBufferPointer {
                             (gates + k * G).update(from: $0.baseAddress!, count: G)
@@ -170,7 +147,6 @@ struct JudgeModel: Sendable {
                     }
                     Self.matmul(input, wh0, gates, m: B, n: G, k: H, accumulate: true)
                 } else {
-                    // [new h0 | parent's h1] · [Wx1 | Wh1]ᵀ + bias.
                     for k in 0..<B {
                         (input + 2 * k * H).update(from: h(now, 0) + (k + 1) * H, count: H)
                         (input + 2 * k * H + H).update(from: h(before, 1) + from[k] * H, count: H)
@@ -206,8 +182,6 @@ struct JudgeModel: Sendable {
         vvrecf(x, x, &n)
     }
 
-    /// Layer 0's input transform plus bias for each token, in one product: it depends only on the token. -1 is the
-    /// zero input before the first token.
     private func inputGates(_ tokens: Set<Int>) -> [Int: [Float]] {
         let G = 4 * Self.hidden
         let words = tokens.subtracting([-1]).sorted()
@@ -223,18 +197,12 @@ struct JudgeModel: Sendable {
         return gates
     }
 
-    // MARK: Joint
-
-    /// Log-probabilities of joint cells (frame x prediction state): blank and the 5 durations of each cell, and the
-    /// label log-probabilities of the requested next tokens.
     struct Cells {
         var blank: [Float] = []
-        var duration: [Float] = []  // 5 per cell
-        var label: [Float] = []  // per request
+        var duration: [Float] = []
+        var label: [Float] = []
     }
 
-    /// The joint of each cell (encoder row + prediction row), token log-softmax over 8193 and duration
-    /// log-softmax over 5 as NeMo's TDT loss, and for each request (cell, token) that token's log-probability.
     func joint(
         encoder: [Float], prediction: [Float], cells: [(encoder: Int, prediction: Int)],
         requests: [(cell: Int, token: Int)]
@@ -243,14 +211,12 @@ struct JudgeModel: Sendable {
         var out = Cells(
             blank: [Float](repeating: 0, count: cells.count), duration: [Float](repeating: 0, count: 5 * cells.count),
             label: [Float](repeating: 0, count: requests.count))
-        // The requests in the order of their cells, so each batch reads out a run of them.
         let byCell = requests.indices.sorted { requests[$0].cell < requests[$1].cell }
         var next = 0
         var hidden = [Float](repeating: 0, count: batch * H), logits = [Float](repeating: 0, count: batch * V)
         for start in Swift.stride(from: 0, to: cells.count, by: batch) {
             try Task.checkCancellation()
             let n = min(batch, cells.count - start)
-            // hidden = relu(encoder row + prediction row), one row per cell.
             encoder.withUnsafeBufferPointer { e in
                 prediction.withUnsafeBufferPointer { p in
                     hidden.withUnsafeMutableBufferPointer { h in
@@ -265,7 +231,6 @@ struct JudgeModel: Sendable {
                 }
             }
             Self.matmul(hidden, outW, &logits, m: n, n: V, k: H, bias: outB)
-            // The token log-softmax's normalizer of each row, which is most of the work, in parallel.
             let rows = logits
             let normalizers = Mutex([Float](repeating: 0, count: n))
             DispatchQueue.concurrentPerform(iterations: parts) { part in
@@ -304,11 +269,6 @@ struct JudgeModel: Sendable {
         return m + logf(sum)
     }
 
-    // MARK: Forward
-
-    /// log P(tokens | frames) summed over TDT alignments, as NeMo's TDT loss: a blank advances 1 or more
-    /// frames, a token 0 or more, and the path ends with a blank that lands on the last frame.
-    /// cell(t, u) indexes `cells`, label(t, u) the log-probability of token u+1 in state u.
     static func forward(T: Int, U: Int, cell: (Int, Int) -> Int, label: (Int, Int) -> Float, cells: Cells) -> Double {
         func blank(_ t: Int, _ u: Int) -> Double { Double(cells.blank[cell(t, u)]) }
         func duration(_ t: Int, _ u: Int, _ n: Int) -> Double { Double(cells.duration[cell(t, u) * 5 + n]) }
@@ -332,7 +292,6 @@ struct JudgeModel: Sendable {
                     }
                 }
             }
-            // Tokens with duration 0 stay in frame t.
             for u in Swift.stride(from: 1, through: U, by: 1) {
                 alpha[t * (U + 1) + u] = add(
                     alpha[t * (U + 1) + u],

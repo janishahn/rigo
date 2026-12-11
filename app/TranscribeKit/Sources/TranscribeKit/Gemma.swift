@@ -3,12 +3,9 @@ import MLX
 import MLXLLM
 import MLXLMCommon
 
-/// Gemma 4 E4B, instruction-tuned, at 4 bits (`ModelFiles.gemma`), through mlx-swift-lm, for the smoothing
-/// (`Smoother`): it answers one prompt at a time, greedily, without thinking.
 final class Gemma {
     private let model: Gemma4Model
     private let tokenizer: GemmaTokenizer
-    /// The end of the model's turn and the end of the text.
     private let stops: Set<Int>
 
     init(directory: URL) throws {
@@ -21,16 +18,12 @@ final class Gemma {
         stops = Set(["<eos>", "<turn|>"].compactMap(tokenizer.id))
     }
 
-    /// The number of tokens a text has.
     func count(_ text: String) -> Int {
         tokenizer.encode(text).count
     }
 
-    /// The model's answer to `user` after `system`, ended where it ends its turn, after `limit` tokens, or once it
-    /// has written `stop`; and whether it ran to the limit.
     func answer(system: String, user: String, limit: Int, stop: String) throws -> (text: String, hitLimit: Bool) {
         let prompt = MLXArray(tokenizer.prompt(system: system, user: user).map(Int32.init))
-        // mlx-swift-lm's loop computes the next token while this one is read.
         var tokens = try TokenIterator(
             input: LMInput(tokens: prompt), model: model, parameters: GenerateParameters(maxTokens: limit, temperature: 0))
         var out: [Int] = []
@@ -42,12 +35,9 @@ final class Gemma {
     }
 }
 
-/// Gemma's tokenizer (`tokenizer.json`): spaces as "▁", then byte-pair merges by rank over the whole text, with a
-/// character the vocabulary lacks as its UTF-8 bytes.
 struct GemmaTokenizer {
     private let ids: [String: Int]
     private let pieces: [Int: String]
-    /// Each merge's rank, by its two pieces joined with U+0001.
     private let ranks: [String: Int]
 
     init(file: URL) throws {
@@ -71,8 +61,6 @@ struct GemmaTokenizer {
 
     func id(_ piece: String) -> Int? { ids[piece] }
 
-    /// A conversation of a system turn and a user turn, for the model to answer, as Gemma 4's chat template writes it
-    /// without thinking.
     func prompt(system: String, user: String) -> [Int] {
         let turn = { (role: String, text: String) in
             [ids["<|turn>"]!] + encode("\(role)\n\(text)") + [ids["<turn|>"]!] + encode("\n")
@@ -90,7 +78,6 @@ struct GemmaTokenizer {
                 symbols += piece.utf8.map { String(format: "<0x%02X>", $0) }
             }
         }
-        // The pair of the lowest rank merges first, the leftmost of equal ones.
         var rank = symbols.indices.dropLast().map { ranks[symbols[$0] + "\u{1}" + symbols[$0 + 1]] ?? .max }
         while let best = rank.indices.min(by: { (rank[$0], $0) < (rank[$1], $1) }), rank[best] < .max {
             symbols[best] += symbols[best + 1]

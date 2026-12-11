@@ -65,21 +65,17 @@ ENGLISH_TERMS = re.compile(
     re.IGNORECASE,
 )
 
-
 def set_level(x, db):
     rms = np.sqrt(np.mean(x**2)) + 1e-9
     return (x * 10 ** ((db - 20 * np.log10(rms)) / 20)).astype(np.float32)
 
-
 def frame_energy(x):
     return (x[: len(x) // 320 * 320].reshape(-1, 320) ** 2).mean(1)
-
 
 def trim(x):
     db = 10 * np.log10(frame_energy(x) + 1e-12)
     active = np.flatnonzero(db > db.max() - 35)
     return x[max(active[0] - 3, 0) * 320 : (active[-1] + 4) * 320]
-
 
 def pink(n, rng):
     b = [0.049922035, -0.095993537, 0.050612699, -0.004408786]
@@ -87,14 +83,12 @@ def pink(n, rng):
     y = lfilter(b, a, rng.standard_normal(n).astype(np.float32))
     return (y / np.std(y)).astype(np.float32)
 
-
 def mix(placements, total_s, rng):
     out = pink(int(total_s * SR) + 1, rng) * np.float32(10 ** (-70 / 20))
     for start, x in placements:
         i = int(start * SR)
         out[i : i + len(x)] += x
     return out
-
 
 def phone(x, rng):
     n = int(rng.uniform(0.3, 0.6) * SR)
@@ -118,7 +112,6 @@ def phone(x, rng):
         z, _ = sf.read(dst, dtype="float32")
     return z[: len(x)]
 
-
 def read_timeline(utts, rng):
     t, placements, segments, gaps = 0.5, [], [], []
     next_gap = rng.uniform(120, 240)
@@ -132,7 +125,6 @@ def read_timeline(utts, rng):
         segments.append({"speaker": None, "start": t, "end": t + len(x) / SR, "text": text})
         t += len(x) / SR + rng.uniform(0.3, 1.5)
     return placements, segments, gaps, t + 0.5
-
 
 def conversation_timeline(speakers, rng):
     queues = {s: list(u) for s, u in speakers.items()}
@@ -159,7 +151,6 @@ def conversation_timeline(speakers, rng):
             t += g
     return placements, segments, gaps, t + 0.5
 
-
 def write_item(set_name, file_id, audio, lang, segments, gaps, **fields):
     out = SETS / set_name
     out.mkdir(parents=True, exist_ok=True)
@@ -178,7 +169,6 @@ def write_item(set_name, file_id, audio, lang, segments, gaps, **fields):
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     print(f"{set_name}/{file_id}: {len(audio) / SR / 60:.1f} min")
 
-
 def missing(*set_names):
     """Whether any of the sets is incomplete; their manifests are removed then, so they are built again. A set is
     complete once its builder has finished and main() has renamed its partial manifest."""
@@ -188,7 +178,6 @@ def missing(*set_names):
         (SETS / n / "manifest.jsonl").unlink(missing_ok=True)
         (SETS / n / "manifest.partial.jsonl").unlink(missing_ok=True)
     return True
-
 
 def chunks(utts, seconds):
     out, current, duration = [], [], 0.0
@@ -200,10 +189,8 @@ def chunks(utts, seconds):
             current, duration = [], 0.0
     return out
 
-
 def hf_file(repo, path):
     return hf_hub_download(repo, path, repo_type="dataset", local_dir=RAW / repo)
-
 
 def fleurs_clips(code, rng):
     with open(hf_file("google/fleurs", f"data/{code}/test.tsv")) as f:
@@ -222,7 +209,6 @@ def fleurs_clips(code, rng):
         seen.add(r[0])
     return unique, repeats
 
-
 def fleurs_read(rng):
     if not missing("de-read", "de-read-phone", "de-long-phone", "en-read"):
         return
@@ -238,7 +224,6 @@ def fleurs_read(rng):
             placements, segments, gaps, total = read_timeline(chunks(repeats, 90 * 60)[0], rng)
             long = phone(mix(placements, total, rng), rng)
             write_item("de-long-phone", "de-long-0", long, lang, segments, gaps)
-
 
 def fleurs_events(rng):
     if not missing("de-events-phone"):
@@ -266,7 +251,6 @@ def fleurs_events(rng):
             t = gaps[-1][1]
     write_item("de-events-phone", "de-events-0", phone(mix(placements, t + 0.5, rng), rng), "de", segments, gaps)
 
-
 def voxpopuli_speakers(shard, where=None):
     by_speaker = defaultdict(list)
     columns = ["audio", "raw_text", "speaker_id"]
@@ -275,10 +259,8 @@ def voxpopuli_speakers(shard, where=None):
             by_speaker[r["speaker_id"]].append(r)
     return by_speaker
 
-
 def voxpopuli_clip(r, gain):
     return set_level(trim(sf.read(io.BytesIO(r["audio"]["bytes"]), dtype="float32")[0]), gain)
-
 
 def voxpopuli_long_conversation(rng):
     if not missing("de-long-conv-phone"):
@@ -309,7 +291,6 @@ def voxpopuli_long_conversation(rng):
     audio = phone(mix(placements, offset, rng), rng)
     write_item("de-long-conv-phone", "de-long-conv-6spk", audio, "de", segments, gaps)
 
-
 def voxpopuli_terms(rng):
     if not missing("de-terms"):
         return
@@ -323,7 +304,6 @@ def voxpopuli_terms(rng):
     for s, (_, _, terms) in zip(segments, utts):
         s["terms"] = terms
     write_item("de-terms", "de-terms-0", mix(placements, total, rng), "de", segments, gaps)
-
 
 def tts_terms(rng):
     if not missing("de-terms-tts-phone"):
@@ -358,7 +338,6 @@ def tts_terms(rng):
     audio = phone(mix(placements, total, rng), rng)
     write_item("de-terms-tts-phone", "de-terms-tts-0", audio, "de", segments, gaps)
 
-
 def voxpopuli_conversations(rng):
     if not missing("de-conv", "de-conv-phone"):
         return
@@ -375,13 +354,11 @@ def voxpopuli_conversations(rng):
         write_item("de-conv", file_id, clean, "de", segments, gaps)
         write_item("de-conv-phone", file_id, phone(clean, rng), "de", segments, gaps)
 
-
 def read_rttm(text):
     return [
         {"speaker": p[7], "start": float(p[3]), "end": float(p[3]) + float(p[4]), "text": ""}
         for p in map(str.split, text.splitlines())
     ]
-
 
 def voxconverse(rng):
     if not missing("voxconverse"):
@@ -400,7 +377,6 @@ def voxconverse(rng):
             x, _ = sf.read(io.BytesIO(z.read(f"voxconverse_test_wav/{file_id}.wav")), dtype="float32")
             write_item("voxconverse", file_id, x, "en", segs, [])
 
-
 def ami(rng):
     for set_name, channel in [("ami-sdm", "Array1-01"), ("ami-mhm", "Mix-Headset")]:
         if not missing(set_name):
@@ -412,12 +388,9 @@ def ami(rng):
                 segs = read_rttm(r.read().decode())
             write_item(set_name, m, x, "en", segs, [])
 
-
 def main():
-    from bench.public_interviews import forschergeist, public_sample, wismut, zenodo_vr  # it imports this module
+    from bench.public_interviews import forschergeist, public_sample, wismut, zenodo_vr
 
-    # Partial manifests left by an interrupted run would be promoted after the next builder; missing() rebuilds those
-    # sets anyway.
     for partial in SETS.glob("*/manifest.partial.jsonl"):
         partial.unlink()
     for build in [

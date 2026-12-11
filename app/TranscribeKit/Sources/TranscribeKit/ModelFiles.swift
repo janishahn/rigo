@@ -1,13 +1,10 @@
 import Foundation
 import Synchronization
 
-/// A model's files on Hugging Face at a fixed commit, which the benchmark measured. They download with the other
-/// models, the first time the model is used, into Application Support.
 struct ModelFiles: Sendable {
     let name: String
     let source: URL
     let directory: URL
-    /// Each file with its size in bytes, as Hugging Face lists it, so a cut-off download is never loaded.
     let files: [(String, Int)]
 
     init(name: String, repository: String, commit: String, files: [(String, Int)]) {
@@ -17,9 +14,6 @@ struct ModelFiles: Sendable {
         self.files = files
     }
 
-    /// Parakeet Ultra, the speech model: Moondream's further training of NVIDIA Parakeet TDT 0.6B v3 (CC BY 4.0), in
-    /// FluidInference's Core ML conversion, which has v3's files and runs as v3 does. Its compiled models, which load
-    /// as they are, and its vocabulary.
     static let parakeet = ModelFiles(
         name: "Parakeet", repository: "FluidInference/parakeet-ultra-coreml",
         commit: "95eaa59a39d4394f047a4dc5cce480388a60d1b6",
@@ -35,10 +29,6 @@ struct ModelFiles: Sendable {
             ("Preprocessor.mlmodelc/weights/weight.bin", 491_072), ("parakeet_vocab.json", 151_122),
         ])
 
-    /// Cohere Transcribe 2, the speech model for the 14 languages it knows (`Engine`): our Core ML conversion of its
-    /// encoder with the word timestamp heads (`tools/cohere-coreml`), the decoder's weights, the configuration and the
-    /// tokenizer, from Cohere's model (Apache 2.0). The 2B with more than 8 GB of memory, Nano with less; each is a
-    /// folder of the files.
     static let cohere2 = ModelFiles(
         name: "Cohere Transcribe 2", repository: cohere2Repository, commit: cohere2Commit, files: cohere2Files("2b"))
     static let cohere2Nano = ModelFiles(
@@ -48,8 +38,6 @@ struct ModelFiles: Sendable {
         ProcessInfo.processInfo.physicalMemory > 8 << 30 ? (cohere2, "2b") : (cohere2Nano, "nano")
     }
 
-    /// Whisper base's spoken language detection (`SpokenLanguage`), from OpenAI's model (MIT): our Core ML conversion
-    /// (`tools/whisper-lid-coreml`, `--compress`), its features in fp32 and the rest in 8-bit palettes.
     static let language = ModelFiles(
         name: "Language", repository: "j-m-h/whisper-base-language-coreml",
         commit: "530714bfca146ceda303c47b01b22431fedc5c47",
@@ -64,14 +52,10 @@ struct ModelFiles: Sendable {
             ("whisper-base-language.mlmodelc/weights/weight.bin", 42_072_326),
         ])
 
-    /// mmBERT-small for the cleanup (`Tagger`): the weights the tagger was trained from, as the Hub's safetensors
-    /// conversion stores them (a pull request's commit; the repository's own file is a PyTorch pickle).
     static let cleanup = ModelFiles(
         name: "Cleanup", repository: "jhu-clsp/mmBERT-small", commit: "49ff50dae52fc168e356bbad2c3e1e17f48d2471",
         files: [("tokenizer.json", 17_525_329), ("model.safetensors", 563_604_304)])
 
-    /// Gemma 4 E4B for the smoothing (`Gemma`): Google's instruction-tuned model (Apache 2.0), in mlx-community's
-    /// 4-bit MLX conversion.
     static let gemma = ModelFiles(
         name: "Smoothing", repository: "mlx-community/gemma-4-e4b-it-4bit",
         commit: "475b9088d29754a3379866cf5aeb6b41acd313c2",
@@ -81,13 +65,10 @@ struct ModelFiles: Sendable {
         files.allSatisfy { isComplete(directory.appending(path: $0.0), size: $0.1) }
     }
 
-    /// Whether a file is there with its size; one cut short on the disk since is downloaded again.
     private func isComplete(_ file: URL, size: Int) -> Bool {
         (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == size
     }
 
-    /// Downloads the files that are missing, reporting the fraction of their bytes done. A file is moved into place
-    /// only when it is complete, so a download that stops starts that file again the next time.
     func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         progress(0)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -109,7 +90,6 @@ struct ModelFiles: Sendable {
         }
     }
 
-    /// Downloads a file of `size` bytes to `destination`, reporting the bytes written so far.
     private func download(
         _ url: URL, size: Int, to destination: URL, written: @escaping @Sendable (Int) -> Void
     ) async throws {
@@ -123,9 +103,6 @@ struct ModelFiles: Sendable {
         }
     }
 
-    /// Moves a download task's file into place when it is complete and has its size, and resumes the download that
-    /// waits for it when the task completes. A task cancelled before it starts completes at once, before anything
-    /// waits.
     private final class Receiver: NSObject, URLSessionDownloadDelegate, Sendable {
         private let name: String
         private let destination: URL
@@ -157,7 +134,6 @@ struct ModelFiles: Sendable {
             written(Int(totalBytesWritten))
         }
 
-        // The file is deleted when this returns, so it is moved here.
         func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
             let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
             let length = (try? location.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -182,7 +158,6 @@ struct ModelFiles: Sendable {
 }
 
 enum ModelFilesError: LocalizedError {
-    /// The server did not answer a download with the file asked for.
     case download(String, URL, status: Int)
 
     var errorDescription: String? {

@@ -5,8 +5,6 @@ import Foundation
 import Testing
 @testable import TranscribeKit
 
-/// Bugs that were fixed, each as the example that showed it, on the current fixture (`Fixture.interview`): its
-/// paragraphs are p0-9, p10-14, p15-26 (with two laughs at 15.9), p27-27, p28-36, p37-41 and p42-48.
 @Suite struct FixedBugs {
     let start: InterviewState
 
@@ -22,8 +20,6 @@ import Testing
         let t = state.transcript!
         return t.text(of: t.paragraphs.first { $0.words.contains(word) }!)
     }
-
-    // MARK: 1aa639b
 
     @Test func predictionRecoversFromOneGenericFailure() async throws {
         var attempts = 0
@@ -59,8 +55,6 @@ import Testing
         }
         #expect(attempts == 2)
     }
-
-    // MARK: Cleanup (`Fixture.cleaned`: "also" (11), "Ja." (27, a paragraph of its own) and "Und" (28) left out)
 
     @Test func correctionAfterWordsLeftOutIsOnlyOnTheWordItReplaces() throws {
         var state = try Fixture.cleaned.state()
@@ -107,8 +101,6 @@ import Testing
         let assigned = try applying(.assign(29..<37, to: 0, paragraph: false), to: deleted)
         #expect(assigned.transcript!.speakers[28] == start.transcript!.speakers[28])
     }
-
-    // MARK: f2cb0a2
 
     @Test func acceptedTermStaysWhenSpeakerChangeIsUndone() throws {
         let assigned = try applying(.assign(28..<31, to: 0, paragraph: false))
@@ -160,7 +152,6 @@ import Testing
         let project = try Fixture.interview.project()
         let waiting = InterviewState(interview: project.interviews.first { project.transcripts[$0.id] == nil }!, transcript: nil)
         let added = try applying(.dictionary(add: ["Kombinat"], remove: []), to: waiting)
-        // Transcribed since, with the term checked.
         var transcribed = added
         transcribed.transcript = start.transcript!
         transcribed.transcript!.matches.append(Transcript.Match(words: 30..<31, text: "Kombinat", term: "Kombinat", margin: -2, clear: false))
@@ -169,8 +160,6 @@ import Testing
         #expect(undone.interview.dictionary == waiting.interview.dictionary)
         #expect(undone.transcript! == start.transcript!)
     }
-
-    // MARK: fd21f5f
 
     @Test func spacingStaysOnUndoAndSpeakerChange() throws {
         let typed = try applying(.text([.init(words: 28..<37, text: "Und  dann kam Zwiggau und die Forschunk war weg.")]))
@@ -193,8 +182,6 @@ import Testing
         #expect(try t.laugh(at: "l15.9-2") == t.laughs![1])
     }
 
-    /// A save after one that failed writes the transcripts again, instead of keeping the files from before (fd21f5f);
-    /// a file kept is not named again, which reads the folders that hold it (276a867).
     @Test func savingKeepsOnlyFilesOfTheLastSaveAndLeavesTheirNames() throws {
         final class Watched: FileWrapper {
             var named = false
@@ -215,16 +202,12 @@ import Testing
             FileAttributeKey.posixPermissions.rawValue: 0o644,
         ]
         file.named = false
-        // Saved at `saved`, and not changed since: kept as it is.
         let kept = try Project.transcriptFiles(of: project, existing: [name: file], written: [id: (0, saved)], made: .now)
         #expect(kept.files[name] === file && !file.named)
-        // A save after it made the file anew and failed: the file on disk is older than that one.
         let failed = try Project.transcriptFiles(of: project, existing: [name: file], written: [id: (0, saved + 1)], made: .now)
         #expect(failed.files[name] !== file)
         #expect(try JSONDecoder().decode(Transcript.self, from: failed.files[name]!.regularFileContents!) == start.transcript!)
     }
-
-    // MARK: 4e66c98
 
     @Test func undoKeepsTheOrderOfLaughsStartingTogether() throws {
         let laughs = start.transcript!.laughs!
@@ -245,10 +228,7 @@ import Testing
         #expect(removed.undoing(three, removed) == three)
     }
 
-    // MARK: Speakers by sentence
-
     @Test func sentenceKeepsItsSpeakerAndReplyAfterItsEndGetsItsOwn() {
-        // Each word half a second, with the speaker model's probabilities of two speakers, 0.1 s behind the words.
         let said: [(String, Float)] = [
             ("Haben", 0.9), ("Sie", 0.9), ("das", 0.9), ("getragen?", 0.4), ("Ja.", 0.3), ("Und", 0.6), ("dann", 0.9),
         ]
@@ -269,8 +249,6 @@ import Testing
         }
     }
 
-    // MARK: Sentence ends at Parakeet's window ends
-
     @Test func sentenceEndWhereAWindowEndsGoesBeforeALowercaseWord() {
         var words = ["Ein", "Jahr", "Zeit.", "sich", "zu", "orientieren", "bzw.", "zu", "lernen."].enumerated().map {
             Transcript.Word(text: $1, start: Double($0), end: Double($0) + 0.8, confidence: 0.9, speaker: 0)
@@ -282,16 +260,12 @@ import Testing
         words[2].text = "Zeit.)"
         #expect(text([3, 7]).contains("Zeit) sich"))
         words[2].text = "Zeit."
-        // Not where the window ends later, or before another speaker.
         #expect(text([3.5]).contains("Zeit."))
         words[3].speaker = 1
         #expect(text([3]).contains("Zeit."))
     }
 
-    // MARK: Waveforms
-
     @Test func waveformShowsEachChannel() throws {
-        // One second of a tone on the left, then one on the right, as a microphone per person records two speakers.
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
         defer { try? FileManager.default.removeItem(at: url) }
         let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 2)!
@@ -304,7 +278,6 @@ import Testing
     }
 
     @Test func waveformOfARecordingWithoutSoundIsEmpty() throws {
-        // A file with only its header, as a recorder leaves when it stops at once.
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).caf")
         defer { try? FileManager.default.removeItem(at: url) }
         let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
@@ -312,9 +285,6 @@ import Testing
         #expect(try Levels.load(url).isEmpty)
     }
 
-    // MARK: Dictionary candidates
-
-    /// The judge's candidates of `term` in `text`, as "span -> first variant".
     func candidates(of term: String, in text: String) -> [String] {
         let words = text.split(separator: " ").enumerated()
             .map { (text: String($1), start: Double($0), end: Double($0) + 1) }
@@ -333,10 +303,8 @@ import Testing
         #expect(candidates(of: "Mecklenburg-Vorpommern", in: "in Mecklenburg Vorpommern passiert")
             == ["Mecklenburg Vorpommern -> Mecklenburg-Vorpommern"])
         #expect(candidates(of: "Mecklenburg-Vorpommern", in: "also Mecklenburg-Vorpommern, Sachsen-Anhalt,").isEmpty)
-        // A respelling is accepted without the judge, so it must not join two sentences.
         #expect(!candidates(of: "E-Mail-Adresse", in: "eine E Mail. Adresse steht")
             .contains("E Mail. Adresse -> E-Mail-Adresse"))
-        // Hyphens standing alone make more words than parts, which stopped the search with an empty range.
         _ = candidates(of: "Müller - Schmidt - Weber - Partner", in: "bei Müller Schmidt Weber")
     }
 

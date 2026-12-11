@@ -1,26 +1,18 @@
 import Foundation
 import MLX
 
-/// mmBERT-small (ModernBERT) with a LoRA adapter and a head that give each word the probability that the cleanup
-/// (`Cleanup`) leaves it out, from its first token. It reads all words at once, in both directions; there is nothing to
-/// generate.
 final class Tagger {
     private static let layers = 22, heads = 6, headDim = 64, eps: Float = 1e-5, ropeBase: Float = 160_000
-    /// Every third layer, from the first, attends to all tokens; the others to the 64 on each side.
     private static let globalEvery = 3, window = 64
 
     let tokenizer: TaggerTokenizer
     private let weights: [String: MLXArray]
 
-    /// The model in `directory` (`model.safetensors`, `tokenizer.json`) with `adapter`: LoRA factors of each layer's
-    /// linears in half precision, the second scaled, and the head and classifier, all named as in ModernBERT. The
-    /// factors are added into the weights, and everything is computed in half precision.
     init(directory: URL, adapter: URL) throws {
         tokenizer = try TaggerTokenizer(directory: directory)
         let base = try MLX.loadArrays(url: directory.appending(path: "model.safetensors"))
         let extra = try MLX.loadArrays(url: adapter)
         var weights: [String: MLXArray] = [:]
-        // The embeddings are stored once, as the masked-word head's output layer.
         weights["embeddings"] = base["decoder.weight"]
         weights["embeddings.norm"] = base["model.embeddings.norm.weight"]
         weights["final_norm"] = base["model.final_norm.weight"]
@@ -46,7 +38,6 @@ final class Tagger {
         eval(Array(self.weights.values))
     }
 
-    /// For each word, the probability that it goes, from the tokens of each word.
     func probabilities(_ words: [[Int32]]) -> [Float] {
         var first: [Int32] = [], next: Int32 = 1
         for word in words {

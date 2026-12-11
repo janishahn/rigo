@@ -2,14 +2,12 @@ import Foundation
 import Testing
 @testable import TranscribeKit
 
-/// Files that earlier versions wrote keep opening, with what they hold, and saving gives back what was read.
 @Suite struct Formats {
     @Test(arguments: [Fixture.first, .edited, .laughter])
     func transcriptOpensAsProject(_ fixture: Fixture) throws {
         let project = try fixture.project()
         let interview = try #require(project.interviews.first)
         #expect(project.interviews.count == 1)
-        // The same id each time the file is read, so the command line and the window name the interview alike.
         #expect(try fixture.project().interviews.first?.id == interview.id)
         #expect(interview.title == (fixture.rawValue as NSString).deletingPathExtension)
         #expect(interview.dictionary == [] && interview.queued == nil)
@@ -18,7 +16,6 @@ import Testing
         #expect(t.readings().joined(separator: " ").hasPrefix("So tell me about the mine."))
     }
 
-    /// Each file's interview has an id of its own, so that each keeps its own place (b72d38a).
     @Test func eachOldTranscriptHasItsOwnId() throws {
         let ids = try [Fixture.first, .edited, .laughter].map { try #require($0.project().interviews.first).id }
         #expect(Set(ids).count == 3)
@@ -52,10 +49,8 @@ import Testing
     @Test func cleanedReadsAsCleanedUp() throws {
         let t = try Fixture.cleaned.state().transcript!
         #expect(t.readings()[1] == "Ja, das war 1970.")
-        // A paragraph the cleanup left nothing of, after a change of speakers, reads as recognized.
         #expect(t.readings()[3] == "Ja.")
         #expect(t.readings()[4] == "Dann kam Zwiggau und die Forschunk war weg.")
-        // The words keep their times and marks.
         let p = t.paragraphs[4]
         #expect(t.words(of: p).first?.start == 17.0 && t.marks(in: p, tokens: t.tokens(of: p)).count == 1)
     }
@@ -69,8 +64,6 @@ import Testing
         #expect(t.readings() == ["So tell me about the mine.", "It was very hard work.", "We laughed a lot."])
     }
 
-    /// The current format, field by field: a change that writes it differently must check in the format before it
-    /// as a fixture, so that one keeps opening.
     @Test func currentFormatIsWrittenAsTheFixture() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
@@ -85,7 +78,6 @@ import Testing
         #expect(transcript.read == transcript.written)
     }
 
-    /// Every transcribed interview's file is written, not only the one changed.
     @Test func savingWritesEveryTranscript() throws {
         var session = try Session(.interview)
         defer { session.removeSaved() }
@@ -93,7 +85,6 @@ import Testing
         session.project.interviews[waiting].queued = nil
         session.project.transcripts[session.project.interviews[waiting].id] = try Fixture.first.state().transcript
         try session.saveAndReload()
-        // Then one changes, and the other is kept as it was written.
         #expect(session.make(.speaker(0, name: "Neu", color: nil)) == .changed)
         try session.saveAndReload()
         #expect(session.project.transcripts.count == 2)
@@ -108,9 +99,6 @@ import Testing
         #expect(session.state == session.original)
     }
 
-    /// Rigo takes over the folder with the models that Transcribe, as it was called before, kept; not its socket, and
-    /// not while Rigo has a folder of its own. (Copying the settings is left out: a test would leave its domains'
-    /// files in ~/Library/Preferences.)
     @Test func rigoTakesOverTranscribesFolder() throws {
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
@@ -128,9 +116,6 @@ import Testing
         #expect(exists("Rigo/\(model)") && exists("Transcribe"))
     }
 
-    /// Rigo deletes the models' files of other commits, as Judge's of Parakeet v3, the models it no longer uses, and
-    /// the cleanup's when it is off, unlike the smoothing's; only in its models' folders, not FluidAudio's, which other
-    /// apps share, nor its socket.
     @Test func unusedModelsAreDeletedOnlyInTheModelsFolders() throws {
         let support = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: support) }
