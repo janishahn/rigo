@@ -106,38 +106,50 @@ final class Edits {
     typealias History = EditHistory.History
     typealias Origin = EditHistory.Origin
 
-    private var store = EditHistory()
-
-    var histories: [UUID: History] { store.histories }
-    var last: (id: UUID, origin: Origin, count: Int)? { store.last.map { ($0.id, $0.origin, $0.count) } }
+    @ObservationIgnored private var store = EditHistory()
+    private(set) var histories: [UUID: History] = [:]
+    @ObservationIgnored var last: (id: UUID, origin: Origin, count: Int)? {
+        store.last.map { ($0.id, $0.origin, $0.count) }
+    }
 
     nonisolated init() {}
 
     func record(_ entry: Entry, of id: UUID, from origin: Origin) {
         store.record(entry, of: id, from: origin)
+        histories = store.histories
     }
 
     func closeTyping(_ id: UUID) {
+        guard store.histories[id]?.done.last?.typing != nil else { return }
         store.closeTyping(id)
+        histories = store.histories
     }
 
     func takeUndo(_ id: UUID) -> Entry? {
-        store.takeUndo(id)
+        guard let entry = store.takeUndo(id) else { return nil }
+        histories = store.histories
+        return entry
     }
 
     func takeRedo(_ id: UUID) -> Entry? {
-        store.takeRedo(id)
+        guard let entry = store.takeRedo(id) else { return nil }
+        histories = store.histories
+        return entry
     }
 
     func undid(_ entry: Entry, of id: UUID) {
         store.undid(entry, of: id)
+        histories = store.histories
     }
 
     func redid(_ entry: Entry, of id: UUID) {
         store.redid(entry, of: id)
+        histories = store.histories
     }
 
     func forget(_ id: UUID) {
+        guard store.histories[id] != nil else { return }
         store.forget(id)
+        histories = store.histories
     }
 }
