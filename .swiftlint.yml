@@ -2,7 +2,9 @@
 # fails on any violation.
 included:
   - app/Transcribe
+  - app/TranscribeKit/Sources/CohereTranscribe2
   - app/TranscribeKit/Sources/TranscribeKit
+  - app/TranscribeKit/Sources/cohere2-bench
   - app/TranscribeKit/Sources/transcribe
   - app/TranscribeKit/Tests
   - app/TranscribeUITests
@@ -20,9 +22,9 @@ function_body_length:
   error: 200
 custom_rules:
   no_force_unwrap_in_load_and_save:
-    name: Force unwrap in loading or saving
-    message: Reading and writing project files throws instead of crashing, which would lose the user's changes.
-    included: '(TranscribeKit/Project|Transcribe/ProjectDocument)\.swift$'
+    name: Force unwrap in loading, saving, or exporting
+    message: Reading, writing, and exporting project files throws instead of crashing, which would lose the user's changes.
+    included: '(TranscribeKit/(Project|Transcript|Export)|Transcribe/ProjectDocument)\.swift$'
     regex: '(?<=[\w\)\]\}])!(?!=)'
     excluded_match_kinds: [comment, doccomment, string]
     severity: error

@@ -236,6 +236,9 @@ public struct Transcript: Codable, Sendable, Equatable {
         recordingBookmark = try c.decodeIfPresent(Data.self, forKey: .recordingBookmark)
         duration = try c.decode(TimeInterval.self, forKey: .duration)
         words = try c.decode([Word].self, forKey: .words)
+        guard words.allSatisfy({ (0..<1024).contains($0.speaker) }) else {
+            throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "invalid speaker index")
+        }
         turns = try c.decode([Turn].self, forKey: .turns)
         speakerNames = try c.decodeIfPresent([String?].self, forKey: .speakerNames) ?? []
         roles = try c.decodeIfPresent([Role?].self, forKey: .roles) ?? Self.roles(in: words)
@@ -247,6 +250,10 @@ public struct Transcript: Codable, Sendable, Equatable {
         speakerChanges = try c.decodeIfPresent([SpeakerChange].self, forKey: .speakerChanges) ?? []
         cleanup = try c.decodeIfPresent([Int: String].self, forKey: .cleanup)
         smoothing = try c.decodeIfPresent(Smoothing.self, forKey: .smoothing)
+        guard hasValidIndices else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "invalid transcript indices"))
+        }
     }
 
     /// Each recognized word's speaker, with the user's changes.
@@ -270,8 +277,10 @@ public struct Transcript: Codable, Sendable, Equatable {
         case .interviewer: return String(localized: "Interviewer", bundle: .module)
         case .participant:
             let participants = roles.indices.filter { roles[$0] == .participant }
-            guard participants.count > 1 else { return String(localized: "Participant", bundle: .module) }
-            return String(localized: "Participant \(participants.firstIndex(of: speaker)! + 1)", bundle: .module)
+            guard participants.count > 1, let index = participants.firstIndex(of: speaker) else {
+                return String(localized: "Participant", bundle: .module)
+            }
+            return String(localized: "Participant \(index + 1)", bundle: .module)
         case nil: return Self.defaultName(of: speaker)
         }
     }
@@ -352,16 +361,15 @@ public struct Transcript: Codable, Sendable, Equatable {
             word.text = text
             return Token(word: word, recognized: i..<i + 1, changed: false)
         }
-        let changes = smoothing.map { smoothing in
-            smoothing.changes.indices.filter {
-                smoothing.changes[$0].state == .applied && paragraph.contains(smoothing.changes[$0].words.lowerBound)
-                    && paragraph.contains(smoothing.changes[$0].words.upperBound - 1)
-            }
-        } ?? []
+        guard let smoothing else { return cleaned.map(unchanged) }
+        let changes = smoothing.changes.indices.filter {
+            smoothing.changes[$0].state == .applied && paragraph.contains(smoothing.changes[$0].words.lowerBound)
+                && paragraph.contains(smoothing.changes[$0].words.upperBound - 1)
+        }
         guard !changes.isEmpty else { return cleaned.map(unchanged) }
         var out: [Token] = [], k = 0
         for c in changes {
-            let change = smoothing!.changes[c]
+            let change = smoothing.changes[c]
             while k < cleaned.count, cleaned[k].index < change.words.lowerBound {
                 out.append(unchanged(cleaned[k].index, cleaned[k].text))
                 k += 1
@@ -444,7 +452,7 @@ public struct Transcript: Codable, Sendable, Equatable {
             // spans their time. Words the cleanup left out around them are not theirs; added words stand for those
             // between their neighbours, and are them again if typed as recognized, or else span the gap.
             let run = new..<(typed[new...].indices.first { kept[$0] != nil } ?? typed.count)
-            let next = run.upperBound < typed.count ? kept[run.upperBound]! : base.count
+            let next = run.upperBound < typed.count ? (kept[run.upperBound] ?? base.count) : base.count
             let replaced = last + 1..<next
             // Between two words of one smoothing change, which stand for the same recognized words, there are none.
             let lower = last >= 0 ? base[last].recognized.upperBound : paragraph.words.lowerBound
@@ -462,10 +470,10 @@ public struct Transcript: Codable, Sendable, Equatable {
             let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].recognized.upperBound
             // The time of the words replaced, which may be a part of a smoothing change's words.
             let from = !replaced.isEmpty ? base[replaced.lowerBound].word.start
-                : before < after ? words[before].start : out.last?.word.end ?? recognized.first!.start
+                : before < after ? words[before].start : out.last?.word.end ?? recognized.first?.start ?? 0
             let to = !replaced.isEmpty ? base[replaced.upperBound - 1].word.end
                 : before < after ? words[after - 1].end
-                : next < base.count ? base[next].word.start : recognized.last!.end
+                : next < base.count ? base[next].word.start : recognized.last?.end ?? from
             let step = max(0, to - from) / Double(run.count)
             for (n, i) in run.enumerated() {
                 let word = Word(
@@ -556,8 +564,26 @@ public struct Transcript: Codable, Sendable, Equatable {
             return speakerCount == 2 ? (german ? "(beide lachen)" : "(both laugh)") : (german ? "(alle lachen)" : "(all laugh)")
         case let some:
             let names = some.map(name)
-            let list = names.dropLast().joined(separator: ", ") + (german ? " und " : " and ") + names.last!
+            let list = names.dropLast().joined(separator: ", ") + (german ? " und " : " and ") + (names.last ?? "")
             return german ? "(\(list) lachen)" : "(\(list) laugh)"
         }
+    }
+
+    var hasValidIndices: Bool {
+        let validSpeaker = 0..<1024
+        return words.allSatisfy { validSpeaker.contains($0.speaker) }
+            && turns.allSatisfy { validSpeaker.contains($0.speaker) }
+            && edits.allSatisfy { $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count }
+            && matches.allSatisfy { !$0.words.isEmpty && $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count }
+            && speakerChanges.allSatisfy {
+                validSpeaker.contains($0.speaker) && !$0.words.isEmpty && $0.words.lowerBound >= 0
+                    && $0.words.upperBound <= words.count
+            }
+            && speakerColors.allSatisfy { $0.map { (0..<6).contains($0) } ?? true }
+            && (smoothing?.changes.allSatisfy {
+                !$0.words.isEmpty && $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count
+            } ?? true)
+            && (cleanup?.keys.allSatisfy { $0 >= 0 && $0 < words.count } ?? true)
+            && (laughs?.allSatisfy { $0.speakers.allSatisfy { validSpeaker.contains($0) } } ?? true)
     }
 }

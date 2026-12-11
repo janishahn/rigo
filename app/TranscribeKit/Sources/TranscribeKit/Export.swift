@@ -116,10 +116,11 @@ public enum Export {
                 current = nil
             }
             for word in paragraph.words {
-                if current == nil { current = (word.start, word.end, []) }
-                current!.words.append(word.text)
-                current!.end = max(current!.end, word.end)
-                if current!.words.joined(separator: " ").count > 70 || current!.end - current!.start > 5.5
+                var cue = current ?? (word.start, word.end, [])
+                cue.words.append(word.text)
+                cue.end = max(cue.end, word.end)
+                current = cue
+                if cue.words.joined(separator: " ").count > 70 || cue.end - cue.start > 5.5
                     || word.text.last.map(".?!".contains) == true
                 {
                     flush()
@@ -140,7 +141,10 @@ public enum Export {
             var turn = Turn(label: paragraphs[0].speaker + ":", text: paragraphs.map(\.text).joined(separator: " "))
             switch rules {
             case .dresingPehl(let numbers): if numbers { turn.number = n + 1 }
-            case .kuckartz(let times): if times { turn.text += " " + tenths(paragraphs.flatMap(\.words).map(\.end).max()!) }
+            case .kuckartz(let times):
+                if times, let end = paragraphs.flatMap(\.words).map(\.end).max() {
+                    turn.text += " " + tenths(end)
+                }
             }
             return turn
         }
@@ -156,7 +160,10 @@ public enum Export {
         case .participant:
             let letter = transcript.tagLanguage == .german ? "B" : "P"
             let participants = roles.indices.filter { roles[$0] == .participant }
-            return participants.count > 1 ? "\(letter)\(participants.firstIndex(of: speaker)! + 1)" : letter
+            if participants.count > 1, let index = participants.firstIndex(of: speaker) {
+                return "\(letter)\(index + 1)"
+            }
+            return letter
         case nil: return transcript.speakerName(speaker)
         }
     }

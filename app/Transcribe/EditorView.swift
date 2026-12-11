@@ -288,7 +288,12 @@ struct EditorView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             smoothing(transcript)
         }
-        .task(id: id) { german = transcript.language == .german }
+        .task(id: id) {
+            german = transcript.language == .german
+            if let language = transcript.spellLanguage {
+                await NSSpellChecker.shared.warmWords(of: language)
+            }
+        }
         .padding(.horizontal, Space.xl)
         .padding(.top, Space.m)
         .padding(.bottom, Space.row)

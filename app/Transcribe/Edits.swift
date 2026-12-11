@@ -51,10 +51,8 @@ extension Transcript {
     /// judges the words.
     @MainActor
     func laterCorrections(since earlier: [Int: String], in visited: Range<Int>, language: String) -> [Change.Correction] {
-        var loaded: Set<String> = []
-        return laterCorrections(since: earlier, in: visited, language: language) { word, language in
-            if loaded.insert(language).inserted { NSSpellChecker.shared.loadWordsBlocking(of: language) }
-            return NSSpellChecker.shared.checkSpelling(
+        laterCorrections(since: earlier, in: visited, language: language) { word, language in
+            NSSpellChecker.shared.checkSpelling(
                 of: word, startingAt: 0, language: language, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil
             ).location != NSNotFound
         }
@@ -62,15 +60,32 @@ extension Transcript {
 }
 
 extension NSSpellChecker {
-    /// Waits, at most 10 s, until the spell checker's service has loaded all its words of the language, blocking the
-    /// thread meanwhile. It loads most of them, names and colloquial forms among them, in the background when it first
-    /// checks a language, and rejects them until then; macOS stops the service when memory runs short, so it often
-    /// starts afresh. Completions are answered from those words, loaded first, so it is asked for them every 50 ms
-    /// until it answers. Some languages never answer, French and Italian among them on macOS 27, and wait the full
-    /// 10 s.
-    fileprivate func loadWordsBlocking(of language: String) {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !hasLoadedWords(of: language), ContinuousClock.now < deadline { Thread.sleep(forTimeInterval: 0.05) }
+    @MainActor private static var unresponsiveLanguages: Set<String> = []
+
+    @MainActor
+    private func languagesToWarm(for language: String) -> [String] {
+        var list = [language]
+        if language != "en", availableLanguages.contains("en") { list.append("en") }
+        return list
+    }
+
+    @MainActor
+    func isReady(for language: String) -> Bool {
+        languagesToWarm(for: language).allSatisfy { Self.unresponsiveLanguages.contains($0) || hasLoadedWords(of: $0) }
+    }
+
+    @MainActor
+    func warmWords(of language: String) async {
+        for lang in languagesToWarm(for: language) {
+            guard !Self.unresponsiveLanguages.contains(lang), !hasLoadedWords(of: lang) else { continue }
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !hasLoadedWords(of: lang), ContinuousClock.now < deadline, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            if !Task.isCancelled, !hasLoadedWords(of: lang) {
+                Self.unresponsiveLanguages.insert(lang)
+            }
+        }
     }
 
     private func hasLoadedWords(of language: String) -> Bool {

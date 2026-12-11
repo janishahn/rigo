@@ -236,6 +236,24 @@ final class OpenProjects {
     /// Projects AppKit was asked to open, until their window is there, and why those that could not be opened failed.
     @ObservationIgnored private var opening: Set<String> = []
     @ObservationIgnored private var failures: [String: String] = [:]
+    @ObservationIgnored private var waiters: [String: [DispatchSemaphore]] = [:]
+
+    func register(_ window: Window, for id: UUID) {
+        windows[id] = window
+        if let path = window.url?.canonicalPath {
+            wakeWaiters(for: path)
+        }
+    }
+
+    func unregister(_ id: UUID) {
+        windows[id] = nil
+    }
+
+    private func wakeWaiters(for path: String) {
+        for waiter in waiters.removeValue(forKey: path) ?? [] {
+            waiter.signal()
+        }
+    }
 
     func window(of path: String) -> Window? {
         windows.values.first { $0.url?.canonicalPath == path }
@@ -293,18 +311,27 @@ final class OpenProjects {
             edited: document(of: window)?.isDocumentEdited))
     }
 
-    /// The status of a project's window once it is open; until then nil, after asking AppKit to open it behind the app
-    /// the user works in. `shows` shows the window again if the user closed it while it transcribes.
-    func opened(_ path: String, shows: Bool) -> Result<Agent.ProjectStatus?, Agent.Failure> {
+    enum OpenState {
+        case open(Agent.ProjectStatus)
+        case failed(Agent.Failure)
+        case waiting(DispatchSemaphore)
+    }
+
+    /// The status of a project's window once it is open; until then a semaphore signaled when the window registers
+    /// or fails to open, after asking AppKit to open it behind the app the user works in. `shows` shows the window
+    /// again if the user closed it while it transcribes.
+    func openOrWait(_ path: String, shows: Bool) -> OpenState {
         if let window = window(of: path) {
             opening.remove(path)
             if shows, window.transcriber.windowClosed { window.show() }
-            return .success(status(of: window))
+            return .open(status(of: window))
         }
         if let failure = failures.removeValue(forKey: path) {
             opening.remove(path)
-            return .failure(Agent.Failure(message: failure))
+            return .failed(Agent.Failure(message: failure))
         }
+        let semaphore = DispatchSemaphore(value: 0)
+        waiters[path, default: []].append(semaphore)
         if opening.insert(path).inserted {
             NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: path), display: true) { _, _, error in
                 guard let error else { return }
@@ -312,17 +339,27 @@ final class OpenProjects {
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         // Not for a command that gave up already: the next would read it as its own.
-                        if OpenProjects.shared.opening.contains(path) { OpenProjects.shared.failures[path] = message }
+                        if OpenProjects.shared.opening.contains(path) {
+                            OpenProjects.shared.failures[path] = message
+                            OpenProjects.shared.wakeWaiters(for: path)
+                        }
                     }
                 }
             }
         }
-        return .success(nil)
+        if let window = window(of: path) {
+            opening.remove(path)
+            wakeWaiters(for: path)
+            if shows, window.transcriber.windowClosed { window.show() }
+            return .open(status(of: window))
+        }
+        return .waiting(semaphore)
     }
 
     /// Gives up on a project whose window did not open.
     func stopOpening(_ path: String) {
         opening.remove(path)
+        wakeWaiters(for: path)
     }
 
     /// Adds recordings as the window does, without changing what it shows; its transcriber picks them up.
@@ -421,6 +458,11 @@ final class OpenProjects {
     }
 
     /// Makes an agent's change of an interview, and the corrections it carries further on when asked to.
+    func spellLanguage(of interview: String?, in path: String) -> String? {
+        guard let window = window(of: path), let id = interview.flatMap(UUID.init(uuidString:)) else { return nil }
+        return window.document.project.transcripts[id]?.spellLanguage
+    }
+
     func change(
         _ change: Change, of interview: String?, in path: String, dryRun: Bool, fixLater: Bool
     ) -> Result<Agent.Changed, Agent.Failure> {
@@ -632,22 +674,20 @@ enum AgentServer {
         }
 
         // The window registers once SwiftUI shows it.
-        let deadline = Date.now + 20
+        let deadline = DispatchTime.now() + .seconds(20)
         var project: Agent.ProjectStatus?
         while project == nil {
-            switch onMain({ OpenProjects.shared.opened(path, shows: request.kind == .open) }) {
-            case .failure(let failure): return Agent.Reply(error: failure.message)
-            case .success(let opened): project = opened
-            }
-            if project == nil {
-                guard Date.now < deadline else {
+            switch onMain({ OpenProjects.shared.openOrWait(path, shows: request.kind == .open) }) {
+            case .failed(let failure): return Agent.Reply(error: failure.message)
+            case .open(let opened): project = opened
+            case .waiting(let semaphore):
+                if semaphore.wait(timeout: deadline) == .timedOut {
                     onMain { OpenProjects.shared.stopOpening(path) }
                     return Agent.Reply(error: """
                         The project's window did not open within 20 seconds. macOS may be asking the user whether \
                         Rigo may read its folder; once they answered, run the command again.
                         """)
                 }
-                Thread.sleep(forTimeInterval: 0.05)
             }
         }
         switch request.kind {
@@ -674,6 +714,14 @@ enum AgentServer {
             }
         case .change:
             guard let change = request.change else { return Agent.Reply(error: "The request has no change.") }
+            if request.fixLater == true, let language = onMain({ OpenProjects.shared.spellLanguage(of: request.interview, in: path) }) {
+                let done = DispatchSemaphore(value: 0)
+                Task { @MainActor in
+                    await NSSpellChecker.shared.warmWords(of: language)
+                    done.signal()
+                }
+                done.wait()
+            }
             let result = onMain {
                 OpenProjects.shared.change(
                     change, of: request.interview, in: path, dryRun: request.dryRun ?? false, fixLater: request.fixLater ?? false)

@@ -747,9 +747,22 @@ struct TranscriptView: NSViewRepresentable {
             guard let textView, paragraphIndex(at: textView.selectedRange().location) == p, visit?.words != paragraphs[p].words
             else { return }
             if let visit, !showsOriginal, let spellLanguage {
-                let corrections = transcript.laterCorrections(since: visit.corrections, in: visit.words, language: spellLanguage)
-                if !corrections.isEmpty, make(.laterCorrections(corrections), showing: .keep) {
-                    editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
+                if NSSpellChecker.shared.isReady(for: spellLanguage) {
+                    let corrections = transcript.laterCorrections(since: visit.corrections, in: visit.words, language: spellLanguage)
+                    if !corrections.isEmpty, make(.laterCorrections(corrections), showing: .keep) {
+                        editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
+                    }
+                } else {
+                    let interviewID = id
+                    Task { @MainActor [weak self] in
+                        await NSSpellChecker.shared.warmWords(of: spellLanguage)
+                        guard let self, self.id == interviewID, !self.showsOriginal else { return }
+                        let corrections = self.transcript.laterCorrections(
+                            since: visit.corrections, in: visit.words, language: spellLanguage)
+                        if !corrections.isEmpty, self.make(.laterCorrections(corrections), showing: .keep) {
+                            self.editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
+                        }
+                    }
                 }
             }
             visit = (paragraphs[p].words, transcript.wordCorrections(in: paragraphs[p]))

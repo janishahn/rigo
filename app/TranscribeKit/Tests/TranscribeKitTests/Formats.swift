@@ -158,4 +158,93 @@ import Testing
         #expect(kept.allSatisfy(exists) && !deleted.contains(where: exists))
         #expect(!exists("Rigo/Cohere") && !exists("Rigo/Cleanup") && !exists("Rigo/Judge/ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"))
     }
+
+    @Test func malformedFilesThrowCleanly() throws {
+        let truncated = FileWrapper(regularFileWithContents: Data("{".utf8))
+        #expect(throws: (any Error).self) { _ = try Project(file: truncated, isTranscript: true) }
+
+        let empty = FileWrapper(regularFileWithContents: Data())
+        #expect(throws: (any Error).self) { _ = try Project(file: empty, isTranscript: true) }
+
+        let directory = FileWrapper(directoryWithFileWrappers: [:])
+        #expect(throws: (any Error).self) { _ = try Project(file: directory, isTranscript: true) }
+        #expect(throws: (any Error).self) { _ = try Project(file: directory, isTranscript: false) }
+
+        let badIndex = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: Data("not json".utf8)),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: badIndex, isTranscript: false) }
+
+        let dirAsIndex = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(directoryWithFileWrappers: [:]),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: dirAsIndex, isTranscript: false) }
+
+        let id = UUID()
+        let indexData = try JSONEncoder().encode(Project.Index(interviews: [Interview(id: id, title: "A", added: .now)]))
+        let missingTranscript = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: indexData),
+            "Transcripts": FileWrapper(directoryWithFileWrappers: [:]),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: missingTranscript, isTranscript: false) }
+
+        let corruptTranscript = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: indexData),
+            "Transcripts": FileWrapper(directoryWithFileWrappers: [
+                "\(id.uuidString).transcript": FileWrapper(regularFileWithContents: Data("{".utf8)),
+            ]),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: corruptTranscript, isTranscript: false) }
+
+        var badSpeaker = try Fixture.first.state().transcript!
+        badSpeaker.words[0].speaker = -1
+        let badSpeakerFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badSpeaker))
+        #expect(throws: (any Error).self) { _ = try Project(file: badSpeakerFile, isTranscript: true) }
+
+        var badEdit = try Fixture.first.state().transcript!
+        badEdit.edits.append(Transcript.Edit(words: 0..<999, text: "x"))
+        let badEditFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badEdit))
+        #expect(throws: (any Error).self) { _ = try Project(file: badEditFile, isTranscript: true) }
+
+        var badCleanup = try Fixture.first.state().transcript!
+        badCleanup.cleanup = [999: ""]
+        let badCleanupFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badCleanup))
+        #expect(throws: (any Error).self) { _ = try Project(file: badCleanupFile, isTranscript: true) }
+
+        let legacyNegativeSpeaker = Data("""
+            {"recording":"a.wav","duration":1,"words":[{"text":"Hi","start":0,"end":1,"confidence":1,"speaker":-1}],"turns":[]}
+            """.utf8)
+        let legacyFile = FileWrapper(regularFileWithContents: legacyNegativeSpeaker)
+        #expect(throws: (any Error).self) { _ = try Project(file: legacyFile, isTranscript: true) }
+
+        let legacyHugeSpeaker = Data("""
+            {"recording":"a.wav","duration":1,"words":[{"text":"Hi","start":0,"end":1,"confidence":1,"speaker":999999999}],"turns":[]}
+            """.utf8)
+        let legacyHugeFile = FileWrapper(regularFileWithContents: legacyHugeSpeaker)
+        #expect(throws: (any Error).self) { _ = try Project(file: legacyHugeFile, isTranscript: true) }
+
+        var emptyMatch = try Fixture.first.state().transcript!
+        emptyMatch.matches = [Transcript.Match(words: 0..<0, text: "", term: "Hi", margin: nil, clear: false, source: .dictionary)]
+        let emptyMatchFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(emptyMatch))
+        #expect(throws: (any Error).self) { _ = try Project(file: emptyMatchFile, isTranscript: true) }
+
+        var badSpeakerChange = try Fixture.first.state().transcript!
+        badSpeakerChange.speakerChanges = [Transcript.SpeakerChange(words: 0..<999, speaker: 0)]
+        let badSpeakerChangeFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badSpeakerChange))
+        #expect(throws: (any Error).self) { _ = try Project(file: badSpeakerChangeFile, isTranscript: true) }
+
+        var badColor = try Fixture.first.state().transcript!
+        badColor.speakerColors = [6]
+        let badColorFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badColor))
+        #expect(throws: (any Error).self) { _ = try Project(file: badColorFile, isTranscript: true) }
+
+        let queuedIndex = try JSONEncoder().encode(Project.Index(interviews: [
+            Interview(id: id, title: "Q", added: .now, queued: Recording(name: "a.wav", bookmark: nil, duration: 1)),
+        ]))
+        let fileAsTranscriptsDir = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: queuedIndex),
+            "Transcripts": FileWrapper(regularFileWithContents: Data()),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: fileAsTranscriptsDir, isTranscript: false) }
+    }
 }
