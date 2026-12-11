@@ -16,4 +16,10 @@ rule:
     - kind: comment
     - kind: multiline_comment
   not:
-    regex: '^// (ast-grep-ignore: |swift-tools-version:)'
+    any:
+      - regex: '^// (ast-grep-ignore: |\s*swift-tools-version:\s*\d+\.\d+(\.\d+)?\s*$)'
+      - regex: '^//swift-tools-version:\s*\d+\.\d+(\.\d+)?\s*$'
+      - inside:
+          kind: multi_line_string_literal
+          stopBy:
+            kind: interpolated_expression

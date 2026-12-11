@@ -14,4 +14,4 @@ note: >-
 rule:
   kind: comment
   not:
-    regex: '^#(!|\s*(noqa\b|type:\s*ignore|ty:\s*ignore|ast-grep-ignore\b|fmt:\s*(off|on|skip)\b|pragma\b|-\*-.*coding|(vim:.*)?coding[:=]))'
+    regex: '^(#!/|#\s*(noqa\b|type:\s*ignore\b|ty:\s*ignore\b|ast-grep-ignore\b|fmt:\s*(off|on|skip)\b|pragma\b|.*coding[:=]\s*[-\w.]+))'

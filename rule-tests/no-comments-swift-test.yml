@@ -4,10 +4,17 @@ valid:
     // swift-tools-version: 6.2
     import PackageDescription
   - |
+    //swift-tools-version: 6.2
+    import PackageDescription
+  - |
     // ast-grep-ignore: title-case
     Button("rigo") {}
   - |
     let url = "https://example.com//path"
+  - |
+    let doc = """
+    /* not a comment */
+    """
 invalid:
   - |
     // Explains the next line.
@@ -18,3 +25,6 @@ invalid:
   - |
     /* Block comment */
     let y = 2
+  - |
+    // swift-tools-version: 6.2 trailing prose
+    let z = 3
