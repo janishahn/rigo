@@ -60,17 +60,22 @@ extension Transcript {
 }
 
 extension NSSpellChecker {
-    @MainActor private static var warmedLanguages: Set<String> = []
+    @MainActor private static var unresponsiveLanguages: Set<String> = []
+
+    @MainActor
+    func isReady(for language: String) -> Bool {
+        Self.unresponsiveLanguages.contains(language) || hasLoadedWords(of: language)
+    }
 
     @MainActor
     func warmWords(of language: String) async {
-        guard !Self.warmedLanguages.contains(language) else { return }
+        guard !isReady(for: language) else { return }
         let deadline = ContinuousClock.now + .seconds(10)
         while !hasLoadedWords(of: language), ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
         }
-        if !Task.isCancelled {
-            Self.warmedLanguages.insert(language)
+        if !Task.isCancelled, !hasLoadedWords(of: language) {
+            Self.unresponsiveLanguages.insert(language)
         }
     }
 

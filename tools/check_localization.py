@@ -6,16 +6,17 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-CATALOGS = [
-    ROOT / "app/Transcribe/Localizable.xcstrings",
-    ROOT / "app/TranscribeKit/Sources/TranscribeKit/Localizable.xcstrings",
-    ROOT / "app/Transcribe/InfoPlist.xcstrings",
-]
-
 SWIFT_SPECIFIER = re.compile(
-    r"%%|%#@(?P<sub>\w+)@|%(?:(?P<position>[1-9]\d*)\$)?"
+    r"%%|%#@(?P<sub>\w+)@|(?P<arg>%arg)\b|%(?:(?P<position>[1-9]\d*)\$)?"
     r"(?P<kind>[-+#0']*\d*(?:\.\d+)?(?:hh|ll|[hljztL])?[@diouxXfFeEgGaAcsp])"
 )
+
+
+def _catalogs() -> list[Path]:
+    found = sorted(p for p in (ROOT / "app").rglob("*.xcstrings") if ".build" not in p.parts)
+    if not found:
+        raise ValueError("No .xcstrings catalogs found under app/")
+    return found
 
 
 def _swift_fields(message: str, substitutions: dict[str, Any] | None = None) -> Counter[tuple[int, str]]:
@@ -23,6 +24,9 @@ def _swift_fields(message: str, substitutions: dict[str, Any] | None = None) -> 
     direct = 0
     positional = False
     for match in SWIFT_SPECIFIER.finditer(message):
+        if match["arg"] is not None:
+            fields[(0, "arg")] += 1
+            continue
         sub_name = match["sub"]
         if sub_name is not None:
             if not substitutions or sub_name not in substitutions:
@@ -77,8 +81,7 @@ def _check_substitutions(path: Path, key: str, en_subs: dict[str, Any], de_subs:
         for form in ("one", "other"):
             source = en_plural.get(form, {}).get("stringUnit", {}).get("value", "")
             unit = de_plural.get(form, {}).get("stringUnit")
-            if not unit or unit.get("state") != "translated" or (source.strip() and not str(unit.get("value", "")).strip()):
-                raise ValueError(f"{path.relative_to(ROOT)}: missing German substitution {name}.{form} for {key!r}")
+            _check_unit(path, key, source, unit, f"substitution.{name}.{form}", allow_omitted=(form == "one"))
 
 
 def _check_catalog(path: Path) -> None:
@@ -114,7 +117,7 @@ def _check_catalog(path: Path) -> None:
 
 def main() -> None:
     try:
-        for path in CATALOGS:
+        for path in _catalogs():
             _check_catalog(path)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc

@@ -210,5 +210,30 @@ import Testing
         badCleanup.cleanup = [999: ""]
         let badCleanupFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badCleanup))
         #expect(throws: (any Error).self) { _ = try Project(file: badCleanupFile, isTranscript: true) }
+
+        let legacyNegativeSpeaker = Data("""
+            {"recording":"a.wav","duration":1,"words":[{"text":"Hi","start":0,"end":1,"confidence":1,"speaker":-1}],"turns":[]}
+            """.utf8)
+        let legacyFile = FileWrapper(regularFileWithContents: legacyNegativeSpeaker)
+        #expect(throws: (any Error).self) { _ = try Project(file: legacyFile, isTranscript: true) }
+
+        var badSpeakerChange = try Fixture.first.state().transcript!
+        badSpeakerChange.speakerChanges = [Transcript.SpeakerChange(words: 0..<999, speaker: 0)]
+        let badSpeakerChangeFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badSpeakerChange))
+        #expect(throws: (any Error).self) { _ = try Project(file: badSpeakerChangeFile, isTranscript: true) }
+
+        var badColor = try Fixture.first.state().transcript!
+        badColor.speakerColors = [6]
+        let badColorFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badColor))
+        #expect(throws: (any Error).self) { _ = try Project(file: badColorFile, isTranscript: true) }
+
+        let queuedIndex = try JSONEncoder().encode(Project.Index(interviews: [
+            Interview(id: id, title: "Q", added: .now, queued: Recording(name: "a.wav", bookmark: nil, duration: 1)),
+        ]))
+        let fileAsTranscriptsDir = FileWrapper(directoryWithFileWrappers: [
+            "Project.json": FileWrapper(regularFileWithContents: queuedIndex),
+            "Transcripts": FileWrapper(regularFileWithContents: Data()),
+        ])
+        #expect(throws: (any Error).self) { _ = try Project(file: fileAsTranscriptsDir, isTranscript: false) }
     }
 }

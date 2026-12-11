@@ -124,8 +124,13 @@ extension Project {
             let indexFile = files["Project.json"], indexFile.isRegularFile, let index = indexFile.regularFileContents
         else { throw CocoaError(.fileReadCorruptFile) }
         let read = try decoder.decode(Project.Index.self, from: index)
-        let transcriptsWrapper = files["Transcripts"]
-        let folder = transcriptsWrapper?.isDirectory == true ? (transcriptsWrapper?.fileWrappers ?? [:]) : [:]
+        let folder: [String: FileWrapper]
+        if let transcriptsWrapper = files["Transcripts"] {
+            guard transcriptsWrapper.isDirectory else { throw CocoaError(.fileReadCorruptFile) }
+            folder = transcriptsWrapper.fileWrappers ?? [:]
+        } else {
+            folder = [:]
+        }
         var transcripts: [UUID: Transcript] = [:]
         for interview in read.interviews where interview.queued == nil {
             guard let entry = folder["\(interview.id.uuidString).transcript"], entry.isRegularFile,
