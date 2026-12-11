@@ -8,58 +8,29 @@ import TranscribeKit
 /// file otherwise.
 @MainActor
 enum CLI {
-    struct Failure: Error {
-        var code: Int32
-        var message: String
+    typealias Failure = CLIParser.Failure
+    typealias Option = CLIParser.Option
+    typealias Invocation = CLIParser.Invocation
 
-        static func usage(_ message: String) -> Failure { Failure(code: 2, message: message) }
-        static func notFound(_ message: String) -> Failure { Failure(code: 3, message: message) }
-
-        init(code: Int32, message: String) {
-            self.code = code
-            self.message = message
-        }
-
-        init(_ place: Transcript.PlaceError) {
-            self.init(code: place.kind == .usage ? 2 : 3, message: place.message)
-        }
-    }
-
-    static let exitCodes: [(code: Int32, meaning: String)] = [
-        (0, "Done."),
-        (1, "Failed; the message says why."),
-        (2, "Used wrongly: an unknown command, option or value, or a name that fits more than one interview or speaker."),
-        (3, "Not found: the project, the interview, or its transcript."),
-        (4, "The app could not be reached or started, most likely because the agent's sandbox blocks its socket; the message says what to allow."),
-        (5, "The wait ended before the transcriptions did; they go on in the app."),
-    ]
-
-    struct Option {
-        let name: String
-        /// What the option's value is, or nil for a flag.
-        let value: String?
-        let summary: String
-    }
+    static let exitCodes = CLIParser.exitCodes
 
     struct Command {
-        let name: String
-        let arguments: [String]
-        let options: [Option]
-        let summary: String
+        let spec: CLIParser.CommandSpec
         let run: @MainActor (Invocation) throws -> Void
 
-        var usage: String {
-            ([name] + arguments.map { $0.hasSuffix("...") ? "<\($0.dropLast(3))>..." : "<\($0)>" }
-                + options.map { option in option.value.map { "[\(option.name) <\($0)>]" } ?? "[\(option.name)]" })
-                .joined(separator: " ")
-        }
-    }
+        var name: String { spec.name }
+        var arguments: [String] { spec.arguments }
+        var options: [Option] { spec.options }
+        var summary: String { spec.summary }
+        var usage: String { spec.usage }
 
-    struct Invocation {
-        var arguments: [String]
-        var values: [String: String]
-        var flags: Set<String>
-        var json: Bool { flags.contains("--json") }
+        init(
+            name: String, arguments: [String], options: [Option], summary: String,
+            run: @escaping @MainActor (Invocation) throws -> Void
+        ) {
+            self.spec = CLIParser.CommandSpec(name: name, arguments: arguments, options: options, summary: summary)
+            self.run = run
+        }
     }
 
     static let json = Option(name: "--json", value: nil, summary: "Print JSON for a program to read.")
@@ -241,7 +212,7 @@ enum CLI {
         name: "--who", value: "unknown|all|speakers",
         summary: "Who laughed: unknown, all, or speakers by number or name, separated by commas.")
     /// The speakers' colours, as `Palette.speakers` has them.
-    static let colorNames = ["terracotta", "moss", "plum", "teal", "rose", "olive"]
+    static let colorNames = CLIParser.colorNames
     static let timeout = Option(
         name: "--timeout", value: "seconds", summary: "Stop waiting after this long, with exit code 5; the transcriptions go on.")
 
@@ -250,17 +221,15 @@ enum CLI {
     /// Runs a command line and returns the exit code.
     static func run(_ arguments: [String]) -> Int32 {
         do {
-            let words = arguments.prefix { !$0.hasPrefix("-") }
-            guard let command = commands.filter({ words.starts(with: $0.name.split(separator: " ").map(String.init)) })
-                .max(by: { $0.name.count < $1.name.count })
-            else {
+            guard let command = CLIParser.match(arguments, in: commands, name: \.name) else {
                 if arguments.first == "--help" || arguments.first == "-h" {
-                    try help(Invocation(arguments: [], values: [:], flags: []))
+                    try help(Invocation())
                     return 0
                 }
                 throw Failure.usage("Unknown command “\(arguments.prefix(2).joined(separator: " "))”. Run `rigo help` for the commands.")
             }
-            try command.run(parse(Array(arguments.dropFirst(command.name.split(separator: " ").count)), for: command))
+            let invocation = try CLIParser.parse(Array(arguments.dropFirst(command.name.split(separator: " ").count)), for: command.spec)
+            try command.run(invocation)
             return 0
         } catch let failure as Failure {
             FileHandle.standardError.write(Data("rigo: \(failure.message)\n".utf8))
@@ -271,40 +240,14 @@ enum CLI {
         }
     }
 
-    private static func parse(_ arguments: [String], for command: Command) throws -> Invocation {
-        var invocation = Invocation(arguments: [], values: [:], flags: [])
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            guard argument.hasPrefix("--") else {
-                invocation.arguments.append(argument)
-                continue
-            }
-            guard let option = command.options.first(where: { $0.name == argument }) else {
-                throw Failure.usage("`\(command.name)` has no option \(argument). Usage: rigo \(command.usage)")
-            }
-            if let value = option.value {
-                guard let given = rest.popFirst() else { throw Failure.usage("\(argument) needs a value: \(value).") }
-                invocation.values[argument] = given
-            } else {
-                invocation.flags.insert(argument)
-            }
-        }
-        // A last argument ending in "..." takes one value or more.
-        let count = invocation.arguments.count, expected = command.arguments.count
-        guard command.arguments.last?.hasSuffix("...") == true ? count >= expected : count == expected else {
-            throw Failure.usage("Usage: rigo \(command.usage)")
-        }
-        return invocation
-    }
-
-    private static func printJSON(_ value: some Encodable) throws {
+    static func printJSON(_ value: some Encodable) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         encoder.dateEncodingStrategy = .iso8601
         print(String(decoding: try encoder.encode(value), as: UTF8.self))
     }
 
-    private static func warn(_ message: String) {
+    static func warn(_ message: String) {
         FileHandle.standardError.write(Data("rigo: \(message)\n".utf8))
     }
 
@@ -392,7 +335,7 @@ enum CLI {
 
     /// A project's files that `Project(file:isTranscript:)` reads, and no others: its index and the transcripts the index
     /// names. By plain file calls: `FileWrapper(url:)` asks Launch Services, which agents' sandboxes block.
-    private static func read(_ url: URL) throws -> FileWrapper {
+    static func read(_ url: URL) throws -> FileWrapper {
         let file: FileWrapper
         if url.pathExtension == "transcript" {
             file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
@@ -443,7 +386,7 @@ enum CLI {
         }
     }
 
-    private static func launch(with url: URL) throws {
+    static func launch(with url: URL) throws {
         final class Outcome: Sendable {
             let error = Mutex<String?>(nil)
         }
@@ -473,32 +416,16 @@ enum CLI {
 
     /// An interview by its id, the start of its id, or its title.
     static func interview(_ name: String, in project: Project) throws -> Interview {
-        let interviews = project.interviews
-        let found =
-            interviews.filter { $0.id.uuidString.caseInsensitiveCompare(name) == .orderedSame }.nonEmpty
-            ?? interviews.filter { $0.title == name }.nonEmpty
-            ?? interviews.filter { $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame }.nonEmpty
-            ?? (name.count >= 4 ? interviews.filter { $0.id.uuidString.lowercased().hasPrefix(name.lowercased()) } : [])
-        guard let first = found.first else {
-            throw Failure.notFound(
-                "No interview “\(name)”. The project has: " + interviews.map { "“\($0.title)” (\($0.id.uuidString))" }.joined(separator: ", "))
-        }
-        guard found.count == 1 else {
-            throw Failure.usage("“\(name)” fits several interviews; use an id: " + found.map { "\($0.id.uuidString) “\($0.title)”" }.joined(separator: ", "))
-        }
-        return first
+        try CLIParser.interview(name, in: project)
     }
 
     static func transcript(of interview: Interview, in project: Project) throws -> Transcript {
-        guard let transcript = project.transcripts[interview.id] else {
-            throw Failure.notFound("“\(interview.title)” has no transcript yet: it is waiting to be transcribed.")
-        }
-        return transcript
+        try CLIParser.transcript(of: interview, in: project)
     }
 
     // MARK: Commands
 
-    private static func help(_ invocation: Invocation) throws {
+    static func help(_ invocation: Invocation) throws {
         if invocation.json {
             struct Output: Encodable {
                 struct Command: Encodable {
@@ -535,13 +462,13 @@ enum CLI {
         for (code, meaning) in exitCodes { print("  \(code)  \(meaning)") }
     }
 
-    private static func guide(_ invocation: Invocation) throws {
+    static func guide(_ invocation: Invocation) throws {
         guard let url = Bundle.main.url(forResource: "Guide", withExtension: "md"), let text = try? String(contentsOf: url, encoding: .utf8)
         else { throw Failure(code: 1, message: "The guide is missing from the app.") }
         print(text, terminator: "")
     }
 
-    private static func version(_ invocation: Invocation) throws {
+    static func version(_ invocation: Invocation) throws {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "?", build = info["CFBundleVersion"] as? String ?? "?"
         // "newer", "latest", or "none" while GitHub has no release; nil without --check.
@@ -590,7 +517,7 @@ enum CLI {
         }
     }
 
-    private static func models(_ invocation: Invocation) throws {
+    static func models(_ invocation: Invocation) throws {
         struct Model: Encodable {
             var name: String
             var downloaded: Bool
@@ -640,7 +567,7 @@ enum CLI {
         }
     }
 
-    private static func showSettings(_ invocation: Invocation) throws {
+    static func showSettings(_ invocation: Invocation) throws {
         if invocation.json {
             struct Output: Encodable {
                 var schema = 1
@@ -660,7 +587,7 @@ enum CLI {
         }
     }
 
-    private static func changeSetting(_ invocation: Invocation) throws {
+    static func changeSetting(_ invocation: Invocation) throws {
         let name = invocation.arguments[0], value = invocation.arguments[1]
         guard let setting = Agent.settings.first(where: { $0.name == name }) else {
             throw Failure.usage("There is no setting “\(name)”; there are " + Agent.settings.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en"))) + ".")
@@ -689,7 +616,7 @@ enum CLI {
         }
     }
 
-    private static func status(_ invocation: Invocation) throws {
+    static func status(_ invocation: Invocation) throws {
         switch ask(Agent.Request(kind: .status)) {
         case .unreachable(let reason):
             throw Failure(code: 4, message: reason)
@@ -741,7 +668,7 @@ enum CLI {
         }
     }
 
-    private static func showProject(_ invocation: Invocation) throws {
+    static func showProject(_ invocation: Invocation) throws {
         let loaded = try load(invocation.arguments[0])
         let project = loaded.project
         struct Interview: Encodable {
@@ -795,7 +722,7 @@ enum CLI {
         }
     }
 
-    private static func search(_ invocation: Invocation) throws {
+    static func search(_ invocation: Invocation) throws {
         let query = invocation.arguments[1]
         guard query.count >= Transcript.shortestSearch else {
             throw Failure.usage("Search for at least \(Transcript.shortestSearch) characters.")
@@ -844,7 +771,7 @@ enum CLI {
         }
     }
 
-    private static func showTranscript(_ invocation: Invocation) throws {
+    static func showTranscript(_ invocation: Invocation) throws {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
@@ -932,7 +859,7 @@ enum CLI {
         }
     }
 
-    private static func listReview(_ invocation: Invocation) throws {
+    static func listReview(_ invocation: Invocation) throws {
         let filter: ReviewFilter
         switch invocation.values["--kind"] {
         case nil: filter = .everything
@@ -1010,7 +937,7 @@ enum CLI {
 
     /// Every change the smoothing recorded, in the order of the words: applied, held back by its guard (with the
     /// reason), or taken back.
-    private static func listSmoothing(_ invocation: Invocation) throws {
+    static func listSmoothing(_ invocation: Invocation) throws {
         let loaded = try load(invocation.arguments[0])
         let interview = try interview(invocation.arguments[1], in: loaded.project)
         let transcript = try transcript(of: interview, in: loaded.project)
@@ -1052,698 +979,4 @@ enum CLI {
         }
     }
 
-    // MARK: Changing projects, in the app
-
-    private static func file(_ path: String) -> URL {
-        URL(fileURLWithPath: (path as NSString).expandingTildeInPath).standardizedFileURL
-    }
-
-    private static func existingProject(_ path: String) throws -> URL {
-        let url = file(path)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw Failure.notFound("There is no project at \(path).") }
-        return url
-    }
-
-    /// Changes go to projects only: the app cannot save them in a transcript from an earlier version.
-    private static func refuseOldTranscript(_ url: URL) throws {
-        guard url.pathExtension == "transcript" else { return }
-        throw Failure(
-            code: 1,
-            message: "\(url.lastPathComponent) is a transcript from an earlier version, which the app cannot save changes in. "
-                + "Ask the user to open it and save it as a project with File > Save As….")
-    }
-
-    private static func timeout(of invocation: Invocation) throws -> Double? {
-        guard let given = invocation.values["--timeout"] else { return nil }
-        guard let seconds = Double(given), seconds >= 0 else { throw Failure.usage("--timeout is a number of seconds, not “\(given)”.") }
-        return seconds
-    }
-
-    private static func createProject(_ invocation: Invocation) throws {
-        let url = file(invocation.arguments[0])
-        guard url.pathExtension == "rigo" else { throw Failure.usage("A project's file name ends in .rigo.") }
-        guard !FileManager.default.fileExists(atPath: url.path) else { throw Failure(code: 1, message: "\(url.path) exists already.") }
-        do {
-            try Project.package(of: Project(), transcripts: [:]).write(to: url, originalContentsURL: nil)
-        } catch {
-            throw Failure(code: 1, message: "The project could not be created: \(error.localizedDescription)")
-        }
-        if invocation.json {
-            struct Output: Encodable {
-                var schema = 1
-                var path: String
-            }
-            try printJSON(Output(path: url.canonicalPath))
-        } else {
-            print("Created the project \(url.canonicalPath). `rigo add` adds recordings to it.")
-        }
-    }
-
-    private static func openProject(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        var request = Agent.Request(kind: .open, path: url.canonicalPath)
-        var shown: String?
-        if let name = invocation.values["--interview"] {
-            let project = try load(url.path).project
-            let interview = try interview(name, in: project)
-            request.interview = interview.id.uuidString
-            shown = "“\(interview.title)”"
-            if let address = invocation.values["--at"] {
-                let found = try place(address, in: try transcript(of: interview, in: project))
-                (request.words, request.mark) = (found.words, found.mark)
-                shown = "\(address) of “\(interview.title)”"
-            }
-        } else if invocation.values["--at"] != nil {
-            throw Failure.usage("--at needs --interview: a place is in an interview's transcript.")
-        }
-        let reply = try change(request, of: url)
-        if let shown {
-            // macOS lets an app come in front of the one the user works in when it is opened, as from the Dock, and not
-            // when it asks itself.
-            final class Outcome: Sendable {
-                let error = Mutex<String?>(nil)
-            }
-            let outcome = Outcome(), opened = DispatchSemaphore(value: 0)
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
-            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
-                if let error { outcome.error.withLock { $0 = error.localizedDescription } }
-                opened.signal()
-            }
-            let failure = opened.wait(timeout: .now() + 10) == .timedOut ? "macOS did not answer." : outcome.error.withLock { $0 }
-            if let failure {
-                warn(
-                    "The window shows \(shown), but it could not come to the front: \(failure) An agent's sandbox blocks it, most "
-                        + "likely. Ask the user to look at Rigo's window.")
-            } else if !invocation.json {
-                print("The project's window shows the user \(shown), in front.")
-            }
-        } else if !invocation.json {
-            print("The project is open in the app.")
-        }
-        // Opening it went well, whatever happened to its interviews before.
-        try report(reply.project?.interviews ?? [], of: url, json: invocation.json, failedIsError: false)
-    }
-
-    private static func add(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        try refuseOldTranscript(url)
-        let timeout = try timeout(of: invocation)
-        let recordings = try invocation.arguments.dropFirst().map { path in
-            let recording = file(path)
-            guard FileManager.default.fileExists(atPath: recording.path) else { throw Failure.notFound("There is no recording at \(path).") }
-            return recording.path
-        }
-        let reply = try change(Agent.Request(kind: .add, path: url.canonicalPath, recordings: recordings), of: url)
-        let ids = Set(reply.added ?? [])
-        var interviews = reply.project?.interviews.filter { ids.contains($0.id) } ?? []
-        if invocation.flags.contains("--wait"), !ids.isEmpty {
-            interviews = try waitFor(url, interviews: ids, timeout: timeout)
-        } else if !invocation.json, !ids.isEmpty {
-            print("The app transcribes in the project's window; `rigo wait` waits until it is done.")
-        }
-        try report(interviews, of: url, unreadable: reply.unreadable ?? [], json: invocation.json)
-    }
-
-    private static func waitForProject(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        try report(waitFor(url, interviews: nil, timeout: timeout(of: invocation)), of: url, json: invocation.json)
-    }
-
-    private static func retry(_ invocation: Invocation) throws {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let id = interview.id.uuidString
-        let timeout = try timeout(of: invocation)
-        let reply = try change(Agent.Request(kind: .retry, path: loaded.url.canonicalPath, interview: id), of: loaded.url)
-        var interviews = reply.project?.interviews.filter { $0.id == id } ?? []
-        if invocation.flags.contains("--wait") {
-            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
-        }
-        try report(interviews, of: loaded.url, json: invocation.json)
-        if let reason = interviews.first?.smoothingFailed {
-            throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
-        }
-    }
-
-    /// Waits until the interviews, all of the project's when nil, are transcribed or failed. Says on standard error how
-    /// far each is: when a step begins, and every half minute.
-    private static func waitFor(_ url: URL, interviews ids: Set<String>?, timeout: Double?) throws -> [Agent.InterviewStatus] {
-        let started = Date.now
-        var said: [String: (step: String, at: Date)] = [:]
-        while true {
-            var project: Agent.ProjectStatus?
-            switch ask(Agent.Request(kind: .status)) {
-            case .reply(let reply): project = reply.status?.projects.first { $0.path == url.canonicalPath }
-            case .absent: break
-            case .unreachable(let reason): throw Failure(code: 4, message: reason)
-            case .failed(let reason): throw Failure(code: 1, message: reason)
-            }
-            var interviews = project?.interviews ?? []
-            if project == nil {
-                // The window closed, or the app quit: the file says how far each interview got.
-                let file = try load(url.path).project
-                interviews = file.interviews.map { interview in
-                    Agent.InterviewStatus(
-                        id: interview.id.uuidString, title: interview.title,
-                        state: interview.queued != nil ? "waiting" : "transcribed",
-                        sidebar: interview.queued != nil
-                            ? String(localized: "Waiting")
-                            : file.transcripts[interview.id].map { ProgressDetail.length($0.duration) } ?? "",
-                        toCheck: interview.queued != nil ? nil : file.transcripts[interview.id]?.review.filter(\.mark.needsCheck).count)
-                }
-            }
-            let watched = interviews.filter { ids?.contains($0.id) ?? true }
-            if let ids, watched.count < ids.count {
-                throw Failure(
-                    code: 1,
-                    message: "The user removed " + ids.subtracting(watched.map(\.id)).sorted().joined(separator: ", ") + " from the project.")
-            }
-            let going = watched.filter { $0.state == "waiting" || $0.state == "working" }
-            if going.isEmpty { return watched }
-            guard project != nil else {
-                // Only the project's window transcribes.
-                throw Failure(
-                    code: 1,
-                    message: "The project is not open in the app, so nothing transcribes "
-                        + going.map { "“\($0.title)”" }.joined(separator: ", ") + ". `rigo project open` resumes.")
-            }
-            for interview in going {
-                let step = interview.sidebar
-                if let last = said[interview.id], last.step == step, Date.now.timeIntervalSince(last.at) < 30 { continue }
-                said[interview.id] = (step, .now)
-                FileHandle.standardError.write(Data("“\(interview.title)”: \(sidebar(interview))\n".utf8))
-            }
-            if let timeout, Date.now.timeIntervalSince(started) >= timeout {
-                throw Failure(
-                    code: 5,
-                    message: "Stopped waiting after \(Int(timeout)) seconds; the app goes on with "
-                        + going.map { "“\($0.title)” (\($0.id))" }.joined(separator: ", ") + ". `rigo wait` waits again.")
-            }
-            Thread.sleep(forTimeInterval: 1)
-        }
-    }
-
-    /// An interview's row in the sidebar in words: its line, the step's percent and the words left to check.
-    private static func sidebar(_ interview: Agent.InterviewStatus) -> String {
-        "“\(interview.sidebar)”" + (interview.percent.map { " at \($0)" } ?? "")
-            + (interview.toCheck.map { ", \($0) words to check" } ?? "")
-    }
-
-    /// Prints interviews as the sidebar shows them; fails when one failed or a file could not be read.
-    private static func report(
-        _ interviews: [Agent.InterviewStatus], of url: URL, unreadable: [String] = [], json: Bool, failedIsError: Bool = true
-    ) throws {
-        if json {
-            struct Output: Encodable {
-                var schema = 1
-                var project: String
-                var interviews: [Agent.InterviewStatus]
-                var unreadable: [String]
-            }
-            try printJSON(Output(project: url.canonicalPath, interviews: interviews, unreadable: unreadable))
-        } else {
-            for interview in interviews {
-                print("- \(interview.title) (\(interview.id)): \(interview.state), \(sidebar(interview))")
-            }
-        }
-        var problems: [String] = []
-        if !unreadable.isEmpty {
-            problems.append(
-                "macOS cannot play \(unreadable.joined(separator: ", ")); add audio or video recordings, such as M4A, MP3, "
-                    + "WAV, MP4 or MOV.")
-        }
-        let failed = failedIsError ? interviews.filter { $0.state == "failed" } : []
-        if !failed.isEmpty {
-            problems.append(
-                failed.map { "“\($0.title)” could not be transcribed: \($0.sidebar)." }.joined(separator: " ")
-                    + " `rigo retry` tries again.")
-        }
-        if !problems.isEmpty { throw Failure(code: 1, message: problems.joined(separator: " ")) }
-    }
-
-    // MARK: Editing, in the app
-
-    /// The project, interview and transcript a change is for, as the app has them.
-    private static func target(_ invocation: Invocation) throws -> (loaded: Loaded, interview: Interview, transcript: Transcript) {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        return (loaded, interview, try transcript(of: interview, in: loaded.project))
-    }
-
-    /// Has the app make a change as the agent's, and says what it did and where the user sees it.
-    @discardableResult
-    private static func make(_ change: Change, of interview: Interview, in loaded: Loaded, _ invocation: Invocation) throws -> Agent.Changed {
-        try refuseOldTranscript(loaded.url)
-        let reply = try CLI.change(
-            Agent.Request(
-                kind: .change, path: loaded.url.canonicalPath, interview: interview.id.uuidString, change: change,
-                dryRun: invocation.flags.contains("--dry-run"), fixLater: invocation.flags.contains("--fix-later")),
-            of: loaded.url)
-        guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it changed.") }
-        try report(changed, of: interview, json: invocation.json)
-        return changed
-    }
-
-    private static func report(_ changed: Agent.Changed, of interview: Interview, json: Bool, undo: Bool = false) throws {
-        if json {
-            struct Output: Encodable {
-                var schema = 1
-                var id, title: String
-                var changed: Agent.Changed
-            }
-            try printJSON(Output(id: interview.id.uuidString, title: interview.title, changed: changed))
-            return
-        }
-        guard !changed.name.isEmpty else {
-            print("Nothing changed: “\(interview.title)” is like that already.")
-            return
-        }
-        print(
-            undo ? "Took back “\(changed.name)” in “\(interview.title)”."
-                : changed.dryRun ? "“\(changed.name)” would change “\(interview.title)”; nothing changed yet."
-                : "Made “\(changed.name)” in “\(interview.title)”; Edit > Undo names it “\(changed.name) (Agent)”.")
-        for paragraph in changed.paragraphs {
-            print("\n" + paragraph.address + (paragraph.before == nil ? ", with other words than before" : ""))
-            if let before = paragraph.before { print("- \(before.speaker): \(before.text)") }
-            print("+ \(paragraph.after.speaker): \(paragraph.after.text)")
-        }
-        if !changed.later.isEmpty {
-            print(changed.dryRun ? "\nWith --fix-later, also further on:" : "\nAlso corrected further on, as a step of its own:")
-            for word in changed.later { print("\(word.address)  “\(word.before)” → “\(word.after)”") }
-        }
-        if !changed.dryRun {
-            switch changed.place {
-            case "sidebar": print("\nThe sidebar shows the name.")
-            case "dictionary": print("\nThe Dictionary tab of the window's inspector shows the terms.")
-            default: print(changed.shown ? "\nThe user sees it in the window now." : "\nThe user sees it once they open the interview's transcript.")
-            }
-        }
-    }
-
-    /// Recognized words by a paragraph's address or their own (`Transcript.words(at:)`).
-    private static func words(at place: String, in transcript: Transcript) throws -> (words: Range<Int>, paragraph: Bool) {
-        do { return try transcript.words(at: place) } catch { throw Failure(error) }
-    }
-
-    /// A place in a transcript, by a paragraph's address, its recognized words' or a mark's, and when it is in the
-    /// recording.
-    private static func place(_ address: String, in transcript: Transcript) throws -> (
-        words: Range<Int>?, mark: String?, start: TimeInterval, end: TimeInterval
-    ) {
-        if address.first == "p" || address.first == "w" {
-            let words = try words(at: address, in: transcript).words
-            return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
-        }
-        // A smoothing change held back or taken back has no mark: it is where the words it would replace are.
-        let name = { (w: Range<Int>) in "r" + (w.count == 1 ? "\(w.lowerBound)" : "\(w.lowerBound)-\(w.upperBound - 1)") }
-        if let words = transcript.smoothing?.changes.first(where: { $0.state != .applied && name($0.words) == address })?.words {
-            return (words, nil, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
-        }
-        guard let (_, mark, tokens) = transcript.mark(at: address) else {
-            throw Failure.notFound(
-                "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (s24).")
-        }
-        // A smoothing change that left words out has no tokens: it is where the words it replaced were.
-        if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words {
-            return (nil, address, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
-        }
-        return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
-    }
-
-    /// A speaker by number, from 1, or by name; "new" for a new one where `new` allows it.
-    private static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {
-        do { return try transcript.speaker(named: name, new: new) } catch { throw Failure(error) }
-    }
-
-    /// A laugh by its address (l83.4).
-    private static func laugh(_ address: String, in transcript: Transcript) throws -> Transcript.Laugh {
-        do { return try transcript.laugh(at: address) } catch { throw Failure(error) }
-    }
-
-    /// Who laughed, by `--who`.
-    private static func laughers(_ invocation: Invocation, in transcript: Transcript, default fallback: [Int]) throws -> [Int] {
-        switch invocation.values["--who"] {
-        case nil: return fallback
-        case "unknown": return []
-        case "all": return Array(0..<transcript.speakerCount)
-        case let who?:
-            return Set(try who.split(separator: ",").map { try speaker($0.trimmingCharacters(in: .whitespaces), in: transcript) }).sorted()
-        }
-    }
-
-    private static func edit(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
-        let text = invocation.arguments[3]
-        // Text copied from `transcript show` has the laughter tags, which would then stand in it twice.
-        if let tag = transcript.laughterTag(in: text, at: words) {
-            throw Failure.usage(
-                "The text has the laughter tag “\(tag)”: give it without, as laughter stays where it is. The `laugh` commands change it.")
-        }
-        try make(
-            paragraph ? .text([Change.ParagraphText(words: words, text: text)]) : .words(words, text), of: interview, in: loaded, invocation)
-    }
-
-    private static func act(on invocation: Invocation, _ action: Change.MarkAction) throws {
-        let (loaded, interview, _) = try target(invocation)
-        try make(.mark(invocation.arguments[2], action), of: interview, in: loaded, invocation)
-    }
-
-    private static func revertAll(_ invocation: Invocation) throws {
-        let (loaded, interview, _) = try target(invocation)
-        try make(invocation.flags.contains("--smoothing") ? .revertSmoothing : .revertAll, of: interview, in: loaded, invocation)
-    }
-
-    private static func smooth(_ invocation: Invocation) throws {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let id = interview.id.uuidString
-        let timeout = try timeout(of: invocation)
-        let reply = try change(Agent.Request(kind: .smooth, path: loaded.url.canonicalPath, interview: id), of: loaded.url)
-        var interviews = reply.project?.interviews.filter { $0.id == id } ?? []
-        if invocation.flags.contains("--wait") {
-            interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
-        }
-        try report(interviews, of: loaded.url, json: invocation.json)
-        if let reason = interviews.first?.smoothingFailed {
-            throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
-        }
-        let project = try load(invocation.arguments[0]).project
-        if invocation.flags.contains("--wait"), let now = project.interviews.first(where: { $0.id == interview.id }),
-            try transcript(of: now, in: project).smoothing == nil
-        {
-            throw Failure(code: 1, message: "“\(interview.title)” was not smoothed: its smoothing was stopped.")
-        }
-    }
-
-    private static func setSpeaker(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        let speaker = try speaker(invocation.arguments[2], in: transcript)
-        var color: Int?
-        if let given = invocation.values["--color"] {
-            guard let index = colorNames.firstIndex(of: given.lowercased()) else {
-                throw Failure.usage("--color is \(colorNames.joined(separator: ", ")), not “\(given)”.")
-            }
-            color = index
-        }
-        var interviewer: Bool?
-        if let given = invocation.values["--interviewer"] {
-            guard given == "yes" || given == "no" else { throw Failure.usage("--interviewer is yes or no, not “\(given)”.") }
-            interviewer = given == "yes"
-        }
-        let name = invocation.values["--name"]
-        guard name != nil || color != nil || interviewer != nil else {
-            throw Failure.usage("Give the speaker a --name, a --color, --interviewer, or several.")
-        }
-        try make(.speaker(speaker, name: name, color: color, interviewer: interviewer), of: interview, in: loaded, invocation)
-    }
-
-    private static func assignSpeaker(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        let (words, paragraph) = try words(at: invocation.arguments[2], in: transcript)
-        // A new speaker is the app's to number, when it makes the change.
-        let speaker = try speaker(invocation.arguments[3], in: transcript, new: true)
-        try make(
-            .assign(words, to: speaker < transcript.speakerCount ? speaker : nil, paragraph: paragraph), of: interview, in: loaded,
-            invocation)
-    }
-
-    private static func addLaugh(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        let place = invocation.arguments[2]
-        guard place.first == "w", let word = Int(place.dropFirst()), transcript.words.indices.contains(word),
-            let paragraph = transcript.paragraphs.first(where: { $0.words.contains(word) })
-        else { throw Failure.usage("Laughter goes after a word, such as w24, not “\(place)”.") }
-        // After the word, by its speaker until said otherwise, as the window adds it.
-        let end = transcript.words[word].end
-        let speakers = try laughers(invocation, in: transcript, default: [paragraph.speaker])
-        try make(.laugh(old: nil, new: Transcript.Laugh(start: end, end: end, speakers: speakers)), of: interview, in: loaded, invocation)
-    }
-
-    private static func setLaugh(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        let old = try laugh(invocation.arguments[2], in: transcript)
-        guard invocation.values["--who"] != nil else { throw Failure.usage("Say with --who who laughed.") }
-        var new = old
-        new.speakers = try laughers(invocation, in: transcript, default: old.speakers)
-        try make(.laugh(old: old, new: new), of: interview, in: loaded, invocation)
-    }
-
-    private static func removeLaugh(_ invocation: Invocation) throws {
-        let (loaded, interview, transcript) = try target(invocation)
-        try make(.laugh(old: laugh(invocation.arguments[2], in: transcript), new: nil), of: interview, in: loaded, invocation)
-    }
-
-    private static func changeDictionary(_ invocation: Invocation, adding: Bool) throws {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let terms = invocation.arguments.dropFirst(2).map(Style.term).filter { !$0.isEmpty }
-        let changed = try make(
-            adding ? .dictionary(add: terms, remove: []) : .dictionary(add: [], remove: terms), of: interview, in: loaded, invocation)
-        if adding, !invocation.json, !changed.dryRun, !changed.name.isEmpty {
-            print("The app now looks for the new terms in the recording. Clear matches replace the words; `rigo review list --kind suggestions` lists the likely ones.")
-        }
-    }
-
-    private static func renameInterview(_ invocation: Invocation) throws {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        try make(.title(invocation.arguments[2]), of: interview, in: loaded, invocation)
-    }
-
-    private static func removeInterview(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        try refuseOldTranscript(url)
-        let loaded = try load(url.path)
-        guard loaded.source != "file-unverified" else {
-            throw Failure(
-                code: 4, message: "Nothing was removed: without the app's answer, the saved file may name another interview than its window.")
-        }
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let reply = try change(
-            Agent.Request(
-                kind: .remove, path: url.canonicalPath, interview: interview.id.uuidString, force: invocation.flags.contains("--force")),
-            of: url)
-        if invocation.json {
-            struct Output: Encodable {
-                var schema = 1
-                var removed, title: String
-                var trashed: String?
-                var interviews: [Agent.InterviewStatus]
-            }
-            try printJSON(Output(
-                removed: interview.id.uuidString, title: interview.title, trashed: reply.trashed, interviews: reply.project?.interviews ?? []))
-            return
-        }
-        print("Removed “\(interview.title)”." + (reply.trashed.map { " A copy of its transcript is in the Trash, which the app opens: \($0)" } ?? ""))
-        try report(reply.project?.interviews ?? [], of: url, json: false, failedIsError: false)
-    }
-
-    /// Asks the app about a project its window has open, without starting it: a history lives in the window.
-    private static func askOpen(_ request: Agent.Request) throws -> Agent.Reply {
-        switch ask(request) {
-        case .reply(let reply): return reply
-        case .absent:
-            throw Failure(
-                code: 1,
-                message: "The app is not running, so the interview has no history: a project's window keeps the history of its changes while it is open.")
-        case .unreachable(let reason): throw Failure(code: 4, message: reason)
-        case .failed(let reason): throw Failure(code: 1, message: reason)
-        }
-    }
-
-    private static func history(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
-        let reply = try askOpen(Agent.Request(kind: .history, path: url.canonicalPath, interview: interview.id.uuidString))
-        let steps = reply.history ?? []
-        if invocation.json {
-            struct Output: Encodable {
-                var schema = 1
-                var id, title: String
-                var steps: [Agent.Step]
-            }
-            try printJSON(Output(id: interview.id.uuidString, title: interview.title, steps: steps))
-            return
-        }
-        guard !steps.isEmpty else {
-            print("“\(interview.title)” has not changed since its project opened in the app.")
-            return
-        }
-        print("“\(interview.title)”, the newest change first:")
-        for step in steps {
-            let time = step.date.formatted(date: .omitted, time: .standard)
-            print("- \(time)  \(step.name), by the \(step.actor.rawValue)" + (step.undone ? " (taken back; Edit > Redo makes it again)" : ""))
-        }
-    }
-
-    private static func undo(_ invocation: Invocation) throws {
-        let url = try existingProject(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: load(url.path).project)
-        let reply = try askOpen(Agent.Request(kind: .undo, path: url.canonicalPath, interview: interview.id.uuidString))
-        guard let changed = reply.changed else { throw Failure(code: 1, message: "The app did not say what it took back.") }
-        try report(changed, of: interview, json: invocation.json, undo: true)
-    }
-
-    private static func clip(_ invocation: Invocation) throws {
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let transcript = try transcript(of: interview, in: loaded.project)
-        let address = invocation.arguments[2]
-        let found = try place(address, in: transcript)
-        var context = 0.5
-        if let given = invocation.values["--context"] {
-            guard let seconds = TimeInterval(given), seconds >= 0 else {
-                throw Failure.usage("--context is seconds, such as 2 or 0.5, not “\(given)”.")
-            }
-            context = seconds
-        }
-        let url = URL(fileURLWithPath: (invocation.arguments[3] as NSString).expandingTildeInPath).standardizedFileURL
-        let format: AudioFormatID
-        switch url.pathExtension.lowercased() {
-        case "m4a": format = kAudioFormatMPEG4AAC
-        case "wav": format = kAudioFormatLinearPCM
-        default: throw Failure.usage("A clip is an .m4a or a .wav file, not “\(url.lastPathComponent)”.")
-        }
-        let exists = FileManager.default.fileExists(atPath: url.path)
-        if exists, !invocation.flags.contains("--replace") {
-            throw Failure(code: 1, message: "\(url.path) exists; add --replace to replace it.")
-        }
-        var stale = false
-        guard let bookmark = transcript.recordingBookmark,
-            let recording = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
-            FileManager.default.isReadableFile(atPath: recording.path)
-        else {
-            throw Failure(
-                code: 1,
-                message: "The recording of “\(interview.title)” was moved or deleted. The user finds it with Locate… below its "
-                    + "transcript in the app.")
-        }
-        if exists,
-            let given = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
-            let recorded = try? recording.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier,
-            given.isEqual(recorded)
-        {
-            throw Failure(
-                code: 1, message: "\(url.path) is the recording of “\(interview.title)”; write the clip to another file.")
-        }
-        let start = max(0, found.start - context)
-        var end = found.end + context
-        do {
-            let source = try AVAudioFile(forReading: recording)
-            let rate = source.processingFormat.sampleRate
-            source.framePosition = AVAudioFramePosition(start * rate)
-            let count = AVAudioFrameCount(max(0, AVAudioFramePosition(min(end * rate, Double(source.length))) - source.framePosition))
-            guard count > 0 else {
-                throw Failure.usage("\(address) takes no time in the recording; give --context, such as 1, to hear around it.")
-            }
-            let buffer = AVAudioPCMBuffer(pcmFormat: source.processingFormat, frameCapacity: count)!
-            // AVAudioFile's length is an estimate for AAC and MP3, so reading the last frames can fail.
-            do { try source.read(into: buffer, frameCount: count) } catch { if buffer.frameLength == 0 { throw error } }
-            end = start + Double(buffer.frameLength) / rate
-            // Written beside the file, then put in its place, so a failure leaves a file to replace as it was.
-            let folder = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let written = folder.appending(path: url.lastPathComponent)
-            var settings: [String: Any] = [
-                AVFormatIDKey: format, AVSampleRateKey: rate, AVNumberOfChannelsKey: source.processingFormat.channelCount,
-            ]
-            if format == kAudioFormatLinearPCM {
-                settings[AVLinearPCMBitDepthKey] = 16
-                settings[AVLinearPCMIsFloatKey] = false
-                settings[AVLinearPCMIsBigEndianKey] = false
-            }
-            let file = try AVAudioFile(
-                forWriting: written, settings: settings, commonFormat: source.processingFormat.commonFormat,
-                interleaved: source.processingFormat.isInterleaved)
-            try file.write(from: buffer)
-            file.close()
-            if exists {
-                _ = try FileManager.default.replaceItemAt(url, withItemAt: written)
-            } else {
-                try FileManager.default.moveItem(at: written, to: url)
-            }
-        } catch let failure as Failure {
-            throw failure
-        } catch {
-            throw Failure(code: 1, message: "The clip could not be written: \(error.localizedDescription)")
-        }
-        if invocation.json {
-            struct Output: Encodable {
-                var schema = 1
-                var source, file: String
-                var start, end: TimeInterval
-            }
-            try printJSON(Output(source: loaded.source, file: url.path, start: start, end: end))
-        } else {
-            print("Wrote \(address) of “\(interview.title)”, the recording from " + String(format: "%.1f s to %.1f s", start, end)
-                + ", to \(url.path).")
-        }
-    }
-
-    private static func export(_ invocation: Invocation) throws {
-        // A dash writes text or subtitles to standard output.
-        let destination = invocation.arguments[2]
-        func value<T: RawRepresentable<String> & CaseIterable>(_ option: String, _ fallback: T) throws -> T {
-            guard let given = invocation.values[option] else { return fallback }
-            guard let value = T(rawValue: given) else {
-                throw Failure.usage("\(option) is \(T.allCases.map(\.rawValue).joined(separator: ", ")), not “\(given)”.")
-            }
-            return value
-        }
-        let format = try value("--format", Export.Format.word)
-        if format == .subtitles, invocation.values["--timestamps"] != nil {
-            throw Failure.usage("Subtitles have their own times; leave out --timestamps.")
-        }
-        let timestamps = try value("--timestamps", Export.Timestamps.paragraph)
-        let rules: Export.Rules?
-        switch invocation.values["--rules"] ?? "none" {
-        case "none": rules = nil
-        case "dresing-pehl":
-            guard invocation.values["--timestamps"] == nil else {
-                throw Failure.usage("Dresing & Pehl's rules have no timestamps; leave out --timestamps.")
-            }
-            rules = .dresingPehl(numbers: !invocation.flags.contains("--no-numbers"))
-        case "kuckartz": rules = .kuckartz(times: timestamps != .none)
-        case let given: throw Failure.usage("--rules is none, dresing-pehl or kuckartz, not “\(given)”.")
-        }
-        if format == .subtitles, rules != nil {
-            throw Failure.usage("Subtitles follow no transcription rules; leave out --rules.")
-        }
-        if invocation.flags.contains("--no-numbers"), rules != .dresingPehl(numbers: false) {
-            throw Failure.usage("--no-numbers is for --rules dresing-pehl.")
-        }
-        let loaded = try load(invocation.arguments[0])
-        let interview = try interview(invocation.arguments[1], in: loaded.project)
-        let transcript = try transcript(of: interview, in: loaded.project)
-        let data = try ExportSheet.data(of: transcript, as: format, timestamps: timestamps, rules: rules)
-        if destination == "-" {
-            guard format != .word else { throw Failure.usage("A Word file cannot go to standard output; give a file.") }
-            FileHandle.standardOutput.write(data)
-            return
-        }
-        let url = URL(fileURLWithPath: (destination as NSString).expandingTildeInPath).standardizedFileURL
-        if FileManager.default.fileExists(atPath: url.path), !invocation.flags.contains("--replace") {
-            throw Failure(code: 1, message: "\(url.path) exists; add --replace to replace it.")
-        }
-        do {
-            try data.write(to: url, options: invocation.flags.contains("--replace") ? .atomic : .withoutOverwriting)
-        } catch {
-            throw Failure(code: 1, message: "\(url.path) could not be written: \(error.localizedDescription)")
-        }
-        if invocation.json {
-            struct Output: Encodable {
-                var schema = 1
-                var source, file, format: String
-            }
-            try printJSON(Output(source: loaded.source, file: url.path, format: format.rawValue))
-        } else {
-            print("Exported “\(interview.title)” to \(url.path).")
-        }
-    }
-}
-
-extension Array {
-    fileprivate var nonEmpty: Self? { isEmpty ? nil : self }
 }

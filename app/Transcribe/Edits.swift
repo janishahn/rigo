@@ -1,11 +1,6 @@
 import AppKit
 import TranscribeKit
 
-/// Who made a change. Undo names an agent's changes as theirs; the transcript does not record it.
-enum Actor: String, Codable, Sendable {
-    case user, agent
-}
-
 extension Change {
     /// What the change is called in the Edit menu. In German a noun, as macOS composes „%@ widerrufen“: where the
     /// English name is also a button's or menu item's, it has a key of its own.
@@ -99,87 +94,62 @@ extension NSSpellChecker {
 
 /// Each interview's changes, in order, for undo and redo: one history per interview, which the window's Edit menu and
 /// `rigo undo` take back from the newest, whoever made them.
+extension EditHistory.Entry {
+    var title: String {
+        actor == .agent ? String(localized: "\(name) (Agent)") : name
+    }
+}
+
 @MainActor @Observable
 final class Edits {
-    struct Entry {
-        let name: String
-        let actor: Actor
-        let date: Date
-        let before: InterviewState
-        var after: InterviewState
-        /// The paragraph (its first word) the user is typing in, while typing there adds to this entry.
-        var typing: Int?
+    typealias Entry = EditHistory.Entry
+    typealias History = EditHistory.History
+    typealias Origin = EditHistory.Origin
 
-        /// The name in the Edit menu.
-        var title: String {
-            actor == .agent ? String(localized: "\(name) (Agent)") : name
-        }
-    }
-
-    struct History {
-        var done: [Entry] = []
-        var undone: [Entry] = []
-    }
-
-    /// Where the last change that did not come from typing came from, so its window shows it.
-    enum Origin {
-        case window, agent, undo, redo
-    }
-
+    @ObservationIgnored private var store = EditHistory()
     private(set) var histories: [UUID: History] = [:]
-    @ObservationIgnored private(set) var last: (id: UUID, origin: Origin, count: Int)?
-    @ObservationIgnored private var count = 0
-    /// Undo goes back this far.
-    private static let limit = 500
+    @ObservationIgnored var last: (id: UUID, origin: Origin, count: Int)? {
+        store.last.map { ($0.id, $0.origin, $0.count) }
+    }
 
     nonisolated init() {}
 
     func record(_ entry: Entry, of id: UUID, from origin: Origin) {
-        var history = histories[id] ?? History()
-        history.undone = []
-        if let typing = entry.typing, let top = history.done.last, top.typing == typing {
-            history.done[history.done.count - 1].after = entry.after
-        } else {
-            if !history.done.isEmpty { history.done[history.done.count - 1].typing = nil }
-            history.done.append(entry)
-            if history.done.count > Self.limit { history.done.removeFirst() }
-        }
-        histories[id] = history
-        if entry.typing == nil { moved(id, origin) }
+        store.record(entry, of: id, from: origin)
+        histories = store.histories
     }
 
-    /// Ends the typing that adds to the newest entry: the caret moved, or something else changed the interview.
     func closeTyping(_ id: UUID) {
-        guard let count = histories[id]?.done.count, count > 0, histories[id]!.done[count - 1].typing != nil else { return }
-        histories[id]!.done[count - 1].typing = nil
+        guard store.histories[id]?.done.last?.typing != nil else { return }
+        store.closeTyping(id)
+        histories = store.histories
     }
 
     func takeUndo(_ id: UUID) -> Entry? {
-        histories[id]?.done.popLast()
+        guard let entry = store.takeUndo(id) else { return nil }
+        histories = store.histories
+        return entry
     }
 
     func takeRedo(_ id: UUID) -> Entry? {
-        histories[id]?.undone.popLast()
+        guard let entry = store.takeRedo(id) else { return nil }
+        histories = store.histories
+        return entry
     }
 
     func undid(_ entry: Entry, of id: UUID) {
-        var entry = entry
-        entry.typing = nil
-        histories[id, default: History()].undone.append(entry)
-        moved(id, .undo)
+        store.undid(entry, of: id)
+        histories = store.histories
     }
 
     func redid(_ entry: Entry, of id: UUID) {
-        histories[id, default: History()].done.append(entry)
-        moved(id, .redo)
+        store.redid(entry, of: id)
+        histories = store.histories
     }
 
     func forget(_ id: UUID) {
-        histories[id] = nil
-    }
-
-    private func moved(_ id: UUID, _ origin: Origin) {
-        count += 1
-        last = (id, origin, count)
+        guard store.histories[id] != nil else { return }
+        store.forget(id)
+        histories = store.histories
     }
 }
