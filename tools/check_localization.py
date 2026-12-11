@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import re
 from collections import Counter
@@ -73,13 +75,14 @@ def _check_unit(
 
 
 def _check_substitutions(path: Path, key: str, en_subs: dict[str, Any], de_subs: dict[str, Any]) -> None:
-    for name, en_sub in en_subs.items():
+    for name in sorted(set(en_subs) | set(de_subs)):
         if name not in de_subs:
             raise ValueError(f"{path.relative_to(ROOT)}: missing German substitution {name!r} for {key!r}")
+        en_sub = en_subs.get(name, {})
         de_plural = de_subs[name].get("variations", {}).get("plural", {})
         en_plural = en_sub.get("variations", {}).get("plural", {})
         for form in ("one", "other"):
-            source = en_plural.get(form, {}).get("stringUnit", {}).get("value", "")
+            source = en_plural.get(form, {}).get("stringUnit", {}).get("value", "%arg")
             unit = de_plural.get(form, {}).get("stringUnit")
             _check_unit(path, key, source, unit, f"substitution.{name}.{form}", allow_omitted=(form == "one"))
 
@@ -101,8 +104,8 @@ def _check_catalog(path: Path) -> None:
             raise ValueError(f"{path.relative_to(ROOT)}: missing German translation for {key!r}")
         en_subs = en.get("substitutions")
         de_subs = de.get("substitutions")
-        if en_subs:
-            _check_substitutions(path, key, en_subs, de_subs or {})
+        if en_subs or de_subs:
+            _check_substitutions(path, key, en_subs or {}, de_subs or {})
         if "variations" in de:
             de_plural = de["variations"].get("plural", {})
             en_plural = en.get("variations", {}).get("plural", {})

@@ -330,6 +330,8 @@ final class OpenProjects {
             opening.remove(path)
             return .failed(Agent.Failure(message: failure))
         }
+        let semaphore = DispatchSemaphore(value: 0)
+        waiters[path, default: []].append(semaphore)
         if opening.insert(path).inserted {
             NSDocumentController.shared.openDocument(withContentsOf: URL(fileURLWithPath: path), display: true) { _, _, error in
                 guard let error else { return }
@@ -345,8 +347,12 @@ final class OpenProjects {
                 }
             }
         }
-        let semaphore = DispatchSemaphore(value: 0)
-        waiters[path, default: []].append(semaphore)
+        if let window = window(of: path) {
+            opening.remove(path)
+            wakeWaiters(for: path)
+            if shows, window.transcriber.windowClosed { window.show() }
+            return .open(status(of: window))
+        }
         return .waiting(semaphore)
     }
 

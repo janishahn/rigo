@@ -236,8 +236,8 @@ public struct Transcript: Codable, Sendable, Equatable {
         recordingBookmark = try c.decodeIfPresent(Data.self, forKey: .recordingBookmark)
         duration = try c.decode(TimeInterval.self, forKey: .duration)
         words = try c.decode([Word].self, forKey: .words)
-        guard words.allSatisfy({ $0.speaker >= 0 }) else {
-            throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "negative speaker index")
+        guard words.allSatisfy({ (0..<1024).contains($0.speaker) }) else {
+            throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "invalid speaker index")
         }
         turns = try c.decode([Turn].self, forKey: .turns)
         speakerNames = try c.decodeIfPresent([String?].self, forKey: .speakerNames) ?? []
@@ -570,16 +570,20 @@ public struct Transcript: Codable, Sendable, Equatable {
     }
 
     var hasValidIndices: Bool {
-        words.allSatisfy { $0.speaker >= 0 }
-            && turns.allSatisfy { $0.speaker >= 0 }
+        let validSpeaker = 0..<1024
+        return words.allSatisfy { validSpeaker.contains($0.speaker) }
+            && turns.allSatisfy { validSpeaker.contains($0.speaker) }
             && edits.allSatisfy { $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count }
-            && matches.allSatisfy { $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count }
+            && matches.allSatisfy { !$0.words.isEmpty && $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count }
             && speakerChanges.allSatisfy {
-                $0.speaker >= 0 && !$0.words.isEmpty && $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count
+                validSpeaker.contains($0.speaker) && !$0.words.isEmpty && $0.words.lowerBound >= 0
+                    && $0.words.upperBound <= words.count
             }
             && speakerColors.allSatisfy { $0.map { (0..<6).contains($0) } ?? true }
-            && (smoothing?.changes.allSatisfy { $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count } ?? true)
+            && (smoothing?.changes.allSatisfy {
+                !$0.words.isEmpty && $0.words.lowerBound >= 0 && $0.words.upperBound <= words.count
+            } ?? true)
             && (cleanup?.keys.allSatisfy { $0 >= 0 && $0 < words.count } ?? true)
-            && (laughs?.allSatisfy { $0.speakers.allSatisfy { $0 >= 0 } } ?? true)
+            && (laughs?.allSatisfy { $0.speakers.allSatisfy { validSpeaker.contains($0) } } ?? true)
     }
 }

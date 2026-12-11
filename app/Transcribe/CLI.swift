@@ -398,6 +398,13 @@ enum CLI {
             file = FileWrapper(regularFileWithContents: try Data(contentsOf: url))
         } else {
             let index = try Data(contentsOf: url.appending(path: "Project.json"))
+            let transcriptsURL = url.appending(path: "Transcripts")
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: transcriptsURL.path(percentEncoded: false), isDirectory: &isDirectory),
+                !isDirectory.boolValue
+            {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             var transcripts: [String: FileWrapper] = [:]
             for interview in try JSONDecoder().decode(Project.Index.self, from: index).interviews where interview.queued == nil {
                 let name = "\(interview.id.uuidString).transcript"

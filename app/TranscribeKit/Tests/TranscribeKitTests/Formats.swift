@@ -217,6 +217,17 @@ import Testing
         let legacyFile = FileWrapper(regularFileWithContents: legacyNegativeSpeaker)
         #expect(throws: (any Error).self) { _ = try Project(file: legacyFile, isTranscript: true) }
 
+        let legacyHugeSpeaker = Data("""
+            {"recording":"a.wav","duration":1,"words":[{"text":"Hi","start":0,"end":1,"confidence":1,"speaker":999999999}],"turns":[]}
+            """.utf8)
+        let legacyHugeFile = FileWrapper(regularFileWithContents: legacyHugeSpeaker)
+        #expect(throws: (any Error).self) { _ = try Project(file: legacyHugeFile, isTranscript: true) }
+
+        var emptyMatch = try Fixture.first.state().transcript!
+        emptyMatch.matches = [Transcript.Match(words: 0..<0, text: "", term: "Hi", margin: nil, clear: false, source: .dictionary)]
+        let emptyMatchFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(emptyMatch))
+        #expect(throws: (any Error).self) { _ = try Project(file: emptyMatchFile, isTranscript: true) }
+
         var badSpeakerChange = try Fixture.first.state().transcript!
         badSpeakerChange.speakerChanges = [Transcript.SpeakerChange(words: 0..<999, speaker: 0)]
         let badSpeakerChangeFile = FileWrapper(regularFileWithContents: try JSONEncoder().encode(badSpeakerChange))

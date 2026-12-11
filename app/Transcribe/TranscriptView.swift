@@ -753,11 +753,12 @@ struct TranscriptView: NSViewRepresentable {
                         editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
                     }
                 } else {
-                    let snapshot = transcript
+                    let interviewID = id
                     Task { @MainActor [weak self] in
                         await NSSpellChecker.shared.warmWords(of: spellLanguage)
-                        guard let self, !self.showsOriginal, self.transcript == snapshot else { return }
-                        let corrections = snapshot.laterCorrections(since: visit.corrections, in: visit.words, language: spellLanguage)
+                        guard let self, self.id == interviewID, !self.showsOriginal else { return }
+                        let corrections = self.transcript.laterCorrections(
+                            since: visit.corrections, in: visit.words, language: spellLanguage)
                         if !corrections.isEmpty, self.make(.laterCorrections(corrections), showing: .keep) {
                             self.editor.show(notice: String(localized: "Also corrected \(corrections.count) later occurrences"))
                         }

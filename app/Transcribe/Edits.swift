@@ -63,19 +63,28 @@ extension NSSpellChecker {
     @MainActor private static var unresponsiveLanguages: Set<String> = []
 
     @MainActor
+    private func languagesToWarm(for language: String) -> [String] {
+        var list = [language]
+        if language != "en", availableLanguages.contains("en") { list.append("en") }
+        return list
+    }
+
+    @MainActor
     func isReady(for language: String) -> Bool {
-        Self.unresponsiveLanguages.contains(language) || hasLoadedWords(of: language)
+        languagesToWarm(for: language).allSatisfy { Self.unresponsiveLanguages.contains($0) || hasLoadedWords(of: $0) }
     }
 
     @MainActor
     func warmWords(of language: String) async {
-        guard !isReady(for: language) else { return }
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !hasLoadedWords(of: language), ContinuousClock.now < deadline, !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        if !Task.isCancelled, !hasLoadedWords(of: language) {
-            Self.unresponsiveLanguages.insert(language)
+        for lang in languagesToWarm(for: language) {
+            guard !Self.unresponsiveLanguages.contains(lang), !hasLoadedWords(of: lang) else { continue }
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !hasLoadedWords(of: lang), ContinuousClock.now < deadline, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            if !Task.isCancelled, !hasLoadedWords(of: lang) {
+                Self.unresponsiveLanguages.insert(lang)
+            }
         }
     }
 

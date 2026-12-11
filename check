@@ -43,7 +43,7 @@ run tests test_kit
 run swiftlint swiftlint lint --strict --quiet
 run ast-grep sh -c 'ast-grep test --skip-snapshot-tests && ast-grep scan --error'
 run ruff sh -c 'cd bench && uv run --only-group dev ruff check . ../tools'
-run localization python3 tools/check_localization.py
+run localization sh -c 'cd bench && uv run --only-group dev python ../tools/check_localization.py'
 wait
 
 failed=0
