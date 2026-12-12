@@ -273,7 +273,7 @@ struct DictionaryPanel: View {
                             if failure != nil {
                                 VStack(alignment: .leading, spacing: Space.xs) {
                                     label
-                                    Button("Try Again") { transcriber.retry(interview.id) }
+                                    Button("Try Again") { transcriber.retry(term, in: interview.id) }
                                         .controlSize(.small)
                                 }
                                 Spacer()

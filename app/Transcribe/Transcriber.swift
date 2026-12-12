@@ -134,6 +134,11 @@ final class Transcriber {
         start()
     }
 
+    func retry(_ term: String, in id: UUID) {
+        dictionaryFailures[id]?[term] = nil
+        start()
+    }
+
     func dismissFinished(_ id: UUID) {
         finished.remove(id)
     }
@@ -243,7 +248,10 @@ final class Transcriber {
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
             guard !Task.isCancelled else { return }
-            for term in terms { dictionaryFailures[id, default: [:]][term] = .search(error.localizedDescription) }
+            let dictionary = document.dictionary(of: id)
+            for term in terms where dictionary.contains(term) {
+                dictionaryFailures[id, default: [:]][term] = .search(error.localizedDescription)
+            }
         }
     }
 
