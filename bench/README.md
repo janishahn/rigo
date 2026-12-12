@@ -42,12 +42,13 @@ uv run bench-review score results/laughs     # after filling in ratings.csv
 ```
 
 **Editing.** Transcribe one excerpt per corpus from `de-public-sample` in a fresh Rigo project (23 minutes of
-audio with the default seed). Record the build and settings separately. For a comparison, give the reviewer projects
+audio with the default seed). Before timing, export the finished draft with speaker names and timestamps for scoring
+in step 2. Record the build and settings separately. For a comparison, give the reviewer projects
 with neutral names, alternate which build goes first and have each person edit each recording only once.
 
 1. Time the work from opening the finished transcript through exporting a readable, accurate transcript. Include
    replay and corrections. Exclude transcription, breaks and scoring. Enter whole seconds in `edit_seconds`.
-2. Compare the untouched draft with the audio. Count passages that change the meaning in `meaning_errors` and runs of
+2. Compare the saved draft export with the audio. Count passages that change the meaning in `meaning_errors` and runs of
    words given to the wrong speaker in `speaker_errors`. Count a continuous mistake once. Ignore stylistic differences.
 3. Check the first complete sentence starting after each of the one-third and two-thirds points of the audio
    against the export. Enter 0, 1 or 2 in `correct_quotes`. A quote must preserve meaning and speaker.

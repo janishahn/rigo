@@ -45,7 +45,7 @@ final class Transcriber {
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
     private(set) var finished: Set<UUID> = []
-    private(set) var dictionaryFailures: [UUID: DictionaryFailure] = [:]
+    private(set) var dictionaryFailures: [UUID: [String: DictionaryFailure]] = [:]
     private var unheard: Set<UUID> = []
     private(set) var toSmooth: [UUID] = []
     private(set) var smoothingFailures: [UUID: String] = [:]
@@ -97,7 +97,10 @@ final class Transcriber {
     }
 
     func dictionaryChanged() {
-        dictionaryFailures = [:]
+        for (id, failed) in dictionaryFailures {
+            let terms = document?.dictionary(of: id) ?? []
+            dictionaryFailures[id] = failed.filter { terms.contains($0.key) }
+        }
         start()
     }
 
@@ -109,6 +112,7 @@ final class Transcriber {
     func remove(_ id: UUID) {
         if current?.id == id { current?.task.cancel() }
         failures[id] = nil
+        dictionaryFailures[id] = nil
         document?.remove(id, undoManager: undoManager)
     }
 
@@ -140,9 +144,10 @@ final class Transcriber {
 
     private func nextCheck() -> (UUID, [String])? {
         guard let project = document?.project else { return nil }
-        for interview in project.interviews.reversed() where dictionaryFailures[interview.id] == nil {
+        for interview in project.interviews.reversed() {
             guard let transcript = project.transcripts[interview.id] else { continue }
-            let terms = interview.dictionary.filter { !transcript.judgedTerms.contains($0) }
+            let failed = dictionaryFailures[interview.id]
+            let terms = interview.dictionary.filter { failed?[$0] == nil && !transcript.judgedTerms.contains($0) }
             if !terms.isEmpty { return (interview.id, terms) }
         }
         return nil
@@ -217,7 +222,7 @@ final class Transcriber {
             let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
             FileManager.default.isReadableFile(atPath: url.path)
         else {
-            dictionaryFailures[id] = .missingRecording
+            for term in terms { dictionaryFailures[id, default: [:]][term] = .missingRecording }
             return
         }
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Checking a recording")
@@ -237,7 +242,8 @@ final class Transcriber {
             guard !Task.isCancelled else { return }
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
-            if !Task.isCancelled { dictionaryFailures[id] = .search(error.localizedDescription) }
+            guard !Task.isCancelled else { return }
+            for term in terms { dictionaryFailures[id, default: [:]][term] = .search(error.localizedDescription) }
         }
     }
 

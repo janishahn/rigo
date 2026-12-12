@@ -12,8 +12,8 @@ then only the recognizer for the detected language. The first transcription need
 1.2 GB with Nano, or 910 MB with Parakeet and its word-checking model. German cleanup adds 580 MB. Smoothing
 downloads another 5.2 GB the first time you request it. Each comes under its own
 licence: Cohere Transcribe 2 under Apache 2.0, Whisper under MIT, Parakeet Ultra under CC BY 4.0, Nemotron 3 under the
-OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The model for
-word checking and the cleanup model download as needed while the recognizer runs. The app keeps them, and its other data, in
+OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The word-checking
+model downloads while Parakeet runs. German cleanup can download once recognition finishes. The app keeps its data in
 `~/Library/Application Support/Rigo` (except the Nemotron speaker model, which FluidAudio keeps in
 `~/Library/Application Support/FluidAudio/Models`); at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and

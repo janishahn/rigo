@@ -243,7 +243,7 @@ struct DictionaryPanel: View {
                         HStack {
                             let (toCheck, corrected) = transcript.map { Self.counts(term, in: $0, items: items) } ?? (0, 0)
                             let checked = transcript?.judgedTerms.contains(term) == true
-                            let failure = checked ? nil : transcriber.dictionaryFailures[interview.id]
+                            let failure = checked ? nil : transcriber.dictionaryFailures[interview.id]?[term]
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(term).lineLimit(1).truncationMode(.middle)
                                 Group {

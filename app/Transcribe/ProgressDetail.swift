@@ -8,7 +8,6 @@ struct ProgressDetail: View {
     let transcriber: Transcriber
     let remove: () -> Void
     let locate: () -> Void
-    @State private var downloads = false
     @State private var cleanup: Bool?
     @State private var levels: [Float]?
     @State private var drawn: (spans: [SpeakerSpan], marks: [(time: TimeInterval, kind: Mark.Kind)])?
@@ -42,11 +41,8 @@ struct ProgressDetail: View {
                     }
                     .foregroundStyle(.secondary)
                     .padding(.top, Space.xxs)
-                    .padding(.bottom, Space.xxl)
-                    if downloads {
-                        downloadLine
-                            .padding(.bottom, Space.m)
-                    }
+                    downloadLine
+                        .padding(.vertical, Space.m)
                     TimelineView(.periodic(from: .now, by: 1)) { _ in
                         VStack(alignment: .leading, spacing: 0) {
                             VStack(alignment: .leading, spacing: Space.s) {
@@ -87,16 +83,10 @@ struct ProgressDetail: View {
         .onChange(of: job?.stage, initial: true) { _, stage in
             guard let job else { return }
             cleanup = job.cleanup
-            if stage == .preparing, job.draft == nil {
-                drawn = nil
-                downloads = downloads || Self.missingModels(cleanup: job.cleanup)
-            }
+            if stage == .preparing, job.draft == nil { drawn = nil }
         }
         .onChange(of: job?.draft != nil, initial: true) { _, drafted in
             if drafted, let draft = job?.draft { draw(draft) }
-        }
-        .onChange(of: job?.download != nil) { _, downloading in
-            if downloading { downloads = true }
         }
         .onChange(of: finished) { _, finished in
             if finished, drawn == nil, let transcript { draw(transcript) }
@@ -104,7 +94,6 @@ struct ProgressDetail: View {
         .task(id: interview.id) {
             cleanup = job?.cleanup
             if let transcript, transcriber.finished.contains(interview.id) { draw(transcript) }
-            downloads = interview.queued != nil && (job?.download != nil || Self.missingModels(cleanup: cleanup ?? Transcriber.cleanup))
         }
         .task(id: interview.queued?.bookmark) {
             guard interview.queued != nil || levels == nil else { return }
@@ -122,11 +111,6 @@ struct ProgressDetail: View {
     private var job: Transcriber.Job? { transcriber.job(interview.id) }
     private var failure: Transcriber.Failure? { transcriber.failures[interview.id] }
     private var finished: Bool { transcriber.finished.contains(interview.id) }
-
-    static func missingModels(cleanup: Bool) -> Bool {
-        !Pipeline.languageIsDownloaded || !Pipeline.speakerModelIsDownloaded
-            || (!Pipeline.speechModelIsDownloaded && !Pipeline.parakeetIsDownloaded) || cleanup && !Pipeline.cleanupIsDownloaded
-    }
 
     private func draw(_ transcript: Transcript) {
         var transcript = transcript
@@ -176,6 +160,7 @@ struct ProgressDetail: View {
         }
         .opacity(download == nil ? 0 : 1)
         .accessibilityElement(children: .combine)
+        .accessibilityHidden(download == nil)
     }
 
     private var steps: [Step] {
