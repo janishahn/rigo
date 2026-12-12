@@ -12,8 +12,8 @@ were misheard: Rigo underlines them and plays each one in context so you can acc
 transcripts are cleaned up for reading: fillers, repeated words and restarted sentences are left out, while Show
 Original Transcript brings back every spoken word.
 
-![A Rigo project window: the sidebar lists the project's interviews, the transcript shows each turn with its speaker
-and time, and the player at the bottom draws the recording's waveform.](docs/screenshot.png)
+![Rigo shows four interviews in the sidebar. In the German transcript, each turn has a speaker and timestamp.
+Playback highlights “Perspektive” at 0:30 above the colour-coded waveform.](docs/screenshot.png)
 
 An interview from Christian Günther and Nadine Cremer's appendix to "Virtual Reality in Gedenkstätten"
 ([Zenodo](https://zenodo.org/records/11081324), CC BY 4.0), as Rigo transcribed it.
