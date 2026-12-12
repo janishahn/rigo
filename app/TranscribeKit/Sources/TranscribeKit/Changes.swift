@@ -172,33 +172,15 @@ extension InterviewState {
     private static func merge(_ base: String, now: String, back: String) -> String {
         let a = spacedWords(base).map(\.word), b = spacedWords(back)
         var c = spacedWords(now)
-        let later = hunks(a, c.map(\.word))
+        let later = wordChanges(a, c.map(\.word))
         let clash = { (x: Range<Int>, y: Range<Int>) in
             x.isEmpty && y.isEmpty ? x == y : x.lowerBound < y.upperBound && y.lowerBound < x.upperBound
         }
-        for undo in hunks(a, b.map(\.word)).reversed() where !later.contains(where: { clash($0.x, undo.x) }) {
+        for undo in wordChanges(a, b.map(\.word)).reversed() where !later.contains(where: { clash($0.x, undo.x) }) {
             let shift = later.filter { $0.x.upperBound <= undo.x.lowerBound }.reduce(0) { $0 + $1.y.count - $1.x.count }
             c.replaceSubrange(undo.x.lowerBound + shift..<undo.x.upperBound + shift, with: b[undo.y])
         }
         return joined(c)
-    }
-
-    private static func hunks(_ x: [Substring], _ y: [Substring]) -> [(x: Range<Int>, y: Range<Int>)] {
-        var removed = Set<Int>(), inserted = Set<Int>()
-        for change in y.difference(from: x) {
-            switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, _, _): inserted.insert(offset)
-            }
-        }
-        var out: [(x: Range<Int>, y: Range<Int>)] = [], i = 0, j = 0
-        while i < x.count || j < y.count {
-            let (i0, j0) = (i, j)
-            while removed.contains(i) { i += 1 }
-            while inserted.contains(j) { j += 1 }
-            if i > i0 || j > j0 { out.append((i0..<i, j0..<j)) } else { (i, j) = (i + 1, j + 1) }
-        }
-        return out
     }
 
     private static func difference<T: Equatable>(_ a: [T], _ b: [T]) -> [T] {
@@ -217,6 +199,24 @@ extension InterviewState {
         }
         return out + went
     }
+}
+
+func wordChanges<Word: Equatable>(_ x: [Word], _ y: [Word]) -> [(x: Range<Int>, y: Range<Int>)] {
+    var removed = Set<Int>(), inserted = Set<Int>()
+    for change in y.difference(from: x) {
+        switch change {
+        case .remove(let offset, _, _): removed.insert(offset)
+        case .insert(let offset, _, _): inserted.insert(offset)
+        }
+    }
+    var out: [(x: Range<Int>, y: Range<Int>)] = [], i = 0, j = 0
+    while i < x.count || j < y.count {
+        let (i0, j0) = (i, j)
+        while removed.contains(i) { i += 1 }
+        while inserted.contains(j) { j += 1 }
+        if i > i0 || j > j0 { out.append((i0..<i, j0..<j)) } else { (i, j) = (i + 1, j + 1) }
+    }
+    return out
 }
 
 private func spacedWords(_ text: String) -> [(space: Substring, word: Substring)] {
@@ -339,13 +339,22 @@ extension Transcript {
             while i < current.endIndex, !current[i].isWhitespace { i = current.index(after: i) }
             runs.append(start..<i)
         }
-        let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        var span = runs[range.lowerBound].lowerBound..<runs[range.upperBound - 1].upperBound
-        if words.isEmpty {
-            if range.upperBound < runs.count {
-                span = span.lowerBound..<runs[range.upperBound].lowerBound
-            } else if range.lowerBound > 0 {
-                span = runs[range.lowerBound - 1].upperBound..<span.upperBound
+        var words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        var span: Range<String.Index>
+        if range.isEmpty {
+            let i = range.lowerBound
+            let start = i > 0 ? runs[i - 1].upperBound : current.startIndex
+            let end = i < runs.count ? runs[i].lowerBound : current.endIndex
+            span = start..<end
+            words = (i > 0 ? " " : "") + words + (i < runs.count ? " " : "")
+        } else {
+            span = runs[range.lowerBound].lowerBound..<runs[range.upperBound - 1].upperBound
+            if words.isEmpty {
+                if range.upperBound < runs.count {
+                    span = span.lowerBound..<runs[range.upperBound].lowerBound
+                } else if range.lowerBound > 0 {
+                    span = runs[range.lowerBound - 1].upperBound..<span.upperBound
+                }
             }
         }
         current.replaceSubrange(span, with: words)
@@ -388,10 +397,7 @@ extension Transcript {
             return
         }
         guard let (paragraph, mark, tokens) = mark(at: address) else {
-            let numbered = paragraphs.flatMap { paragraph in
-                let tokens = tokens(of: paragraph)
-                return marks(in: paragraph, tokens: tokens).map { self.address(of: $0, in: paragraph, tokens: tokens) }
-            }.filter { $0.hasPrefix(address + ".") }
+            let numbered = paragraphs.flatMap { marked($0).marks.map(\.address) }.filter { $0.hasPrefix(address + ".") }
             throw Refusal(message: numbered.isEmpty
                 ? "There is no mark \(address) any more; `rigo review list` lists the marks now."
                 : "\(numbered.count) corrections are on \(address) now: \(numbered.joined(separator: ", ")). Give one of these.")
@@ -403,10 +409,9 @@ extension Transcript {
         case (.dismiss, .suggestion(let m)):
             matches[m].state = .dismissed
         case (.revert, .correction(let original, _)):
-            let recognized = tokens[mark.tokens.lowerBound].recognized
             let text = tokens[mark.tokens].map(\.word.text).joined(separator: " ")
             try replace(tokens: mark.tokens, of: paragraph, with: original)
-            for i in matches.indices where matches[i].words == recognized && matches[i].text == text {
+            for i in matches.indices where matches[i].words == mark.recognized && matches[i].text == text {
                 matches[i].state = .dismissed
             }
         default:
@@ -531,8 +536,8 @@ extension Transcript {
     public func mark(at address: String) -> (paragraph: Paragraph, mark: Mark, tokens: [Token])? {
         guard let word = Int(address.drop { !$0.isNumber }.prefix { $0.isNumber }) else { return nil }
         for paragraph in paragraphs where paragraph.words.contains(word) {
-            let tokens = tokens(of: paragraph)
-            if let mark = marks(in: paragraph, tokens: tokens).first(where: { self.address(of: $0, in: paragraph, tokens: tokens) == address }) {
+            let (tokens, marks) = marked(paragraph)
+            if let mark = marks.first(where: { $0.address == address }) {
                 return (paragraph, mark, tokens)
             }
         }
@@ -551,26 +556,6 @@ extension Transcript {
 extension Transcript {
     public static func address(of paragraph: Paragraph) -> String {
         "p\(paragraph.words.lowerBound)-\(paragraph.words.upperBound - 1)"
-    }
-
-    public func address(of mark: Mark, in paragraph: Paragraph, tokens: [Token]) -> String {
-        let span = Self.span
-        switch mark.kind {
-        case .smoothed(let change): return "r" + span(smoothing!.changes[change].words)
-        case .suggestion(let match): return "s" + span(matches[match].words)
-        case .correction:
-            let name = { (replaced: Range<Int>) in
-                if !replaced.isEmpty { return "c" + span(replaced) }
-                return replaced.lowerBound > paragraph.words.lowerBound ? "c\(replaced.lowerBound - 1)+" : "c+\(replaced.lowerBound)"
-            }
-            let named = name(tokens[mark.tokens.lowerBound].recognized)
-            let same = tokens.indices.filter { j in
-                tokens[j].changed && (j == 0 || !tokens[j - 1].changed || tokens[j - 1].recognized != tokens[j].recognized)
-                    && name(tokens[j].recognized) == named
-            }
-            guard same.count > 1, let n = same.firstIndex(of: mark.tokens.lowerBound) else { return named }
-            return named + ".\(n + 1)"
-        }
     }
 
     static func span(_ words: Range<Int>) -> String {

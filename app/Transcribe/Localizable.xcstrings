@@ -424,52 +424,28 @@
         }
       }
     },
-    "Revert All %lld Smoothing Changes": {
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Glättung zurücknehmen"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Alle %lld Glättungen zurücknehmen"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Revert the Smoothing Change"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Revert All %lld Smoothing Changes"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Revert All Smoothing": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
+            "value": "Alle Glättungen zurücknehmen"
+          }
+        }
+      }
+    },
+    "Revert All Smoothing (undo name)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Rücknahme aller Glättungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert All Smoothing"
           }
         }
       }
@@ -504,16 +480,6 @@
         }
       }
     },
-    "Smooth the wording with a language model": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Formulierungen mit einem Sprachmodell glätten"
-          }
-        }
-      }
-    },
     "Smoothed": {
       "localizations": {
         "de": {
@@ -530,16 +496,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glätten"
-          }
-        }
-      }
-    },
-    "Smoothing (%lld)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glättungen (%lld)"
           }
         }
       }
@@ -664,12 +620,12 @@
         }
       }
     },
-    "To Check (%lld)": {
+    "Changes (%lld)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zu prüfen (%lld)"
+            "value": "Änderungen (%lld)"
           }
         }
       }
@@ -934,12 +890,12 @@
         }
       }
     },
-    "Corrections (%lld)": {
+    "Deleted": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Korrekturen (%lld)"
+            "value": "Gelöscht"
           }
         }
       }
@@ -1094,12 +1050,42 @@
         }
       }
     },
-    "Downloading speech models": {
+    "Downloading language detection": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download der Sprachmodelle"
+            "value": "Download zur Sprachbestimmung"
+          }
+        }
+      }
+    },
+    "Downloading the speaker model": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download der Personenerkennung"
+          }
+        }
+      }
+    },
+    "Downloading the speech model": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download des Sprachmodells"
+          }
+        }
+      }
+    },
+    "Downloading the word-checking model": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download des Modells zur Wortprüfung"
           }
         }
       }
@@ -1150,6 +1136,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle"
+          }
+        }
+      }
+    },
+    "Export Edited Transcript": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitetes Transkript exportieren"
+          }
+        }
+      }
+    },
+    "Export Edited Transcripts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitete Transkripte exportieren"
           }
         }
       }
@@ -1577,12 +1583,32 @@
         }
       }
     },
-    "Nothing left to check.": {
+    "No suggestions.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nichts mehr zu prüfen."
+            "value": "Keine Vorschläge."
+          }
+        }
+      }
+    },
+    "No changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Änderungen."
+          }
+        }
+      }
+    },
+    "Search failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche fehlgeschlagen"
           }
         }
       }
@@ -2043,52 +2069,28 @@
         }
       }
     },
-    "Revert All Corrections": {
+    "Revert All Corrections (undo name)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Rücknahme aller Korrekturen"
           }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revert All Corrections"
+          }
         }
       }
     },
-    "Revert All %lld Corrections": {
+    "Revert All Corrections": {
       "localizations": {
         "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Korrektur zurücknehmen"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Alle %lld Korrekturen zurücknehmen"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Revert the Correction"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Revert All %lld Corrections"
-                }
-              }
-            }
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Korrekturen zurücknehmen"
           }
         }
       }
@@ -2196,12 +2198,12 @@
         }
       }
     },
-    "Show Original Transcript": {
+    "Compare with Original Transcript": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ursprüngliches Transkript zeigen"
+            "value": "Mit ursprünglichem Transkript vergleichen"
           }
         }
       }
@@ -2372,16 +2374,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitmarken"
-          }
-        }
-      }
-    },
-    "Transcribed, but couldn’t be smoothed.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transkribiert, aber nicht geglättet."
           }
         }
       }
@@ -2866,12 +2858,12 @@
         }
       }
     },
-    "Downloads %@ and takes about %@ per hour of recording. Works only on German transcripts and can change the meaning.": {
+    "Smoothing takes about %@ per hour of recording and can change the meaning.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lädt %@ herunter und braucht etwa %@ pro Stunde Aufnahme. Wirkt nur auf deutsche Transkripte und kann den Sinn ändern."
+            "value": "Das Glätten dauert etwa %@ pro Stunde Aufnahme und kann den Sinn verändern."
           }
         }
       }

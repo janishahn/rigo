@@ -25,6 +25,8 @@ public enum Pipeline {
 
     public struct Download: Sendable, Equatable {
         public enum Model: Sendable {
+            case language
+            case speakers
             case speech
             case parakeet
             case judge
@@ -103,29 +105,27 @@ public enum Pipeline {
         let recording = { @Sendable in
             try await withTaskCancellationHandler { try await reading.value } onCancel: { reading.cancel() }
         }
-        let speakerModels = try await speechModels(report: report)
+        try await prepare(.language, as: .language, report: report)
+        let speakerModels = try await prepareSpeakers(report: report)
         stage(.preparing)
         async let speakers = speakerTurns(recording, models: speakerModels, progress: reportSpeakers)
         async let laughs = try? Laughter.laughs(in: audio)
         let spoken = try await SpokenLanguage.language(of: recording())
-        let language = Engine.languages.contains(spoken) ? spoken : nil
-        let asrModels =
-            language == nil
-            ? try await speechModels(downloadShare: 1) { report(.download(Download(model: .parakeet, fraction: $0))) } : nil
-        if language == nil { report(.download(nil)) }
+        let recognizer: Recognizer = Engine.languages.contains(spoken) ? .cohere : .parakeet
+        try await prepareSpeech(recognizer, report: report)
         let judgeDownload =
-            language == nil ? downloads.add(laterDownload(.judge, after: nil, needed: false, report: report)) : nil
+            recognizer == .parakeet ? downloads.add(laterDownload(.judge, after: nil, needed: false, report: report)) : nil
         async let judge: (model: JudgeModel, tokenizer: SentencePiece)? =
-            language == nil ? try await judgeFiles(after: judgeDownload) : nil
+            recognizer == .parakeet ? try await judgeFiles(after: judgeDownload) : nil
 
         var recognized: [Transcript.Word], windowEnds: [Double], duration: Double
         var engine: Engine?, cohereWindows: [Engine.Window] = []
         let parakeetWindows = Judge.Windows()
-        if let language {
+        if recognizer == .cohere {
             let samples = try await recording()
             let loaded = try await cohereEngine()
             let result = try await loaded.transcribe(
-                samples, language: language, mode: .verbatim, keepingEncoderOutput: true
+                samples, language: spoken, mode: .verbatim, keepingEncoderOutput: true
             ) { stage(.transcribing($0)) }
             loaded.releaseEncoder()
             recognized = result.words.map {
@@ -135,7 +135,7 @@ public enum Pipeline {
             duration = Double(samples.count) / 16000
             (engine, cohereWindows) = (loaded, result.windows)
         } else {
-            let result = try await recognize(audio, models: asrModels!, encoderOutput: parakeetWindows, stage: stage)
+            let result = try await recognize(audio, encoderOutput: parakeetWindows, stage: stage)
             recognized = words(result.tokenTimings ?? []).map {
                 Transcript.Word(text: $0.text, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: 0)
             }
@@ -154,8 +154,7 @@ public enum Pipeline {
 
         let (turns, probabilities, speakerCount) = try await speakers
         let assigned = Self.speakers(
-            of: recognized, probabilities: probabilities, speakers: speakerCount,
-            recognizer: language == nil ? .parakeet : .cohere)
+            of: recognized, probabilities: probabilities, speakers: speakerCount, recognizer: recognizer)
         for i in recognized.indices { recognized[i].speaker = assigned[i] }
         recognized = withoutWindowEnds(recognized, windowEnds: windowEnds)
 
@@ -177,7 +176,7 @@ public enum Pipeline {
                 }
             }
         }
-        let thresholds = language == nil ? Judge.Thresholds.parakeet : .cohere
+        let thresholds = recognizer == .parakeet ? Judge.Thresholds.parakeet : .cohere
         let matches =
             try terms.isEmpty
             ? [] : scores.map { try Judge.matches(times, terms: terms, thresholds: thresholds, scores: $0) } ?? []
@@ -199,27 +198,35 @@ public enum Pipeline {
         return transcript
     }
 
-    static func speechModels(report: @escaping @Sendable (Report) -> Void) async throws -> Nemotron3Models? {
-        let downloading = { @Sendable (fraction: Double) in report(.download(Download(model: .speech, fraction: fraction))) }
-        let models = [ModelFiles.language, ModelFiles.speech.files]
-        let sizes = models.map { Double($0.files.map(\.1).reduce(0, +)) }
-        let speechBytes = sizes.reduce(0, +), total = speechBytes + speakerModelBytes
-        for (i, files) in models.enumerated() where !files.areDownloaded {
-            let before = sizes[..<i].reduce(0, +)
-            try await download { try await files.download { downloading((before + sizes[i] * $0) / total) } }
+    static func prepare(
+        _ files: ModelFiles, as model: Download.Model, report: @escaping @Sendable (Report) -> Void
+    ) async throws {
+        try Task.checkCancellation()
+        guard !files.areDownloaded else { return }
+        defer { report(.download(nil)) }
+        try await download {
+            try await files.download { report(.download(Download(model: model, fraction: $0))) }
         }
-        let speakerModels =
-            speakerModelIsCached()
-            ? nil
-            : try await download {
-                try await Nemotron3Models.loadFromHuggingFace(config: .offline) { progress in
-                    if case .downloading(_, let files) = progress.phase, files > 0 {
-                        downloading((speechBytes + speakerModelBytes * progress.fractionCompleted) / total)
-                    }
+    }
+
+    static func prepareSpeech(_ recognizer: Recognizer, report: @escaping @Sendable (Report) -> Void) async throws {
+        switch recognizer {
+        case .cohere: try await prepare(ModelFiles.speech.files, as: .speech, report: report)
+        case .parakeet: try await prepare(.parakeet, as: .parakeet, report: report)
+        }
+    }
+
+    static func prepareSpeakers(report: @escaping @Sendable (Report) -> Void) async throws -> Nemotron3Models? {
+        try Task.checkCancellation()
+        guard !speakerModelIsCached() else { return nil }
+        defer { report(.download(nil)) }
+        return try await download {
+            try await Nemotron3Models.loadFromHuggingFace(config: .offline) { progress in
+                if case .downloading(_, let files) = progress.phase, files > 0 {
+                    report(.download(Download(model: .speakers, fraction: progress.fractionCompleted)))
                 }
             }
-        report(.download(nil))
-        return speakerModels
+        }
     }
 
     static func cohereEngine() async throws -> Engine {
@@ -235,7 +242,7 @@ public enum Pipeline {
     ) -> Task<Void, any Error>? {
         let progress = { @Sendable (fraction: Double) in report(.download(Download(model: model, fraction: fraction))) }
         let files: ModelFiles? = switch model {
-        case .speech, .parakeet, .judge: nil
+        case .language, .speakers, .speech, .parakeet, .judge: nil
         case .cleanup: .cleanup
         }
         guard files.map({ !$0.areDownloaded }) ?? !JudgeFiles.areDownloaded else { return nil }
@@ -316,7 +323,7 @@ public enum Pipeline {
             })
             var engine: Engine?
             if !needed.isEmpty {
-                _ = try await speechModels(report: report)
+                try await prepareSpeech(.cohere, report: report)
                 let loaded = try await cohereEngine()
                 try await loaded.keepEncoderOutput(of: samples, windows: needed.sorted(), language: language, mode: .verbatim)
                 loaded.releaseEncoder()
@@ -328,35 +335,25 @@ public enum Pipeline {
                 return try Judge.scores(of: items, in: times, windows: windows, engine: engine)
             }
         }
-        let asrModels = try await speechModels(downloadShare: 1) {
-            report(.download(Download(model: .parakeet, fraction: $0)))
-        }
+        try await prepareSpeech(.parakeet, report: report)
         if !JudgeFiles.areDownloaded {
             try await download { try await JudgeFiles.download { report(.download(Download(model: .judge, fraction: $0))) } }
         }
         report(.download(nil))
         async let judge = JudgeFiles.load()
         let windows = Judge.Windows()
-        _ = try await recognize(audio, models: asrModels, encoderOutput: windows, stage: stage)
+        _ = try await recognize(audio, encoderOutput: windows, stage: stage)
         let (model, tokenizer) = try await judge
         return try Judge.matches(times, terms: terms, thresholds: .parakeet) {
             try Judge.scores(of: $0, in: times, windows: windows.sorted, model: model, tokenizer: tokenizer)
         }
     }
 
-    static func speechModels(downloadShare: Double, progress: @escaping @Sendable (Double) -> Void) async throws
-        -> AsrModels
-    {
-        if !ModelFiles.parakeet.areDownloaded {
-            try await download { try await ModelFiles.parakeet.download { progress(downloadShare * $0) } }
-        }
-        return try AsrModels.loadLocal(from: ModelFiles.parakeet.directory, version: .v3)
-    }
-
     static func recognize(
-        _ audio: URL, models: AsrModels, encoderOutput: Judge.Windows, stage: @escaping @Sendable (Stage) -> Void
+        _ audio: URL, encoderOutput: Judge.Windows, stage: @escaping @Sendable (Stage) -> Void
     ) async throws -> ASRResult {
         let version = AsrModelVersion.v3
+        let models = try AsrModels.loadLocal(from: ModelFiles.parakeet.directory, version: version)
         let asr = AsrManager(
             config: ASRConfig(
                 tdtConfig: TdtConfig(blankId: version.blankId), encoderHiddenSize: version.encoderHiddenSize,
@@ -379,14 +376,14 @@ public enum Pipeline {
     }
 
     public static let speakerModelBytes = 200e6
-    public static var speechDownloadMegabytes: Double {
-        Double([ModelFiles.language, ModelFiles.speech.files].flatMap(\.files).map(\.1).reduce(0, +)) / 1e6
-            + speakerModelBytes / 1e6
-    }
+    public static let languageDownloadMegabytes = Double(ModelFiles.language.totalBytes) / 1e6
+    public static let speechDownloadMegabytes = Double(ModelFiles.speech.files.totalBytes) / 1e6
+    public static let parakeetDownloadMegabytes = Double(ModelFiles.parakeet.totalBytes) / 1e6
 
     public static var speechModelName: String { ModelFiles.speech.files.name }
 
-    public static var speechModelIsDownloaded: Bool { ModelFiles.language.areDownloaded && ModelFiles.speech.files.areDownloaded }
+    public static var languageIsDownloaded: Bool { ModelFiles.language.areDownloaded }
+    public static var speechModelIsDownloaded: Bool { ModelFiles.speech.files.areDownloaded }
     public static var parakeetIsDownloaded: Bool { ModelFiles.parakeet.areDownloaded }
     public static var speakerModelIsDownloaded: Bool { speakerModelIsCached() }
     public static var judgeIsDownloaded: Bool { JudgeFiles.areDownloaded }

@@ -73,9 +73,8 @@ import Testing
     func addresses(_ state: InterviewState) -> [String] {
         let t = state.transcript!
         return t.paragraphs.flatMap { p in
-            let tokens = t.tokens(of: p)
-            return t.marks(in: p, tokens: tokens).filter { if case .smoothed = $0.kind { true } else { false } }
-                .map { t.address(of: $0, in: p, tokens: tokens) }
+            t.marked(p).marks.filter { if case .smoothed = $0.kind { true } else { false } }
+                .map(\.address)
         }
     }
 
@@ -133,10 +132,10 @@ import Testing
     @Test func correctionOfAWordOfAChangeRevertsToThatWord() throws {
         var state = try Fixture.smoothed.state()
         try state.apply(.text([.init(words: 15..<27, text: "Mein Vater war bei der Forschunk. Die Forschunk hilft uns.")]))
-        let t = state.transcript!, p = t.paragraphs[2], tokens = t.tokens(of: p)
-        let mark = try #require(t.marks(in: p, tokens: tokens).first { if case .correction = $0.kind { true } else { false } })
+        let t = state.transcript!, p = t.paragraphs[2]
+        let mark = try #require(t.marked(p).marks.first { if case .correction = $0.kind { true } else { false } })
         #expect(mark.kind == .correction(original: "half", term: nil))
-        try state.apply(.mark(t.address(of: mark, in: p, tokens: tokens), .revert))
+        try state.apply(.mark(mark.address, .revert))
         #expect(text(state, at: 15) == "Mein Vater war bei der Forschunk. Die Forschunk half uns.")
     }
 
@@ -149,9 +148,9 @@ import Testing
     @Test func correctionsOfWordsOfAChangeHaveAddressesOfTheirOwn() throws {
         var state = try smoothed("hat uns sehr geholfen.")
         try state.apply(.text([.init(words: 15..<27, text: "Mein Vater war bei der Forschunk. Die Forschunk hatte uns sehr geholfen!")]))
-        let t = state.transcript!, p = t.paragraphs[2], tokens = t.tokens(of: p)
-        let corrections = t.marks(in: p, tokens: tokens).filter { if case .correction = $0.kind { true } else { false } }
-        #expect(corrections.map { t.address(of: $0, in: p, tokens: tokens) } == ["c24-26.1", "c24-26.2"])
+        let t = state.transcript!, p = t.paragraphs[2]
+        let corrections = t.marked(p).marks.filter { if case .correction = $0.kind { true } else { false } }
+        #expect(corrections.map(\.address) == ["c24-26.1", "c24-26.2"])
         let refusal = #expect(throws: Refusal.self) { try state.apply(.mark("c24-26", .revert)) }
         #expect(refusal?.message.contains("c24-26.1, c24-26.2") == true)
         try state.apply(.mark("c24-26.2", .revert))

@@ -145,7 +145,6 @@ public struct Transcript: Codable, Sendable, Equatable {
         public var recognized: Range<Int>
         public var changed: Bool
         public var smoothed: Int?
-        var replaced = ""
 
         public init(word: Word, recognized: Range<Int>, changed: Bool, smoothed: Int? = nil) {
             self.word = word
@@ -341,50 +340,40 @@ public struct Transcript: Codable, Sendable, Equatable {
     }
 
     public func tokens(of paragraph: Paragraph) -> [Token] {
+        edited(paragraph).tokens
+    }
+
+    func edited(_ paragraph: Paragraph) -> (tokens: [Token], corrections: [Mark]) {
         let recognized = words[paragraph.words], base = base(paragraph.words)
-        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return base }
+        guard let edit = edits.first(where: { $0.words == paragraph.words }) else { return (base, []) }
         let typed = edit.text.split(whereSeparator: \.isWhitespace).map(String.init)
-        var kept = [Int?](repeating: nil, count: typed.count)
-        var removed = Set<Int>(), inserted = Set<Int>()
-        for change in typed.difference(from: base.map(\.word.text)) {
-            switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, _, _): inserted.insert(offset)
-            }
-        }
-        var old = 0
-        for new in typed.indices where !inserted.contains(new) {
-            while removed.contains(old) { old += 1 }
-            kept[new] = old
-            old += 1
-        }
-        var out: [Token] = []
-        var new = 0, last = -1
-        while new < typed.count {
-            if let k = kept[new] {
-                var token = base[k]
-                token.word.text = typed[new]
-                out.append(token)
-                last = k
-                new += 1
-                continue
-            }
-            let run = new..<(typed[new...].indices.first { kept[$0] != nil } ?? typed.count)
-            let next = run.upperBound < typed.count ? (kept[run.upperBound] ?? base.count) : base.count
-            let replaced = last + 1..<next
+        var out: [Token] = [], corrections: [Mark] = []
+        var previous = 0
+        for (replaced, run) in wordChanges(base.map(\.word.text), typed) {
+            out += base[previous..<replaced.lowerBound]
+            previous = replaced.upperBound
+            let last = replaced.lowerBound - 1, next = replaced.upperBound
             let lower = last >= 0 ? base[last].recognized.upperBound : paragraph.words.lowerBound
             let gap = lower..<max(lower, next < base.count ? base[next].recognized.lowerBound : paragraph.words.upperBound)
+            let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].recognized.lowerBound
+            let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].recognized.upperBound
+            let original = base[replaced].map(\.word.text).joined(separator: " ")
+            let text = typed[run].joined(separator: " ")
+            let term = matches.first {
+                $0.source == .dictionary && $0.state == .accepted && $0.words == before..<after && $0.text == text
+            }?.term
+            let name = before < after ? "c" + Self.span(before..<after)
+                : before > paragraph.words.lowerBound ? "c\(before - 1)+" : "c+\(before)"
+            corrections.append(Mark(kind: .correction(original: original, term: term), tokens: run, recognized: before..<after, address: name))
+            guard !run.isEmpty else { continue }
             if replaced.isEmpty, gap.count == run.count, zip(run, gap).allSatisfy({ Cleanup.key(typed[$0]) == Cleanup.key(words[$1].text) }) {
                 for (i, w) in zip(run, gap) {
                     var word = words[w]
                     word.text = typed[i]
                     out.append(Token(word: word, recognized: w..<w + 1, changed: false))
                 }
-                new = run.upperBound
                 continue
             }
-            let before = replaced.isEmpty ? gap.lowerBound : base[replaced.lowerBound].recognized.lowerBound
-            let after = replaced.isEmpty ? gap.upperBound : base[replaced.upperBound - 1].recognized.upperBound
             let from = !replaced.isEmpty ? base[replaced.lowerBound].word.start
                 : before < after ? words[before].start : out.last?.word.end ?? recognized.first?.start ?? 0
             let to = !replaced.isEmpty ? base[replaced.upperBound - 1].word.end
@@ -395,13 +384,11 @@ public struct Transcript: Codable, Sendable, Equatable {
                 let word = Word(
                     text: typed[i], start: from + Double(n) * step, end: from + Double(n + 1) * step, confidence: 1,
                     speaker: paragraph.speaker)
-                var token = Token(word: word, recognized: before..<after, changed: true)
-                token.replaced = base[replaced].map(\.word.text).joined(separator: " ")
-                out.append(token)
+                out.append(Token(word: word, recognized: before..<after, changed: true))
             }
-            new = run.upperBound
         }
-        return out
+        out += base[previous...]
+        return (out, corrections)
     }
 
     public func laughs(in paragraphs: [Paragraph], tokens: (Int) -> [Token]) -> [[(laugh: Laugh, after: Int)]] {
