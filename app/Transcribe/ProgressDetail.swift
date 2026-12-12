@@ -9,19 +9,18 @@ struct ProgressDetail: View {
     let remove: () -> Void
     let locate: () -> Void
     @State private var downloads = false
-    @State private var settings: (cleanup: Bool, smooth: Bool)?
+    @State private var cleanup: Bool?
     @State private var levels: [Float]?
     @State private var drawn: (spans: [SpeakerSpan], marks: [(time: TimeInterval, kind: Mark.Kind)])?
     @State private var contentHeight: CGFloat = 0
     @State private var wereDone: Set<Step>?
 
     nonisolated static let speakerMegabytes = Pipeline.speakerModelBytes / 1e6
-    nonisolated static let parakeetMegabytes = 630.0
     nonisolated static let judgeMegabytes = 36.0
     nonisolated static let cleanupMegabytes = 580.0
     nonisolated static let smoothingMegabytes = 5200.0
 
-    enum Step: CaseIterable { case words, speakers, cleanup, smooth }
+    enum Step: CaseIterable { case words, speakers, cleanup }
     enum State { case todo, now, done, failed }
 
     var body: some View {
@@ -87,7 +86,7 @@ struct ProgressDetail: View {
         .onChange(of: Set(Step.allCases.filter { state($0) == .done }), initial: true) { _, done in wereDone = done }
         .onChange(of: job?.stage, initial: true) { _, stage in
             guard let job else { return }
-            settings = (job.cleanup, job.smooth)
+            cleanup = job.cleanup
             if stage == .preparing, job.draft == nil {
                 drawn = nil
                 downloads = downloads || Self.missingModels(cleanup: job.cleanup)
@@ -103,9 +102,9 @@ struct ProgressDetail: View {
             if finished, drawn == nil, let transcript { draw(transcript) }
         }
         .task(id: interview.id) {
-            settings = job.map { ($0.cleanup, $0.smooth) }
+            cleanup = job?.cleanup
             if let transcript, transcriber.finished.contains(interview.id) { draw(transcript) }
-            downloads = interview.queued != nil && Self.missingModels(cleanup: settings?.cleanup ?? Transcriber.cleanup)
+            downloads = interview.queued != nil && (job?.download != nil || Self.missingModels(cleanup: cleanup ?? Transcriber.cleanup))
         }
         .task(id: interview.queued?.bookmark) {
             guard interview.queued != nil || levels == nil else { return }
@@ -125,7 +124,8 @@ struct ProgressDetail: View {
     private var finished: Bool { transcriber.finished.contains(interview.id) }
 
     static func missingModels(cleanup: Bool) -> Bool {
-        !Pipeline.speechModelIsDownloaded || !Pipeline.speakerModelIsDownloaded || cleanup && !Pipeline.cleanupIsDownloaded
+        !Pipeline.languageIsDownloaded || !Pipeline.speakerModelIsDownloaded
+            || (!Pipeline.speechModelIsDownloaded && !Pipeline.parakeetIsDownloaded) || cleanup && !Pipeline.cleanupIsDownloaded
     }
 
     private func draw(_ transcript: Transcript) {
@@ -179,10 +179,7 @@ struct ProgressDetail: View {
     }
 
     private var steps: [Step] {
-        Step.allCases.filter { step in
-            (step != .cleanup || (settings?.cleanup ?? Transcriber.cleanup))
-                && (step != .smooth || (settings?.smooth ?? Transcriber.smooth))
-        }
+        Step.allCases.filter { $0 != .cleanup || (cleanup ?? Transcriber.cleanup) }
     }
 
     private func state(_ step: Step) -> State {
@@ -198,16 +195,8 @@ struct ProgressDetail: View {
             if case .findingSpeakers = stage { return .now }
             return .done
         case .cleanup:
-            switch stage {
-            case .cleaningUp: return .now
-            case .downloadingSmoothing, .smoothing: return .done
-            default: return .todo
-            }
-        case .smooth:
-            switch stage {
-            case .downloadingSmoothing, .smoothing: return .now
-            default: return .todo
-            }
+            if case .cleaningUp = stage { return .now }
+            return .todo
         }
     }
 
@@ -251,10 +240,7 @@ struct ProgressDetail: View {
         case .preparing: return (String(localized: "Loading models"), nil)
         case .findingSpeakers(nil): return (String(localized: "Loading the speaker model…"), nil)
         case .cleaningUp(nil): return (String(localized: "Loading the cleanup model…"), nil)
-        case .smoothing(nil): return (String(localized: "Loading the smoothing model…"), nil)
-        case .transcribing, .findingSpeakers, .cleaningUp, .smoothing: return (" ", left)
-        case .downloadingSmoothing(let fraction):
-            return (String(localized: "\(Self.percent(fraction)) of \(Self.size(Self.smoothingMegabytes))"), left)
+        case .transcribing, .findingSpeakers, .cleaningUp, .smoothing, .downloadingSmoothing: return (" ", left)
         }
     }
 
@@ -262,9 +248,7 @@ struct ProgressDetail: View {
     private func row(_ step: Step) -> some View {
         let state = state(step)
         let transcript = document.project.transcripts[interview.id]
-        let skipped = state == .done
-            && (step == .cleanup && (transcript.map { $0.cleanup == nil } ?? (job?.cleanedUp == false))
-                || step == .smooth && transcript.map { $0.smoothing == nil } == true)
+        let skipped = state == .done && step == .cleanup && transcript?.cleanup == nil
         HStack(alignment: .firstTextBaseline, spacing: Space.row) {
             Group {
                 switch state {
@@ -284,7 +268,7 @@ struct ProgressDetail: View {
                     .foregroundStyle(state == .todo || skipped ? .tertiary : .primary)
                     .layoutPriority(1)
                 if skipped {
-                    let reason: LocalizedStringKey = (transcript ?? job?.draft)?.language == .german
+                    let reason: LocalizedStringKey = transcript?.language == .german
                         ? "Model couldn’t be downloaded or loaded" : "Not available for this language yet"
                     Text(reason)
                         .font(.caption).foregroundStyle(.secondary)
@@ -310,7 +294,6 @@ struct ProgressDetail: View {
         case .words: String(localized: "Recognizing words")
         case .speakers: String(localized: "Finding speakers")
         case .cleanup: String(localized: "Removing fillers")
-        case .smooth: String(localized: "Smoothing")
         }
     }
 
@@ -388,7 +371,7 @@ struct ProgressDetail: View {
 extension Pipeline.Download {
     func blocks(_ stage: Pipeline.Stage) -> Bool {
         switch (model, stage) {
-        case (.speech, _), (.parakeet, _), (.judge, .findingSpeakers), (.cleanup, .cleaningUp(nil)):
+        case (.language, _), (.speakers, _), (.speech, _), (.parakeet, _), (.judge, .findingSpeakers), (.cleanup, .cleaningUp(nil)):
             true
         default: false
         }
@@ -396,15 +379,20 @@ extension Pipeline.Download {
 
     var name: String {
         switch model {
-        case .speech, .parakeet, .judge: String(localized: "Downloading speech models")
+        case .language: String(localized: "Downloading language detection")
+        case .speakers: String(localized: "Downloading the speaker model")
+        case .speech, .parakeet: String(localized: "Downloading the speech model")
+        case .judge: String(localized: "Downloading the word-checking model")
         case .cleanup: String(localized: "Downloading the cleanup model")
         }
     }
 
     var megabytes: Double {
         switch model {
+        case .language: Pipeline.languageDownloadMegabytes
+        case .speakers: ProgressDetail.speakerMegabytes
         case .speech: Pipeline.speechDownloadMegabytes
-        case .parakeet: ProgressDetail.parakeetMegabytes
+        case .parakeet: Pipeline.parakeetDownloadMegabytes
         case .judge: ProgressDetail.judgeMegabytes
         case .cleanup: ProgressDetail.cleanupMegabytes
         }

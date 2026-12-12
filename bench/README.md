@@ -26,6 +26,42 @@ uv run bench-compare de-public-sample  # systems on the same files: content WER 
                             # --show N --kind KIND for examples of a kind
 ```
 
+### Human review
+
+`bench-review` draws the same public clips each time (seed 7, or pass `--seed N`). Give the reviewer just the
+numbered WAVs and `ratings.csv`. Keep `key.json` with the sources and conditions separate until scoring. Use a new
+folder for each trial.
+
+```bash
+uv run bench-review edit results/edit-a
+uv run bench-review score results/edit-a     # after filling in ratings.csv
+
+uv run bench-run apple-laughter --sets de-zenodo-vr de-wismut
+uv run bench-review laughter results/laughs
+uv run bench-review score results/laughs     # after filling in ratings.csv
+```
+
+**Editing.** Transcribe one excerpt per corpus from `de-public-sample` in a fresh Rigo project (23 minutes of
+audio with the default seed). Record the build and settings separately. For a comparison, give the reviewer projects
+with neutral names, alternate which build goes first and have each person edit each recording only once.
+
+1. Time the work from opening the finished transcript through exporting a readable, accurate transcript. Include
+   replay and corrections. Exclude transcription, breaks and scoring. Enter whole seconds in `edit_seconds`.
+2. Compare the untouched draft with the audio. Count passages that change the meaning in `meaning_errors` and runs of
+   words given to the wrong speaker in `speaker_errors`. Count a continuous mistake once. Ignore stylistic differences.
+3. Check the first complete sentence starting after each of the one-third and two-thirds points of the audio
+   against the export. Enter 0, 1 or 2 in `correct_quotes`. A quote must preserve meaning and speaker.
+
+The score divides total editing minutes by total audio hours and gives the error and quote counts. This small
+trial measures the work on these excerpts. Report the reviewer count, build, settings and seed with it.
+
+**Laughter.** Play each clip and enter 1 for laughter in the marked interval (`start_s` to `end_s`), 0 otherwise.
+The surrounding two seconds on each side give context. The 40 clips mix 20 detections at 0.4 that disappear at 0.5
+with 20 that retain at least one detection. Score the two groups separately. On the 28 public tagged interviews
+(31.2 h), raising the threshold reduced detections from 1,009 to 510 and matched 288 of 743 reference tags instead
+of 331. Of the original detections, 503 disappeared and four split in two. Listening checks what would be lost
+even where the reference is silent.
+
 ### Public interview references
 
 `de-zenodo-vr`, `de-wismut` and `de-forschergeist` are real German interviews whose recordings and transcripts are
@@ -144,9 +180,9 @@ from this repository.
   are slower from heat; compare systems by runs close in time.
 - The simulated conversations do not have real turn-taking, backchannels or laughter.
 - The public interview transcripts are simplified: they leave out fillers, which the WER ignores anyway, but also
-  repetitions and false starts, and they keep some dialect. These conventions make 2.4–4.3 points of the app's WER:
-  its content WER is 14.9 % on `de-wismut`, 10.0 % on `de-zenodo-vr` and 4.4 % on `de-forschergeist`, against a WER
-  of 19.2 %, 12.4 % and 6.8 %. Compare systems on them, not with other sets. Transcribers do not tag every laugh, so
+  repetitions and false starts, and they keep some dialect. These conventions make 3.0–4.3 points of the app's WER
+  with Cohere Transcribe 2 (2B). Its content WER is 9.8 % on `de-wismut`, 7.0 % on `de-zenodo-vr` and 3.5 % on
+  `de-forschergeist`, against a WER of 14.1 %, 10.5 % and 6.5 %. Compare systems on the same sets. Transcribers do not tag every laugh, so
   false laughs per hour are an upper bound.
 - Parakeet was trained on openly licensed YouTube audio (YODAS); if one of the public recordings is on YouTube, its
   WER there is too good.

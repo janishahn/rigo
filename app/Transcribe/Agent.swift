@@ -8,7 +8,6 @@ extension Agent {
     static func setting(_ name: String) -> String {
         switch name {
         case "cleanup": Transcriber.cleanup ? "on" : "off"
-        case "smooth": Transcriber.smooth ? "on" : "off"
         default: String(Int(UserDefaults.standard.object(forKey: "resumeRewind") as? Double ?? 2))
         }
     }
@@ -16,7 +15,6 @@ extension Agent {
     static func store(_ name: String, _ value: String) {
         switch name {
         case "cleanup": UserDefaults.standard.set(value == "on", forKey: Transcriber.cleanupKey)
-        case "smooth": UserDefaults.standard.set(value == "on", forKey: Transcriber.smoothKey)
         default: if let number = Double(value) { UserDefaults.standard.set(number, forKey: "resumeRewind") }
         }
     }

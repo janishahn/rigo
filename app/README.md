@@ -7,13 +7,13 @@ on Macs with more than 8 GB of memory, Nano on 8 GB or less. Its encoder runs on
 (`../tools/cohere-coreml`) and its decoder runs in MLX on the GPU. In other languages, Parakeet Ultra
 ([Moondream](https://huggingface.co/moondream/parakeet-ultra)'s further training of NVIDIA Parakeet TDT 0.6B v3 in
 FluidInference's Core ML conversion) recognizes the words. NVIDIA Nemotron 3 tells the speakers apart through
-[FluidAudio](https://github.com/FluidInference/FluidAudio). Nothing is uploaded. The models download once: about 2.6 GB
-on first use (1.2 GB with Nano), 670 MB more the first time a recording is in a language Cohere does not know, 580 MB
-for the cleanup of German transcripts, and 5.2 GB for their smoothing if it is turned on. Each comes under its own
+[FluidAudio](https://github.com/FluidInference/FluidAudio). Nothing is uploaded. Rigo downloads Whisper and Nemotron once,
+then only the recognizer for the detected language. The first transcription needs about 2.6 GB with Cohere 2B,
+1.2 GB with Nano, or 910 MB with Parakeet and its word-checking model. German cleanup adds 580 MB. Smoothing
+downloads another 5.2 GB the first time you request it. Each comes under its own
 licence: Cohere Transcribe 2 under Apache 2.0, Whisper under MIT, Parakeet Ultra under CC BY 4.0, Nemotron 3 under the
-OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The speech
-models download first and alone, so the first transcription starts as soon as they are in; the others download one
-after the other meanwhile, and a step that needs one waits for it. The app keeps them, and its other data, in
+OpenMDW License 1.1, mmBERT-small under MIT, and Gemma 4 under Apache 2.0 (`../THIRD-PARTY-NOTICES.md`). The model for
+word checking and the cleanup model download as needed while the recognizer runs. The app keeps them, and its other data, in
 `~/Library/Application Support/Rigo` (except the Nemotron speaker model, which FluidAudio keeps in
 `~/Library/Application Support/FluidAudio/Models`); at its first start it takes over the folder and settings of Transcribe, the app's
 earlier name. Apart from that, the app only asks GitHub for its latest release when it starts and once a day, and
@@ -93,7 +93,7 @@ and rewords nothing, and it never leaves out a negation, a number in digits, a c
 noun or name), a modal verb unless a "sagen" near it goes too ("muss ich sagen"), a subject pronoun unless the word
 after it goes too ("ich meine") or it ends in punctuation or is said twice ("ich ich"), half of a set phrase ("das
 heißt", "wie gesagt"), or words that wait for a check. The recognized words stay under the cleaned text, so playback
-still follows it, corrections are made to it, and Show Original Transcript, in Review's menu, shows what was said.
+still follows it, corrections are made to it, and Compare with Original Transcript in Review shows the recognized words.
 On a 28-minute
 interview with a transcript cleaned by hand, the tagger leaves out 168 of 3,112 words and brings the WER against that
 transcript from 55.4 to 51.2 %; the hand-cleaned transcript also rewords a lot, which the cleanup never does. On an M3
@@ -102,8 +102,8 @@ cleaned up yet.
 
 ## Smoothing of German transcripts
 
-A German transcript can also be smoothed for reading: after each transcription with "Smooth the wording with a language
-model" in Settings (off by default), or with Smooth above the transcript. Gemma 4 E4B, instruction-tuned, in
+Choose Smooth above a finished German transcript or run `rigo smooth` to reword it for reading. Stopping this
+step leaves the existing transcript in place. Gemma 4 E4B, instruction-tuned, in
 mlx-community's 4-bit MLX conversion (5.2 GB, downloaded with the first smoothing), runs on the GPU through MLX Swift
 LM. Each paragraph without a correction goes to it in pieces of about 120 words, cut after a sentence's end, with the
 last 80 words of the paragraph before, and it writes the piece as a clean transcript close to what was said: recognition
@@ -120,8 +120,8 @@ or hedges, that changes a word with a capital inside ("KollegInnen", "TikTok"), 
 can say something else.
 
 The smoothed text reads in place of the cleaned one; the recognized words stay under it, corrections are made to it,
-and Show Original Transcript shows what was said. Reworded words have no line; their context menu takes the change
-back. Review's Smoothing list shows every change with the text it replaced, and takes back
+and Compare with Original Transcript shows the recognized words. The context menu reverts a rewording.
+Review lists applied smoothing under Changes with the text it replaced. You can revert
 one or all of them; the command line lists the changes held back too, and applies one. On a 28-minute interview with a
 transcript smoothed by hand, the WER against it goes from 51.9 % (cleaned) to 48.3 %. Blind readers found 2.6 to 5
 changes of meaning per 1,000 words that the guard let through, so the changes are worth a look where the words
@@ -132,11 +132,12 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 - Correct the text in place; the breaks between paragraphs stay as they are.
 - ⌘U and ⇧⌘U step through the words to check: each is selected, played in context, and offered in a popover; a click
   on a marked word opens it too. In every popover Return leaves the words as they are (Dismiss), Tab puts in the
-  words offered (Accept), and any other key, Delete included, edits the text. The inspector
-  (Review) lists the words to check, or only one kind, the corrections, the smoothing changes or one dictionary term
-  (its Show menu); while it shows, ⌘U keeps to what it lists. Its ⋯ menu shows the original transcript and reverts all
-  corrections or all smoothing changes, each as one change that can be undone. A term in the Dictionary tab opens
-  Review on that term. The context menu reverts a correction.
+  words offered (Accept), and any other key, Delete included, edits the text. Review lists pending Suggestions and
+  applied Changes. Select a change to play its recording or restore the previous words, even after deleting them.
+  The ⋯ menu lets you compare the transcript with the recognized words, revert all corrections or revert all smoothing.
+  Each bulk revert can be undone in one step.
+- Dictionary shows which terms are waiting, being checked or finished. If a search fails, choose Try Again.
+  Locate a missing recording to resume the search. Select a term with results to see them in Review.
 - Click a speaker's name in the margin or the header to rename them and pick their colour.
 - In an interview of one person, the speaker who asks is called Interviewer and the other Participant ("Befragte
   Person" in German) until they have names. The app assigns these roles only when exactly two speakers have 5 % of the
@@ -167,7 +168,8 @@ matter. On an M3 it takes about 20 minutes per hour of recording, one piece at a
 
 ## Export
 
-File > Export… (⇧⌘E) or Export in the toolbar writes the transcript as it reads, with its corrections and laughter tags:
+File > Export… (⇧⌘E) or Export in the toolbar writes the edited transcript with its laughter tags, even while you
+compare it with the original.
 
 - Word, plain text: each speaker's name (with the time) above their words.
 - Subtitles (.srt): lines of up to about 70 characters and 5.5 seconds.
@@ -232,7 +234,7 @@ After changes to the pipeline or the windows, while developing, two tests run th
   voices Anna and Reed when it starts (both must be installed; their licence does not allow publishing a recording). It
   adds the interview to a new project and transcribes it, plays it, renames a speaker,
   corrects and undoes, saves the project, reopens it after quitting the app, plays from an Option-clicked word, copies
-  and pastes, locates the recording when the bookmark is gone, and removes a 10-minute version while it transcribes and
+  and pastes, locates a missing recording, checks that the dictionary search resumes, and removes a 10-minute version while it transcribes and
   transcribes it again. It also closes a new project's window while it transcribes a 30-minute version: if the project
   is deleted when asked whether to keep it, it stops; if it is saved, the start window shows it until it is done and
   closed; Stop and Quit stop it. On transcripts it writes itself, it corrects a made-up word once and sees it corrected

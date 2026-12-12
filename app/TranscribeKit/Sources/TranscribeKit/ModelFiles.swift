@@ -61,6 +61,8 @@ struct ModelFiles: Sendable {
         commit: "475b9088d29754a3379866cf5aeb6b41acd313c2",
         files: [("config.json", 6628), ("tokenizer.json", 32_169_626), ("model.safetensors", 5_146_800_534)])
 
+    var totalBytes: Int { files.map(\.1).reduce(0, +) }
+
     var areDownloaded: Bool {
         files.allSatisfy { isComplete(directory.appending(path: $0.0), size: $0.1) }
     }
@@ -72,7 +74,7 @@ struct ModelFiles: Sendable {
     func download(progress: @escaping @Sendable (Double) -> Void) async throws {
         progress(0)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let total = Double(files.map(\.1).reduce(0, +))
+        let total = Double(totalBytes)
         var done = 0
         for (name, size) in files {
             let file = directory.appending(path: name)

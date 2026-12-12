@@ -106,20 +106,12 @@ struct SettingsView: View {
 
 private struct TranscriptionSettings: View {
     @AppStorage(Transcriber.cleanupKey) private var cleanup = true
-    @AppStorage(Transcriber.smoothKey) private var smooth = false
 
     var body: some View {
-        let smoothingTime = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
         Section("Transcription") {
             Toggle(isOn: $cleanup) {
                 Text("Remove fillers and repetitions")
                 Text("Downloads \(ProgressDetail.size(ProgressDetail.cleanupMegabytes)). Works only on German transcripts.")
-            }
-            Toggle(isOn: $smooth) {
-                Text("Smooth the wording with a language model")
-                Text(
-                    "Downloads \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) and takes about \(smoothingTime) per hour of recording. Works only on German transcripts and can change the meaning."
-                )
             }
         }
         .onChange(of: cleanup) { Task { await Transcriber.removeSwitchedOffModels() } }

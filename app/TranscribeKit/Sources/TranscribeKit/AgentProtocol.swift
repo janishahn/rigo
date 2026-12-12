@@ -5,7 +5,7 @@ public enum Agent {
     public static let launchedKey = "launchedByAgent"
 
     public static let settings: [(name: String, values: [String])] = [
-        ("cleanup", ["on", "off"]), ("smooth", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
+        ("cleanup", ["on", "off"]), ("rewind", ["0", "1", "2", "3", "5"]),
     ]
 
     public struct Request: Codable, Sendable {

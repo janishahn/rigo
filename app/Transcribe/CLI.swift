@@ -47,11 +47,11 @@ enum CLI {
             summary: "Which speech models are on this Mac, and which the app downloads the first time it needs them.", run: models),
         Command(
             name: "settings", arguments: [], options: [json],
-            summary: "The app's settings: the cleanup and the smoothing of German transcripts, and how far the player goes back when it resumes.",
+            summary: "The app's settings: cleanup of German transcripts and how far the player goes back when it resumes.",
             run: showSettings),
         Command(
             name: "settings set", arguments: ["setting", "value"], options: [json],
-            summary: "Changes a setting: cleanup on|off, smooth on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
+            summary: "Changes a setting: cleanup on|off, rewind 0|1|2|3|5 (seconds).", run: changeSetting),
         Command(name: "status", arguments: [], options: [json], summary: "Whether the app runs, and what each of its windows shows the user right now.", run: status),
         Command(name: "project show", arguments: ["project"], options: [json], summary: "A project's interviews: their state, length, speakers, marks to check, how much has played and dictionary.", run: showProject),
         Command(
@@ -115,7 +115,8 @@ enum CLI {
             name: "smooth", arguments: ["project", "interview"],
             options: [Option(name: "--wait", value: nil, summary: "Wait until the smoothing ends, as `rigo wait` does."), timeout, json],
             summary: "Smooths a German transcript for reading with the language model on this Mac, as Smooth above the transcript does: "
-                + "about 20 minutes per hour of recording, and a 5.2 GB download the first time. Corrected paragraphs stay as they are.",
+                + "about 20 minutes per hour of recording, and a 5.2 GB download the first time. Smoothing can change the meaning. "
+                + "Corrected paragraphs stay as they are.",
             run: smooth),
         Command(
             name: "edit", arguments: ["project", "interview", "place", "text"], options: [fixLater, dryRun, json],
@@ -131,7 +132,7 @@ enum CLI {
             run: { try act(on: $0, .dismiss) }),
         Command(
             name: "review revert", arguments: ["project", "interview", "mark"], options: [dryRun, json],
-            summary: "Puts back the recognized words of a correction (c), or the text before a smoothing change (r).",
+            summary: "Restores the text before a correction (c) or smoothing change (r), including deleted words.",
             run: { try act(on: $0, .revert) }),
         Command(
             name: "review revert-all", arguments: ["project", "interview"],
@@ -139,7 +140,7 @@ enum CLI {
                 Option(name: "--smoothing", value: nil, summary: "Take back every smoothing change instead, and leave the corrections."),
                 dryRun, json,
             ],
-            summary: "Puts back the recognized text of every corrected paragraph, as Revert All in Review does.", run: revertAll),
+            summary: "Restores the text before all corrections, as Revert All Corrections in Review does.", run: revertAll),
         Command(
             name: "speaker set", arguments: ["project", "interview", "speaker"],
             options: [
@@ -500,16 +501,18 @@ enum CLI {
         }
         let models = [
             Model(
-                name: "\(Pipeline.speechModelName), the speech model (with language detection)",
-                downloaded: Pipeline.speechModelIsDownloaded,
-                size: ProgressDetail.size(Pipeline.speechDownloadMegabytes - ProgressDetail.speakerMegabytes),
-                needed: "with the first transcription"),
+                name: "Whisper for language detection", downloaded: Pipeline.languageIsDownloaded,
+                size: ProgressDetail.size(Pipeline.languageDownloadMegabytes), needed: "with the first transcription"),
             Model(
                 name: "the speaker model", downloaded: Pipeline.speakerModelIsDownloaded,
                 size: ProgressDetail.size(ProgressDetail.speakerMegabytes), needed: "with the first transcription"),
             Model(
+                name: "\(Pipeline.speechModelName), the speech model",
+                downloaded: Pipeline.speechModelIsDownloaded, size: ProgressDetail.size(Pipeline.speechDownloadMegabytes),
+                needed: "with the first transcription or dictionary check in a language it knows"),
+            Model(
                 name: "Parakeet, the speech model for languages Cohere Transcribe 2 does not know",
-                downloaded: Pipeline.parakeetIsDownloaded, size: ProgressDetail.size(ProgressDetail.parakeetMegabytes),
+                downloaded: Pipeline.parakeetIsDownloaded, size: ProgressDetail.size(Pipeline.parakeetDownloadMegabytes),
                 needed: "with the first transcription or dictionary check of a recording in one of those languages"),
             Model(
                 name: "Parakeet's word-checking model", downloaded: Pipeline.judgeIsDownloaded,
@@ -522,7 +525,7 @@ enum CLI {
             Model(
                 name: "the smoothing model (Gemma 4)", downloaded: Pipeline.smoothingIsDownloaded,
                 size: ProgressDetail.size(ProgressDetail.smoothingMegabytes),
-                needed: "with the first German transcription while the smooth setting is on (it is \(Agent.setting("smooth"))), or the first `rigo smooth`"),
+                needed: "the first time you use Smooth or `rigo smooth`"),
         ]
         let note = "Laughter is heard by macOS's sound classifier, which needs no download."
         if invocation.json {
@@ -551,11 +554,6 @@ enum CLI {
             print("cleanup: \(Agent.setting("cleanup"))  Remove fillers and repetitions (Settings), German only: fillers, repeated words and "
                 + "restarted sentences left out, capitals and sentence ends fixed where words went, nothing reworded; the original words stay. 580 MB to "
                 + "download once; for recordings transcribed from then on.")
-            print("smooth: \(Agent.setting("smooth"))  Smooth the wording with a language model (Settings), German only, with Gemma 4 "
-                + "on this Mac: misrecognized words, punctuation and capitals fixed, fillers left out even with the cleanup off, and spoken "
-                + "sentences smoothed; it changes what was said about 3 to 5 times per 1,000 words, so each change is recorded and can be "
-                + "taken back. 5.2 GB to download once, about 20 minutes per hour of "
-                + "recording; for recordings transcribed from then on (`rigo smooth` for one already transcribed).")
             print("rewind: \(Agent.setting("rewind"))  Seconds the player goes back when it resumes (Rewind on Resume, in the player's speed menu).")
         }
     }
@@ -848,13 +846,10 @@ enum CLI {
             var original: String?
         }
         let paragraphs = transcript.paragraphs
-        var tokens: [Int: [Transcript.Token]] = [:]
         let items = transcript.review.filter { filter.shows($0.mark, in: transcript) }.map { item in
             let paragraph = paragraphs[item.paragraph]
-            let paragraphTokens = tokens[item.paragraph] ?? transcript.tokens(of: paragraph)
-            tokens[item.paragraph] = paragraphTokens
             var out = Item(
-                address: transcript.address(of: item.mark, in: paragraph, tokens: paragraphTokens), kind: "",
+                address: item.mark.address, kind: "",
                 paragraph: Transcript.address(of: paragraph), text: item.text, before: item.before, after: item.after, time: item.time,
                 toCheck: item.mark.needsCheck)
             switch item.mark.kind {
@@ -889,7 +884,9 @@ enum CLI {
             var line = "\(item.address)  \(item.paragraph)  \(Style.clock(item.time, duration: transcript.duration))  \(item.kind)"
             switch item.kind {
             case "suggestion": line += " “\(item.proposal ?? "")” (\(item.origin == "name" ? "a name in the interview" : "dictionary"))"
-            case "correction": line += item.original?.isEmpty == false ? " of “\(item.original!)”" : " (added words)"
+            case "correction":
+                if item.text.isEmpty { line += " (deleted “\(item.original ?? "")”)" }
+                else { line += item.original?.isEmpty == false ? " of “\(item.original!)”" : " (added words)" }
             default: break
             }
             print("\(line)\n    …\(item.before) [\(item.text)] \(item.after)…")

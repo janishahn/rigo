@@ -64,6 +64,7 @@ final class TranscribeUITests: XCTestCase {
         XCTAssert(edits.contains { ($0["text"] as? String)?.hasSuffix("zuhört. Ende") == true }, "\(edits)")
         XCTAssertNotNil(document["recordingBookmark"])
         XCTAssertNotNil(document["cleanup"], "no cleanup in the saved transcript")
+        XCTAssertNil(document["smoothing"])
 
         app.terminate()
         app = launch()
@@ -99,11 +100,18 @@ final class TranscribeUITests: XCTestCase {
         select("interview", in: app)
         let missing = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'isn’t where it was'")).firstMatch
         XCTAssert(missing.waitForExistence(timeout: 10), "no notice about the missing recording")
+        transcript.click()
+        app.typeKey(.downArrow, modifierFlags: .command)
+        app.typeKey(.leftArrow, modifierFlags: [.option, .shift])
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssert(app.staticTexts["Recording not found"].waitForExistence(timeout: 10), "no notice on the dictionary term")
         screenshot("missing", of: app)
         app.buttons["Locate…"].click()
         try goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(plays(app), "no playback after locating the recording")
+        XCTAssert(app.staticTexts["No suggestions."].waitForExistence(timeout: 90), "the dictionary search did not finish")
+        screenshot("dictionary after locating", of: app)
     }
 
     @MainActor

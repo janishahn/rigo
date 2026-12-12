@@ -41,9 +41,7 @@ struct Inspector: View {
                         .frame(maxHeight: .infinity)
                 }
             case .dictionary:
-                DictionaryPanel(
-                    document: document, id: id, editor: editor, tab: $tab,
-                    checking: id.map { transcriber.job($0)?.kind == .dictionaryCheck } ?? false)
+                DictionaryPanel(document: document, id: id, editor: editor, tab: $tab, transcriber: transcriber)
             }
         }
     }
@@ -55,29 +53,19 @@ struct ReviewPanel: View {
     let dictionary: [String]
     @Bindable var editor: EditorModel
     @Binding var showsOriginal: Bool
-    @State private var before: Listed?
-
-    private struct Listed: Equatable {
-        let interview: UUID
-        let filter: ReviewFilter
-        let checks: Int
-    }
 
     var body: some View {
         let items = transcript.review
         let filter = editor.reviewFilter
         let shown = items.filter { filter.shows($0.mark, in: transcript) }
-        let checks = shown.filter(\.mark.needsCheck).count
         let left = items.filter(\.mark.needsCheck).count
-        let listed = Listed(interview: interview.id, filter: filter, checks: left)
-        let emptied = before.map { $0.interview == listed.interview && $0.filter == filter && $0.checks > 0 } == true
         let current = editor.checking.flatMap { checking in
             shown.first { $0.paragraph == checking.paragraph && $0.mark == checking.mark }
         }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Picker("Show", selection: $editor.reviewFilter) {
-                    options(items)
+                    options(items, suggestions: left)
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -85,13 +73,11 @@ struct ReviewPanel: View {
                 .buttonSizing(.flexible)
                 .controlSize(.large)
                 Menu {
-                    Toggle("Show Original Transcript", isOn: $showsOriginal)
-                    let corrections = items.filter { ReviewFilter.corrections.shows($0.mark, in: transcript) }.count
-                    Button("Revert All \(corrections) Corrections") { editor.transcriptView?.revertAll() }
-                        .disabled(corrections == 0 || showsOriginal)
-                    let smoothed = items.filter { ReviewFilter.smoothing.shows($0.mark, in: transcript) }.count
-                    if smoothed > 0 {
-                        Button("Revert All \(smoothed) Smoothing Changes") { editor.transcriptView?.revertSmoothing() }
+                    Toggle("Compare with Original Transcript", isOn: $showsOriginal)
+                    Button("Revert All Corrections") { editor.transcriptView?.revertAll() }
+                        .disabled(transcript.edits.isEmpty || showsOriginal)
+                    if transcript.smoothing?.changes.contains(where: { $0.state == .applied }) == true {
+                        Button("Revert All Smoothing") { editor.transcriptView?.revertSmoothing() }
                             .disabled(showsOriginal)
                     }
                 } label: {
@@ -124,45 +110,32 @@ struct ReviewPanel: View {
                         .padding(.vertical, Space.xxs)
                         .listRowInsets(.horizontal, Space.s)
                     }
-                    if checks == 0, filter != .corrections, filter != .smoothing {
+                    if shown.isEmpty || (filter != .changes && !shown.contains(where: \.mark.needsCheck)) {
                         VStack(spacing: Space.s) {
-                            if left > 0 {
-                                Color.clear.frame(width: 28, height: 28)
-                            } else {
-                                DrawnSymbol(name: "checkmark.circle", draws: emptied)
-                                    .font(.title)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 28, height: 28)
-                            }
-                            Group {
-                                if case .term(let term) = filter {
-                                    Text("No suggestions left for “\(term)”.")
-                                } else {
-                                    let (played, toEnd) = interview.listening(to: transcript)
-                                    Text("Nothing left to check.")
-                                    if toEnd {
-                                        Text("All played.")
-                                    } else if played >= 1 {
-                                        Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
-                                            .monospacedDigit()
-                                    }
-                                }
-                            }
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .opacity(left > 0 ? 0 : 1)
-                            .accessibilityHidden(left > 0)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .overlay {
-                            if left > 0 {
+                            if filter == .changes {
+                                Text("No changes.")
+                            } else if left > 0 {
                                 Button("Check Others (\(left))") {
                                     editor.reviewFilter = .toCheck
                                     editor.transcriptView?.step(1)
                                 }
                                 .monospacedDigit()
+                            } else if case .term(let term) = filter {
+                                Text("No suggestions left for “\(term)”.")
+                            } else {
+                                let (played, toEnd) = interview.listening(to: transcript)
+                                Text("No suggestions.")
+                                if toEnd {
+                                    Text("All played.")
+                                } else if played >= 1 {
+                                    Text("\(ProgressDetail.progress(played, of: transcript.duration)) played.")
+                                        .monospacedDigit()
+                                }
                             }
                         }
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
                         .padding(.vertical, Space.xxl)
                         .listRowInsets(.horizontal, Space.s)
                         .listRowSeparator(.hidden)
@@ -175,24 +148,14 @@ struct ReviewPanel: View {
         }
         .onAppear { editor.reviewShown = true }
         .onDisappear { editor.reviewShown = false }
-        .onChange(of: listed, initial: true) { old, new in
-            if new.checks > 0 || old.interview != new.interview || old.filter != new.filter { before = new }
-        }
     }
 
     @ViewBuilder
-    private func options(_ items: [ReviewItem]) -> some View {
+    private func options(_ items: [ReviewItem], suggestions: Int) -> some View {
         let count = { (filter: ReviewFilter) in items.filter { filter.shows($0.mark, in: transcript) }.count }
-        Text("To Check (\(count(.toCheck)))").tag(ReviewFilter.toCheck)
-        ForEach([ReviewFilter.allSuggestions, .corrections, .smoothing], id: \.self) { filter in
-            let n = count(filter)
-            if n > 0 || editor.reviewFilter == filter {
-                switch filter {
-                case .allSuggestions: Text("Suggestions (\(n))").tag(filter)
-                case .smoothing: Text("Smoothing (\(n))").tag(filter)
-                default: Text("Corrections (\(n))").tag(filter)
-                }
-            }
+        Text("Suggestions (\(suggestions))").tag(ReviewFilter.toCheck)
+        if items.count > suggestions || editor.reviewFilter == .changes {
+            Text("Changes (\(items.count - suggestions))").tag(ReviewFilter.changes)
         }
         let terms = dictionary.filter { count(.term($0)) > 0 || editor.reviewFilter == .term($0) }
         if !terms.isEmpty {
@@ -214,18 +177,18 @@ struct ReviewPanel: View {
         let after = Text((item.after.isEmpty ? "" : " ") + item.after + (item.endsParagraph ? "" : " …"))
             .foregroundStyle(.secondary)
         let ink = Color(nsColor: Palette.ink(item.mark.kind))
+        func change(from original: String) -> Text {
+            if item.text.isEmpty { return Text(original).strikethrough() }
+            let was = original.isEmpty || original == item.text ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.secondary)
+            return Text("\(was)\(Text(item.text).underline(color: ink))")
+        }
         let marked: Text
         switch item.mark.kind {
         case .suggestion(let m):
             let word = Text(item.text).underline(pattern: .dot, color: ink)
             marked = Text("\(word)\(Text(" → \(transcript.matches[m].text)").foregroundStyle(.secondary))")
-        case .correction(let original, _):
-            let was = original.isEmpty ? Text("") : Text(original + " ").strikethrough().foregroundStyle(.tertiary)
-            marked = Text("\(was)\(Text(item.text).underline(color: ink))")
-        case .smoothed(let c):
-            let before = transcript.smoothing(c).before
-            let was = before.isEmpty || before == item.text ? Text("") : Text(before + " ").strikethrough().foregroundStyle(.tertiary)
-            marked = Text("\(was)\(Text(item.text).underline(color: ink))")
+        case .correction(let original, _): marked = change(from: original)
+        case .smoothed(let c): marked = change(from: transcript.smoothing(c).before)
         }
         return Text("\(before)\(marked)\(after)")
     }
@@ -236,7 +199,7 @@ struct DictionaryPanel: View {
     let id: UUID?
     let editor: EditorModel
     @Binding var tab: InspectorTab
-    let checking: Bool
+    let transcriber: Transcriber
     @Environment(\.undoManager) private var undoManager
     @State private var term = ""
     @FocusState private var adding: Bool
@@ -278,13 +241,43 @@ struct DictionaryPanel: View {
                 List {
                     ForEach(terms, id: \.self) { term in
                         HStack {
-                            let found = found(term, in: transcript, items: items)
-                            let toCheck = transcript.map { DictionaryPanel.counts(term, in: $0, items: items).toCheck } ?? 0
+                            let (toCheck, corrected) = transcript.map { Self.counts(term, in: $0, items: items) } ?? (0, 0)
+                            let checked = transcript?.judgedTerms.contains(term) == true
+                            let failure = checked ? nil : transcriber.dictionaryFailures[interview.id]
                             let label = VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(term).lineLimit(1).truncationMode(.middle)
-                                Text(found ?? " ").font(.caption).foregroundStyle(.secondary)
+                                Group {
+                                    if let failure {
+                                        switch failure {
+                                        case .missingRecording: Text("Recording not found").foregroundStyle(.red)
+                                        case .search(let reason): Text("Search failed").foregroundStyle(.red).help(reason)
+                                        }
+                                    } else if !checked {
+                                        if transcriber.job(interview.id)?.checking.contains(term) == true {
+                                            Text("Looking for it…")
+                                        } else {
+                                            Text("Waiting")
+                                        }
+                                    } else if corrected > 0 {
+                                        Text("\(corrected) corrected").monospacedDigit()
+                                    } else if toCheck == 0 {
+                                        Text("No suggestions.")
+                                    } else {
+                                        Text(verbatim: " ")
+                                    }
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                             }
-                            if let transcript, items.contains(where: { ReviewFilter.term(term).shows($0.mark, in: transcript) }) {
+                            if case .search = failure {
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    label
+                                    Button("Try Again") { transcriber.retry(interview.id) }
+                                        .controlSize(.small)
+                                }
+                                Spacer()
+                            } else if let transcript, toCheck + corrected > 0 {
                                 Button {
                                     review(term, in: transcript, items: items)
                                 } label: {
@@ -342,13 +335,6 @@ struct DictionaryPanel: View {
         guard let first = items.first(where: { $0.mark.needsCheck && ReviewFilter.term(term).shows($0.mark, in: transcript) })
         else { return }
         editor.transcriptView?.review(paragraph: first.paragraph, mark: first.mark)
-    }
-
-    private func found(_ term: String, in transcript: Transcript?, items: [ReviewItem]) -> String? {
-        guard let transcript else { return nil }
-        guard transcript.judgedTerms.contains(term) else { return checking ? String(localized: "Looking for it…") : nil }
-        let corrected = Self.counts(term, in: transcript, items: items).corrected
-        return corrected > 0 ? String(localized: "\(corrected) corrected") : nil
     }
 
     static func counts(_ term: String, in transcript: Transcript, items: [ReviewItem]) -> (toCheck: Int, corrected: Int) {
