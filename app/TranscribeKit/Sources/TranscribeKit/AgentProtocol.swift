@@ -1,7 +1,7 @@
 import Foundation
 
 public enum Agent {
-    public static let protocolVersion = 9
+    public static let protocolVersion = 10
     public static let launchedKey = "launchedByAgent"
 
     public static let settings: [(name: String, values: [String])] = [

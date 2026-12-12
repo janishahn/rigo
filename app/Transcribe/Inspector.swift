@@ -270,7 +270,7 @@ struct DictionaryPanel: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             }
-                            if case .search = failure {
+                            if failure != nil {
                                 VStack(alignment: .leading, spacing: Space.xs) {
                                     label
                                     Button("Try Again") { transcriber.retry(interview.id) }

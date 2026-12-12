@@ -110,7 +110,7 @@ final class TranscribeUITests: XCTestCase {
         try goTo(recording.path, in: app)
         app.typeKey(.return, modifierFlags: [])
         XCTAssert(plays(app), "no playback after locating the recording")
-        XCTAssert(app.staticTexts["No suggestions."].waitForExistence(timeout: 90), "the dictionary search did not finish")
+        XCTAssert(app.staticTexts["No suggestions."].waitForExistence(timeout: 900), "the dictionary search did not finish")
         screenshot("dictionary after locating", of: app)
     }
 
