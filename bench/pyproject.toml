@@ -25,6 +25,7 @@ bench-score = "bench.score:main"
 bench-interview-set = "bench.interviews:build_set"
 bench-thresholds = "bench.thresholds:main"
 bench-laughter = "bench.laughter:main"
+bench-review = "bench.review:main"
 bench-compare = "bench.compare:main"
 
 [build-system]

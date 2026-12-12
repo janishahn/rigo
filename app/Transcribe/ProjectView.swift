@@ -106,7 +106,7 @@ struct ProjectView: View {
             }
         }
         .sheet(isPresented: $exporting) {
-            if let id = selectedID { ExportSheet(document: document, id: id) }
+            if let id = selectedID { ExportSheet(document: document, id: id, showsOriginal: showsOriginal) }
         }
         .background(
             HidesWhileTranscribing(hider: hider, transcribing: transcriber.transcribing, failed: !transcriber.failures.isEmpty))

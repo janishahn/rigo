@@ -14,8 +14,8 @@ extension Change {
             case (.revert, "r"): String(localized: "Revert Smoothing")
             case (.revert, _): String(localized: "Revert Correction")
             }
-        case .revertAll: String(localized: "Revert All Corrections")
-        case .revertSmoothing: String(localized: "Revert All Smoothing")
+        case .revertAll: String(localized: "Revert All Corrections (undo name)", defaultValue: "Revert All Corrections")
+        case .revertSmoothing: String(localized: "Revert All Smoothing (undo name)", defaultValue: "Revert All Smoothing")
         case .speaker(_, nil, nil, _?): String(localized: "Change Roles")
         case .speaker(_, nil, _?, nil): String(localized: "Change Speaker Color")
         case .speaker: String(localized: "Rename Speaker (undo name)", defaultValue: "Rename Speaker")

@@ -324,10 +324,14 @@ struct EditorView: View {
                         if Pipeline.smoothingIsDownloaded { transcriber.smooth(id) } else { confirmingSmooth = true }
                     }
                     .buttonStyle(.accessoryBar)
+                    .disabled(showsOriginal)
                     .confirmationDialog(
                         "Downloads \(ProgressDetail.size(ProgressDetail.smoothingMegabytes)) once.", isPresented: $confirmingSmooth
                     ) {
                         Button("Download and Smooth") { transcriber.smooth(id) }
+                    } message: {
+                        let time = Duration.seconds(20 * 60).formatted(.units(allowed: [.minutes], width: .condensedAbbreviated))
+                        Text("Smoothing takes about \(time) per hour of recording and can change the meaning.")
                     }
                 }
             }
@@ -379,7 +383,10 @@ struct EditorView: View {
                 let bookmark = try? url.bookmarkData()
             else { return }
             _ = try? document.apply(.recording(url.lastPathComponent, bookmark), to: id, by: .user, undoManager: undoManager)
-            if let transcript = document.project.transcripts[id] { open(transcript) }
+            if let transcript = document.project.transcripts[id] {
+                open(transcript)
+                transcriber.retry(id)
+            }
         }
     }
 }

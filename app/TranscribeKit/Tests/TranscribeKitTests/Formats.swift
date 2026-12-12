@@ -52,7 +52,7 @@ import Testing
         #expect(t.readings()[3] == "Ja.")
         #expect(t.readings()[4] == "Dann kam Zwiggau und die Forschunk war weg.")
         let p = t.paragraphs[4]
-        #expect(t.words(of: p).first?.start == 17.0 && t.marks(in: p, tokens: t.tokens(of: p)).count == 1)
+        #expect(t.words(of: p).first?.start == 17.0 && t.marked(p).marks.count == 1)
     }
 
     @Test func oldProjectOpens() throws {

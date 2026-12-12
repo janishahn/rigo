@@ -78,10 +78,8 @@ extension CLI {
             throw Failure.notFound(
                 "There is no \(address): a place is a paragraph (p40-59), words (w24-26) or a mark from `rigo review list` (s24).")
         }
-        if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words {
-            return (nil, address, transcript.words[words.lowerBound].start, transcript.words[words.upperBound - 1].end)
-        }
-        return (nil, address, tokens[mark.tokens.lowerBound].word.start, tokens[mark.tokens.upperBound - 1].word.end)
+        let times = transcript.times(of: mark, tokens: tokens)
+        return (nil, address, times.start, times.end)
     }
 
     static func speaker(_ name: String, in transcript: Transcript, new: Bool = false) throws -> Int {

@@ -128,9 +128,6 @@ extension CLI {
             interviews = try waitFor(loaded.url, interviews: [id], timeout: timeout)
         }
         try report(interviews, of: loaded.url, json: invocation.json)
-        if let reason = interviews.first?.smoothingFailed {
-            throw Failure(code: 1, message: "“\(interview.title)” could not be smoothed: \(reason)")
-        }
     }
 
     static func waitFor(_ url: URL, interviews ids: Set<String>?, timeout: Double?) throws -> [Agent.InterviewStatus] {

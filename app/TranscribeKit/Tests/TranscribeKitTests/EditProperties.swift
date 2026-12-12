@@ -129,8 +129,7 @@ func randomChange(_ state: InterviewState, seen: inout Seen, using r: inout Seed
     let current = Set(paragraphs.map(\.words))
     let p = r.pick(paragraphs)!
     let marks = paragraphs.flatMap { paragraph in
-        let tokens = t.tokens(of: paragraph)
-        return t.marks(in: paragraph, tokens: tokens).map { t.address(of: $0, in: paragraph, tokens: tokens) }
+        t.marked(paragraph).marks.map(\.address)
     } + (t.smoothing?.changes ?? []).map {
         $0.words.count == 1 ? "r\($0.words.lowerBound)" : "r\($0.words.lowerBound)-\($0.words.upperBound - 1)"
     }
@@ -235,6 +234,17 @@ func checkEffect(of change: Change, from before: InterviewState, to after: Inter
         switch (action, found.mark.kind) {
         case (.accept, .suggestion(let m)): #expect(new.matches[m].state == .accepted, "\(step): \(address) not accepted")
         case (.dismiss, .suggestion(let m)): #expect(new.matches[m].state == .dismissed, "\(step): \(address) not dismissed")
+        case (.revert, .correction(let original, _)):
+            var expected = found.tokens.map(\.word.text)
+            expected.replaceSubrange(found.mark.tokens, with: original.split(whereSeparator: \.isWhitespace).map(String.init))
+            #expect(new.words(of: found.paragraph).map(\.text) == expected, "\(step): \(address) did not restore its words")
+            if found.mark.tokens.isEmpty {
+                var gap = found.tokens.map(\.word.text)
+                gap.insert("", at: found.mark.tokens.lowerBound)
+                if old.text(of: found.paragraph) == gap.joined(separator: " ") {
+                    #expect(new.text(of: found.paragraph) == expected.joined(separator: " "), "\(step): \(address) left extra spaces")
+                }
+            }
         case (.revert, .smoothed(let c)): #expect(new.smoothing!.changes[c].state == .reverted, "\(step): \(address) not reverted")
         default: break
         }

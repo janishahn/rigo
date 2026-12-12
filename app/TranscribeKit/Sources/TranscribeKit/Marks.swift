@@ -9,11 +9,8 @@ public struct Mark: Hashable, Sendable {
 
     public let kind: Kind
     public let tokens: Range<Int>
-
-    public init(kind: Kind, tokens: Range<Int>) {
-        self.kind = kind
-        self.tokens = tokens
-    }
+    public let recognized: Range<Int>
+    public internal(set) var address: String
 
     public var needsCheck: Bool {
         switch kind {
@@ -24,8 +21,15 @@ public struct Mark: Hashable, Sendable {
 }
 
 extension Transcript {
-    public func marks(in paragraph: Paragraph, tokens: [Transcript.Token]) -> [Mark] {
-        var marks: [Mark] = []
+    public func marked(_ paragraph: Paragraph) -> (tokens: [Token], marks: [Mark]) {
+        let (tokens, corrections) = edited(paragraph)
+        var marks = corrections
+        if corrections.count > 1 {
+            let grouped = Dictionary(grouping: corrections.indices) { corrections[$0].address }
+            for indices in grouped.values where indices.count > 1 {
+                for (n, i) in indices.enumerated() { marks[i].address += ".\(n + 1)" }
+            }
+        }
         var j = 0
         while j < tokens.count {
             let token = tokens[j]
@@ -33,19 +37,9 @@ extension Transcript {
                 var end = j + 1
                 while end < tokens.count, tokens[end].smoothed == c { end += 1 }
                 if !tokens[..<j].contains(where: { $0.smoothed == c }) {
-                    marks.append(Mark(kind: .smoothed(change: c), tokens: j..<end))
+                    let words = smoothing!.changes[c].words
+                    marks.append(Mark(kind: .smoothed(change: c), tokens: j..<end, recognized: words, address: "r" + Self.span(words)))
                 }
-                j = end
-                continue
-            }
-            if token.changed {
-                var end = j + 1
-                while end < tokens.count, tokens[end].changed, tokens[end].recognized == token.recognized { end += 1 }
-                let text = tokens[j..<end].map(\.word.text).joined(separator: " ")
-                let term = matches.first {
-                    $0.source == .dictionary && $0.state == .accepted && $0.words == token.recognized && $0.text == text
-                }?.term
-                marks.append(Mark(kind: .correction(original: token.replaced, term: term), tokens: j..<end))
                 j = end
                 continue
             }
@@ -55,7 +49,8 @@ extension Transcript {
                     !$1.changed && $1.smoothed == nil && $1.recognized.lowerBound == token.recognized.lowerBound + $0
                 })
             {
-                marks.append(Mark(kind: .suggestion(match: m), tokens: j..<j + matches[m].words.count))
+                let words = matches[m].words
+                marks.append(Mark(kind: .suggestion(match: m), tokens: j..<j + words.count, recognized: words, address: "s" + Self.span(words)))
                 j += matches[m].words.count
                 continue
             }
@@ -66,9 +61,17 @@ extension Transcript {
             && paragraph.words.contains(change.words.upperBound - 1) && !tokens.contains(where: { $0.recognized.overlaps(change.words) })
         {
             let at = tokens.firstIndex { !$0.recognized.isEmpty && $0.recognized.lowerBound >= change.words.upperBound } ?? tokens.count
-            marks.insert(Mark(kind: .smoothed(change: c), tokens: at..<at), at: marks.firstIndex { $0.tokens.lowerBound >= at } ?? marks.count)
+            marks.append(Mark(kind: .smoothed(change: c), tokens: at..<at, recognized: change.words, address: "r" + Self.span(change.words)))
         }
-        return marks
+        marks.sort { ($0.tokens.lowerBound, $0.recognized.lowerBound) < ($1.tokens.lowerBound, $1.recognized.lowerBound) }
+        return (tokens, marks)
+    }
+
+    public func times(of mark: Mark, tokens: [Token]) -> (start: TimeInterval, end: TimeInterval) {
+        if case .correction = mark.kind, let first = mark.tokens.first, let last = mark.tokens.last {
+            return (tokens[first].word.start, tokens[last].word.end)
+        }
+        return (words[mark.recognized.lowerBound].start, words[mark.recognized.upperBound - 1].end)
     }
 
     public func smoothing(_ c: Int) -> (before: String, kind: Smoother.Kind) {

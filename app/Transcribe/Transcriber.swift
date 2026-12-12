@@ -8,13 +8,12 @@ final class Transcriber {
     struct Job {
         enum Kind { case transcription, dictionaryCheck, laughter, smoothing }
         var kind = Kind.transcription
+        var checking: [String] = []
         var cleanup = false
-        var smooth = false
         var stage = Pipeline.Stage.preparing
         var download: Pipeline.Download?
         var speakers: Double?
         var draft: Transcript?
-        var cleanedUp: Bool?
         var stepSince: (date: Date, fraction: Double)?
         var progressed: (date: Date, fraction: Double)?
     }
@@ -26,10 +25,13 @@ final class Transcriber {
         case failed(String)
     }
 
+    enum DictionaryFailure {
+        case missingRecording
+        case search(String)
+    }
+
     nonisolated static let cleanupKey = "cleanup"
     nonisolated static var cleanup: Bool { UserDefaults.standard.object(forKey: cleanupKey) as? Bool ?? true }
-    nonisolated static let smoothKey = "smooth"
-    nonisolated static var smooth: Bool { UserDefaults.standard.object(forKey: smoothKey) as? Bool ?? false }
 
     static func removeSwitchedOffModels() async {
         await Turns.shared.take()
@@ -43,7 +45,7 @@ final class Transcriber {
     private(set) var running: (id: UUID, job: Job)?
     private(set) var failures: [UUID: Failure] = [:]
     private(set) var finished: Set<UUID> = []
-    private var uncheckable: Set<UUID> = []
+    private(set) var dictionaryFailures: [UUID: [String: DictionaryFailure]] = [:]
     private var unheard: Set<UUID> = []
     private(set) var toSmooth: [UUID] = []
     private(set) var smoothingFailures: [UUID: String] = [:]
@@ -95,7 +97,10 @@ final class Transcriber {
     }
 
     func dictionaryChanged() {
-        uncheckable = []
+        for (id, failed) in dictionaryFailures {
+            let terms = document?.dictionary(of: id) ?? []
+            dictionaryFailures[id] = failed.filter { terms.contains($0.key) }
+        }
         start()
     }
 
@@ -107,6 +112,7 @@ final class Transcriber {
     func remove(_ id: UUID) {
         if current?.id == id { current?.task.cancel() }
         failures[id] = nil
+        dictionaryFailures[id] = nil
         document?.remove(id, undoManager: undoManager)
     }
 
@@ -122,7 +128,14 @@ final class Transcriber {
     }
 
     func retry(_ id: UUID) {
+        if job(id)?.kind == .dictionaryCheck { current?.task.cancel() }
+        dictionaryFailures[id] = nil
         failures[id] = nil
+        start()
+    }
+
+    func retry(_ term: String, in id: UUID) {
+        dictionaryFailures[id]?[term] = nil
         start()
     }
 
@@ -136,9 +149,10 @@ final class Transcriber {
 
     private func nextCheck() -> (UUID, [String])? {
         guard let project = document?.project else { return nil }
-        for interview in project.interviews.reversed() where !uncheckable.contains(interview.id) {
+        for interview in project.interviews.reversed() {
             guard let transcript = project.transcripts[interview.id] else { continue }
-            let terms = interview.dictionary.filter { !transcript.judgedTerms.contains($0) }
+            let failed = dictionaryFailures[interview.id]
+            let terms = interview.dictionary.filter { failed?[$0] == nil && !transcript.judgedTerms.contains($0) }
             if !terms.isEmpty { return (interview.id, terms) }
         }
         return nil
@@ -163,8 +177,8 @@ final class Transcriber {
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Transcribing a recording")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
-        let cleanup = Self.cleanup, smooth = Self.smooth
-        running = (interview.id, Job(cleanup: cleanup, smooth: smooth))
+        let cleanup = Self.cleanup
+        running = (interview.id, Job(cleanup: cleanup))
         defer { running = nil }
         let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
@@ -178,14 +192,6 @@ final class Transcriber {
             let terms = interview.dictionary
             var transcript = try await Pipeline.transcribe(url, terms: terms, cleanup: cleanup) {
                 reported.yield($0)
-            }
-            running?.job.cleanedUp = transcript.cleanup != nil
-            if smooth, transcript.language == .german {
-                do {
-                    transcript.smoothing = try await Pipeline.smoothing(of: transcript) { reported.yield(.stage($0)) }
-                } catch {
-                    if !Task.isCancelled { smoothingFailures[interview.id] = error.localizedDescription }
-                }
             }
             guard !Task.isCancelled else { return }
             transcript.recordingBookmark = stale ? (try? url.bookmarkData()) : bookmark
@@ -208,10 +214,7 @@ final class Transcriber {
         guard !NSApp.isActive else { return }
         let content = UNMutableNotificationContent()
         content.title = interview.title
-        content.body =
-            failures[interview.id] != nil ? String(localized: "Couldn’t be transcribed.")
-            : smoothingFailures[interview.id] != nil ? String(localized: "Transcribed, but couldn’t be smoothed.")
-            : String(localized: "Transcribed.")
+        content.body = failures[interview.id] == nil ? String(localized: "Transcribed.") : String(localized: "Couldn’t be transcribed.")
         content.sound = .default
         let request = UNNotificationRequest(identifier: interview.id.uuidString, content: content, trigger: nil)
         Task { try? await UNUserNotificationCenter.current().add(request) }
@@ -221,14 +224,15 @@ final class Transcriber {
         guard let document, let transcript = document.project.transcripts[id] else { return }
         var stale = false
         guard let bookmark = transcript.recordingBookmark,
-            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+            let url = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale),
+            FileManager.default.isReadableFile(atPath: url.path)
         else {
-            uncheckable.insert(id)
+            for term in terms { dictionaryFailures[id, default: [:]][term] = .missingRecording }
             return
         }
         let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Checking a recording")
         defer { ProcessInfo.processInfo.endActivity(activity) }
-        running = (id, Job(kind: .dictionaryCheck))
+        running = (id, Job(kind: .dictionaryCheck, checking: terms))
         defer { running = nil }
         let (reports, reported) = AsyncStream.makeStream(of: Pipeline.Report.self)
         let reader = Task {
@@ -243,7 +247,11 @@ final class Transcriber {
             guard !Task.isCancelled else { return }
             document.addMatches(matches, checked: terms, to: id, undoManager: undoManager)
         } catch {
-            if !Task.isCancelled { uncheckable.insert(id) }
+            guard !Task.isCancelled else { return }
+            let dictionary = document.dictionary(of: id)
+            for term in terms where dictionary.contains(term) {
+                dictionaryFailures[id, default: [:]][term] = .search(error.localizedDescription)
+            }
         }
     }
 

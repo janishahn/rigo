@@ -184,19 +184,28 @@ func checkInvariants(_ state: InterviewState, original: InterviewState, step: St
     for p in paragraphs {
         #expect((try? t.words(at: Transcript.address(of: p)))?.words == p.words, "\(step): \(Transcript.address(of: p))")
         #expect((try? t.words(at: "p\(p.words.lowerBound)"))?.words == p.words, "\(step): p\(p.words.lowerBound)")
-        let tokens = t.tokens(of: p)
+        let (tokens, marks) = t.marked(p)
         for c in t.smoothing?.changes.indices ?? 0..<0 where p.words.contains(t.smoothing!.changes[c].words.lowerBound) {
             if let now = reading(of: c, in: t), !now.corrected {
                 #expect(now.text == expected(c, in: t), "\(step): r\(t.smoothing!.changes[c].words) is \(t.smoothing!.changes[c].state) but reads “\(now.text)”")
             }
         }
-        let smoothed = Set(t.marks(in: p, tokens: tokens).compactMap { if case .smoothed(let c) = $0.kind { c } else { nil } })
+        let smoothed = Set(marks.compactMap { if case .smoothed(let c) = $0.kind { c } else { nil } })
         #expect(Set(tokens.compactMap(\.smoothed)).isSubset(of: smoothed), "\(step): a smoothing change without a mark in \(p.words)")
-        for mark in t.marks(in: p, tokens: tokens) {
-            let address = t.address(of: mark, in: p, tokens: tokens)
+        var restored = tokens.map(\.word.text)
+        for mark in marks.reversed() {
+            let address = mark.address
             let found = t.mark(at: address)
             #expect(found?.paragraph == p && found?.mark == mark, "\(step): \(address) names another mark")
+            if mark.tokens.isEmpty {
+                let times = t.times(of: mark, tokens: tokens)
+                #expect(times.start == t.words[mark.recognized.lowerBound].start && times.end == t.words[mark.recognized.upperBound - 1].end)
+            }
+            if case .correction(let original, _) = mark.kind {
+                restored.replaceSubrange(mark.tokens, with: original.split(whereSeparator: \.isWhitespace).map(String.init))
+            }
         }
+        #expect(restored == uncorrected.words(of: p).map(\.text), "\(step): corrections miss a change in \(p.words)")
     }
     let laughAddresses = t.laughAddresses()
     #expect(Set(laughAddresses).count == laughAddresses.count, "\(step): two laughs share an address: \(laughAddresses)")

@@ -38,7 +38,7 @@ gives the idea in a paragraph; this file holds the rules.
   farthest in hue from the system accent (`Palette.colors(for:)`). A speaker's name, 13 pt semibold in their colour,
   reaches 4.5:1 against the paper in both appearances; a new or changed speaker colour is measured before it goes in.
 - **Mark inks** are defined once in `Palette.ink` and used by the transcript and the Review list alike. The Review list
-  draws suggestions dotted and, in its Corrections and Smoothing lists, changes solid.
+  draws a dotted line under suggestions and a solid line under changes. Deleted text is struck through.
 - **No shadows.** Surfaces are told apart by their background and by separators.
 - **The update notice** is the one surface that floats over a window: a 320 pt panel of the regular material with a
   separator border, 16 pt from the bottom trailing corner of the active project window (above the player bar), and
@@ -105,7 +105,8 @@ value off the scale that only looks right in one place carries `// ast-grep-igno
   | Suggestion         | dotted                      | graphite (secondary label)   | a dictionary term or a name from the interview fits here |
 
   Corrections and smoothing changes are marks too (`Marks.swift`), but have no line: they ask for nothing. Review lists
-  them, their popover opens from there, and their context menu reverts them. Each word carries at most one mark, in
+  them under Changes. Their popover opens there even for a deletion, so the user can play and revert it.
+  Each word carries at most one mark, in
   the order smoothing change, correction, suggestion, so a changed word is never offered for a check. A new kind of
   mark that asks for a check gets a place in that order, and a line or an ink no other kind has. Marks sit 3.5 pt below
   the baseline.
@@ -140,16 +141,15 @@ waveform: its place stays empty at its full height, and no placeholder shape sta
   speech in it, in paragraphs broken where it is quietest; the speakers' colours wipe over both; and the words to
   check appear once, dotted under their lines, when the words and speakers are done. A later step never draws the
   picture again from the start.
-- **The steps** are Recognizing words, Finding speakers (which runs beside the words), Removing fillers when the
-  cleanup is on, and Smoothing when smoothing is on. A running step has a small system progress indicator with its
+- **The steps** are Recognizing words, Finding speakers (which runs beside the words) and Removing fillers when the
+  cleanup is on. A running step has a small system progress indicator with its
   percent at the row's end, a finished one a `checkmark` that draws itself, a failed one a red `xmark`, and a waiting
   one nothing in the same place. Each step is one line, a skipped step's reason beside its title, so the steps and the
   button stay where they are.
-- **Downloads** are not steps. The speech models download first and alone, and the other models one after the other
-  while the recording is transcribed; the model downloading and how much of it is done show on one quiet line with a
-  thin bar above the picture. The line keeps its place for the whole transcription when a model was missing at its
-  start, and takes none otherwise. The smoothing model, when needed, downloads inside the Smoothing step with its
-  progress on the status line.
+- **Downloads** are not steps. Rigo downloads language detection and the speaker model, then the recognizer
+  for the language it detected. The model downloading and how much of it is done show on one quiet line with a
+  thin bar above the picture. Smoothing starts only on request above a finished German transcript. The first download
+  asks for confirmation and explains the size, time and risk of changing meaning.
 - **The status line** says only what the steps and the download line don't: the model a step loads, or the time left
   at the line's end, and nothing before there is an estimate; a percent is rounded down so it never says 100 % before
   the step is done. The time left appears once a fifth of the step is done, as earlier estimates come out up to twice
@@ -157,7 +157,7 @@ waveform: its place stays empty at its full height, and no placeholder shape sta
 - **The sidebar row** has the interview's name and one line under it: waiting, the step under way with its percent at
   the line's end, a problem, or once transcribed, the recording's length. A transcribed interview's words left to check
   are counted at the row's end, as Mail counts unread messages, and nothing shows when none are left. It is the one
-  place that counts them for every interview; Review's menu counts the open interview's as its To Check filter's
+  place that counts them for every interview; Review's menu counts the open interview's as its Suggestions filter's
   label. How much has played counts for nothing here: most users read and play only what they are unsure of.
 - **States stay distinct**: waiting in the queue, running, done, failed, and stopped (resumes when the project opens
   again). Each has its own words and look, in the sidebar row and on the progress screen alike; a waiting interview
@@ -254,12 +254,12 @@ where they quote the windows.
 | Paragraph                          | Absatz                                |                                 | a block of a turn, with its own time |
 | mark                               | Markierung                            |                                 | what Review lists: a word to check, a correction or a smoothing change; only words to check are underlined |
 | word to check; check               | Wort zu prüfen; prüfen                | to review, click to review      | a mark that waits for a decision: a suggestion |
-| Review                             | Prüfen                                | Review as a verb                | the inspector's tab: the words to check, and in its menu each kind of mark, corrections and smoothing changes included |
+| Review                             | Prüfen                                | Review as a verb                | the inspector’s tab for Suggestions (Vorschläge) and Changes (Änderungen), including corrections and smoothing |
 | Suggestion: Accept, Dismiss        | Vorschlag: übernehmen, verwerfen      | Replace with “x”                | a dictionary term or a name from the interview offered for the words |
 | clear match, likely match          | eindeutiger, wahrscheinlicher Treffer | likely (alone)                  | how sure a dictionary match is |
 | Correction: Revert                 | Korrektur: zurücknehmen               | wiederherstellen, Zurück zu, Revert to Original | the user's change of words; its undo name is Revert Correction |
 | Cleanup                            | Bereinigen; Bereinigung               |                                 | removing fillers and repetitions, never rewording; the setting is "Remove fillers and repetitions" („Füllwörter und Wiederholungen entfernen“), the step "Removing fillers" („Füllwörter entfernen“) |
-| Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model's rewording; the setting is "Smooth the wording with a language model" („Formulierungen mit einem Sprachmodell glätten“) |
+| Smoothing; smoothing change        | Glätten; Glättung                     |                                 | the language model’s rewording, requested with Smooth (Glätten) |
 | Laughter                           | Lachen                                |                                 | a laughter tag in the text |
 | Dictionary; term                   | Wörterbuch; Begriff                   |                                 | an interview's names and words the recognizer gets wrong |
 | Stop                               | Stoppen                               |                                 | ends transcribing for now; the rest resumes when the project opens |
@@ -285,7 +285,7 @@ write it: a typed number follows the app's language while Foundation follows the
 | Time left                | progress                                      | about 45 sec left, about 1 hr 5 min left | noch etwa 45 Sek., noch etwa 1 Std. 5 Min. | `Duration.UnitsFormatStyle`, at most 2 units |
 | Percent                  | progress                                      | 43%                            | 43 %                            | `.percent`, no decimals, rounded down |
 | Rate                     | playback speed                                | 1×, 1.5×, 0.75×                | 1×, 1,5×, 0,75×                 | `.number.precision(.fractionLength(0...2))` and "×" touching |
-| Size                     | downloads, in Settings and progress           | 5.2 GB, 580 MB                 | 5,2 GB, 580 MB                  | `ByteCountFormatStyle` (`.file`) from one constant per model |
+| Size                     | downloads, in Settings, progress and the Smooth confirmation           | 5.2 GB, 580 MB                 | 5,2 GB, 580 MB                  | `ByteCountFormatStyle` (`.file`) from one constant per model |
 
 The clock cuts seconds off, as players and exported timestamps do, and is never rounded. Confidence is not shown. The
 sidebar's line about an interview is also what `rigo status` and `rigo wait` report, with the step's percent and the

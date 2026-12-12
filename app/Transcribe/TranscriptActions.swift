@@ -10,22 +10,18 @@ extension TranscriptView.Coordinator {
             perform(.play, paragraph: p, mark: mark)
             return
         }
-        let read = transcript.tokens(of: paragraphs[p])[mark.tokens]
         let start = paragraphs[p].words.lowerBound
-        var covered = read.map(\.recognized).filter { !$0.isEmpty }
-        if case .smoothed(let c) = mark.kind, let words = transcript.smoothing?.changes[c].words { covered = [words] }
         let shown = { (end: Int) in
             self.transcript.words[start..<end].reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
         }
-        guard let textView, let from = covered.first?.lowerBound ?? read.first?.recognized.lowerBound,
-            let to = covered.last?.upperBound ?? read.last?.recognized.upperBound
-        else { return }
-        if !covered.isEmpty, let range = range(ofTokens: shown(from)..<shown(to), inParagraph: p) {
+        let recognized = mark.recognized
+        if let textView, let range = shownRange(ofTokens: shown(recognized.lowerBound)..<shown(recognized.upperBound), inParagraph: p) {
             textView.window?.makeFirstResponder(textView)
             textView.setSelectedRange(range)
             textView.scrollRangeToVisible(range)
         }
-        editor.playClip(from: read.first?.word.start ?? transcript.words[from].start, to: read.last?.word.end ?? transcript.words[to - 1].end)
+        let time = transcript.times(of: mark, tokens: transcript.tokens(of: paragraphs[p]))
+        editor.playClip(from: time.start, to: time.end)
     }
 
     func focus(paragraph p: Int, mark: Mark) {
@@ -91,19 +87,14 @@ extension TranscriptView.Coordinator {
 
     func perform(_ action: CheckAction, paragraph p: Int, mark: Mark) {
         storeEdits()
-        let address = transcript.address(of: mark, in: paragraphs[p], tokens: tokens[p])
         switch action {
         case .play:
-            if case .smoothed(let c) = mark.kind, let change = transcript.smoothing?.changes[c] {
-                editor.playClip(from: transcript.words[change.words.lowerBound].start, to: transcript.words[change.words.upperBound - 1].end)
-                return
-            }
-            let words = tokens[p][mark.tokens]
-            if let first = words.first, let last = words.last { editor.playClip(from: first.word.start, to: last.word.end) }
+            let time = transcript.times(of: mark, tokens: tokens[p])
+            editor.playClip(from: time.start, to: time.end)
             return
-        case .accept: make(.mark(address, .accept), showing: .after)
-        case .dismiss: make(.mark(address, .dismiss), showing: .keep)
-        case .revert: make(.mark(address, .revert), showing: .after)
+        case .accept: make(.mark(mark.address, .accept), showing: .after)
+        case .dismiss: make(.mark(mark.address, .dismiss), showing: .keep)
+        case .revert: make(.mark(mark.address, .revert), showing: .after)
         }
         closeCheck()
     }

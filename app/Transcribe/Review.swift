@@ -4,13 +4,11 @@ import TranscribeKit
 extension Transcript {
     var review: [ReviewItem] {
         paragraphs.enumerated().flatMap { p, paragraph in
-            let tokens = tokens(of: paragraph)
-            return marks(in: paragraph, tokens: tokens).map { mark in
+            let (tokens, marks) = marked(paragraph)
+            return marks.map { mark in
                 let text = { (range: Range<Int>) in tokens[range].map(\.word.text).joined(separator: " ") }
-                let time = mark.tokens.lowerBound < tokens.count
-                    ? tokens[mark.tokens.lowerBound].word.start : tokens.last?.word.end ?? words[paragraph.words.lowerBound].start
                 return ReviewItem(
-                    mark: mark, paragraph: p, time: time,
+                    mark: mark, paragraph: p, time: times(of: mark, tokens: tokens).start,
                     before: text(max(0, mark.tokens.lowerBound - 4)..<mark.tokens.lowerBound),
                     text: text(mark.tokens), after: text(mark.tokens.upperBound..<min(tokens.count, mark.tokens.upperBound + 4)),
                     startsParagraph: mark.tokens.lowerBound <= 4, endsParagraph: mark.tokens.upperBound + 4 >= tokens.count)
@@ -20,18 +18,16 @@ extension Transcript {
 }
 
 enum ReviewFilter: Hashable {
-    case toCheck
+    case toCheck, changes
     case everything, suggestions, names, corrections
-    case smoothing
-    case allSuggestions
     case term(String)
 
     func shows(_ mark: Mark, in transcript: Transcript) -> Bool {
         switch (self, mark.kind) {
         case (.toCheck, _): mark.needsCheck
+        case (.changes, _): !mark.needsCheck
         case (.everything, .smoothed): false
-        case (.everything, _), (.corrections, .correction), (.smoothing, .smoothed): true
-        case (.allSuggestions, .suggestion): true
+        case (.everything, _), (.corrections, .correction): true
         case (.suggestions, .suggestion(let m)): transcript.matches[m].source == .dictionary
         case (.names, .suggestion(let m)): transcript.matches[m].source == .name
         case (.term(let term), .suggestion(let m)):
@@ -42,7 +38,7 @@ enum ReviewFilter: Hashable {
     }
 }
 
-struct ReviewItem: Identifiable, Hashable {
+struct ReviewItem: Hashable {
     let mark: Mark
     let paragraph: Int
     let time: TimeInterval
@@ -51,6 +47,4 @@ struct ReviewItem: Identifiable, Hashable {
     let after: String
     let startsParagraph: Bool
     let endsParagraph: Bool
-
-    var id: String { "\(paragraph).\(mark.tokens.lowerBound)" }
 }

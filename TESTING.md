@@ -40,7 +40,8 @@ commands.
      makes. After every step the recognized words are unchanged, each word has one speaker, paragraphs neither overlap
      nor leave gaps, every correction belongs to a paragraph and changes something, no two speakers share a colour as
      long as no more than six were ever made (the palette has six), and every paragraph, mark and laugh address the
-     command line reports names what it was read from. Each change does what it says: a speaker change, for one, gives
+     command line reports names what it was read from. Reversing all correction marks, including deletions, restores
+     the uncorrected words. Each change does what it says: a speaker change, for one, gives
      the words to the speaker and moves each word only with the recognized word it was written at. Without changes
      outside the history, undo and redo give back the state before and after each step, and undoing everything gives
      back the fixture; with them, undoing everything keeps a term the dictionary check accepted after the last change

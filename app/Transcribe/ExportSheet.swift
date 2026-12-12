@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ExportSheet: View {
     @ObservedObject var document: ProjectDocument
     let id: UUID
+    let showsOriginal: Bool
     @Environment(\.dismiss) private var dismiss
     @AppStorage("exportFormat") private var format = Export.Format.word
     @AppStorage("exportTimestamps") private var timestamps = Export.Timestamps.paragraph
@@ -28,7 +29,13 @@ struct ExportSheet: View {
         let named = all && ruled ? transcribed.count(where: { project.transcripts[$0.id].map(Export.keepsNames) == true }) : 0
         VStack(alignment: .leading, spacing: Space.l) {
             Group {
-                if all { Text("Export \(transcribed.count) Interviews") } else { Text("Export \(interview?.title ?? "")") }
+                if showsOriginal {
+                    if all { Text("Export Edited Transcripts") } else { Text("Export Edited Transcript") }
+                } else if all {
+                    Text("Export \(transcribed.count) Interviews")
+                } else {
+                    Text("Export \(interview?.title ?? "")")
+                }
             }
             .font(.headline)
             .lineLimit(1)

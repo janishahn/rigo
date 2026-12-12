@@ -9,8 +9,8 @@ Participant when it can tell who asks the questions. Playback follows the words 
 much of each recording you have listened to. A correction made once carries forward to the same misheard word later in
 the interview. Names used elsewhere in the recording and terms from the interview's dictionary are suggested where they
 were misheard: Rigo underlines them and plays each one in context so you can accept or dismiss it on the spot. German
-transcripts are cleaned up for reading: fillers, repeated words and restarted sentences are left out, while Show
-Original Transcript brings back every spoken word.
+transcripts are cleaned up for reading. Rigo leaves out fillers, repeated words and restarted sentences. You can
+compare the result with the words Rigo first recognized.
 
 ![Rigo shows four interviews in the sidebar. In the German transcript, each turn has a speaker and timestamp.
 Playback highlights “Perspektive” at 0:30 above the colour-coded waveform.](docs/screenshot.png)
@@ -39,8 +39,9 @@ them in its own guide.
 4. **Fix speakers and track listening.** Click a speaker's name in the margin to rename them, pick a colour or toggle
    the Interviewer role. When words landed with the wrong speaker, select them and choose Speaker of Selection from
    the context menu; for a whole paragraph, Control-click in it and choose Speaker of Paragraph. Review shows how much
-   of the recording has played (up to "All played."), and Show Original Transcript in its ⋯ menu
-   brings back every spoken word whenever you need the verbatim text.
+   of the recording has played. Choose Changes in Review to see corrections, including deletions, and undo them
+   individually. Compare with Original Transcript in the ⋯ menu shows the words Rigo first recognized. Exports
+   always use your edited text.
 5. **Export.** Click Export in the toolbar (or File › Export…, ⇧⌘E), choose Word, plain text or subtitles, and pick
    Dresing & Pehl or Kuckartz & Rädiker rules or your preferred timestamp placement. When a project holds several
    transcribed interviews, one checkbox exports all of them into a folder at once.
@@ -53,9 +54,11 @@ Rigo needs a Mac with Apple Silicon and macOS 26 or later.
    unpacks to a folder; move the Rigo app in it to the Applications folder.
 2. Open it. macOS refuses the first time, because Rigo is not signed by a registered Apple developer: open System
    Settings › Privacy & Security, scroll down to the message about Rigo and choose Open Anyway.
-3. The first transcription downloads the speech models once, about 2.6 GB (1.2 GB on a Mac with 8 GB of memory). A
-   recording in a language Cohere Transcribe 2 does not know also downloads Parakeet and its word-checking model, about
-   670 MB. German transcripts add 580 MB for the cleanup; Settings can switch it off, which deletes its model.
+3. Rigo detects the language and downloads the speech model it needs. For German and English, the first download
+   totals about 2.6 GB (1.2 GB on a Mac with 8 GB of memory). For languages that use Parakeet it totals about 910 MB.
+   German cleanup adds 580 MB. Switching it off in Settings deletes its model. Choosing Smooth above a finished
+   German transcript downloads another 5.2 GB on first use. Smoothing can change the meaning of a sentence.
+   You can check and revert its edits in Review.
 
 To remove Rigo, delete the app and its models' folder, `~/Library/Application Support/Rigo` (and, if no other app uses
 FluidAudio, the speaker model in `~/Library/Application Support/FluidAudio/Models`).
@@ -76,7 +79,7 @@ tells the speakers apart, all running locally on the Neural Engine and GPU.
 
 Apple's sound classifier marks laughter. On German transcripts, a local word tagger (mmBERT-small with a fine-tuned
 adapter) leaves out fillers, repeated words and restarted sentences without adding or rewording anything; the recognized
-words stay underneath so playback and Show Original Transcript keep working. See [`app/README.md`](app/README.md) for
+words stay underneath so you can play the audio and compare the two versions. See [`app/README.md`](app/README.md) for
 the full pipeline details and benchmark measurements.
 
 ## This repository

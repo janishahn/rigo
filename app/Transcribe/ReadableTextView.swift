@@ -132,7 +132,11 @@ final class ReadableTextView: NSTextView {
     private(set) var gutterTargets: [(rect: NSRect, paragraph: Int, isName: Bool)] = []
 
     func rects(for range: NSRange) -> [NSRect] {
-        segments(for: range).map(\.rect)
+        if range.length == 0, let window {
+            let caret = firstRect(forCharacterRange: range, actualRange: nil)
+            return [convert(window.convertFromScreen(caret), from: nil).insetBy(dx: -1, dy: 0)]
+        }
+        return segments(for: range).map(\.rect)
     }
 
     func layOut(through range: NSRange) {
@@ -472,9 +476,14 @@ struct CheckPopover: View {
                         .buttonStyle(.borderedProminent)
                 }
             case .correction(let original, let term):
-                (term != nil ? Text("Corrected from the dictionary") : Text("Corrected"))
-                    .font(.caption).foregroundStyle(.secondary)
-                original.isEmpty ? Text("Added words") : Text("Was: \(original)")
+                if mark.tokens.isEmpty {
+                    Text("Deleted").font(.caption).foregroundStyle(.secondary)
+                    Text(original).lineLimit(5)
+                } else {
+                    (term != nil ? Text("Corrected from the dictionary") : Text("Corrected"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    original.isEmpty ? Text("Added words") : Text("Was: \(original)")
+                }
                 HStack {
                     Button("Play") { perform(.play) }
                     Button("Revert") { perform(.revert) }

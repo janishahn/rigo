@@ -397,9 +397,10 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         func shownRange(ofTokens range: Range<Int>, inParagraph p: Int) -> NSRange? {
-            guard range.isEmpty, !tokenRanges[p].isEmpty else { return self.range(ofTokens: range, inParagraph: p) }
-            let at = min(range.lowerBound, tokenRanges[p].count - 1)
-            return self.range(covering: at..<at + 1, inParagraph: p)
+            guard range.isEmpty else { return self.range(ofTokens: range, inParagraph: p) }
+            let at = range.lowerBound < tokenRanges[p].count
+                ? starts[p] + tokenRanges[p][range.lowerBound].location : NSMaxRange(bodyRange(ofParagraph: p))
+            return NSRange(location: at, length: 0)
         }
 
         func range(covering range: Range<Int>, inParagraph p: Int) -> NSRange? {
@@ -439,8 +440,7 @@ struct TranscriptView: NSViewRepresentable {
                 tokens[p] = paragraphs[p].words.map { Transcript.Token(word: transcript.words[$0], recognized: $0..<$0 + 1, changed: false) }
                 marks[p] = []
             } else {
-                tokens[p] = transcript.tokens(of: paragraphs[p])
-                marks[p] = transcript.marks(in: paragraphs[p], tokens: tokens[p])
+                (tokens[p], marks[p]) = transcript.marked(paragraphs[p])
             }
         }
 
@@ -613,7 +613,7 @@ struct TranscriptView: NSViewRepresentable {
             if let (p, t) = token(at: location) {
                 Place[id].word = tokens[p][t].recognized.first ?? paragraphs[p].words.lowerBound
             }
-            if let checking, let range = range(ofTokens: checking.mark.tokens, inParagraph: checking.paragraph),
+            if let checking, let range = shownRange(ofTokens: checking.mark.tokens, inParagraph: checking.paragraph),
                 !NSLocationInRange(location, NSRange(location: range.location, length: range.length + 1))
             {
                 closeCheck()
@@ -668,18 +668,11 @@ struct TranscriptView: NSViewRepresentable {
             guard let pending = editor.reveal, pending.id == id, let textView, !textView.visibleRect.isEmpty else { return }
             editor.reveal = nil
             var words = pending.words, range: NSRange?
-            if let address = pending.mark, let (paragraph, mark, marked) = transcript.mark(at: address) {
+            if let address = pending.mark, let (paragraph, mark, _) = transcript.mark(at: address) {
                 if !showsOriginal, let p = paragraphs.firstIndex(where: { $0.words == paragraph.words }) {
                     range = shownRange(ofTokens: mark.tokens, inParagraph: p)
                 } else {
-                    let covered = marked[mark.tokens].map(\.recognized).filter { !$0.isEmpty }
-                    if case .smoothed(let c) = mark.kind, let changed = transcript.smoothing?.changes[c].words {
-                        words = changed
-                    } else if let first = covered.first, let last = covered.last {
-                        words = first.lowerBound..<last.upperBound
-                    } else {
-                        words = paragraph.words
-                    }
+                    words = mark.recognized.isEmpty ? paragraph.words : mark.recognized
                 }
             }
             if range == nil, let words {

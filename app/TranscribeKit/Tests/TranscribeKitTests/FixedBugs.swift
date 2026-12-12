@@ -72,9 +72,9 @@ import Testing
 
     @Test func revertedCorrectionOfParagraphOfWordsLeftOutReadsAsBefore() throws {
         let corrected = try applying(.words(27..<28, "Jo."), to: Fixture.cleaned.state())
-        let t = corrected.transcript!, p = t.paragraphs[3], tokens = t.tokens(of: p)
-        let mark = try #require(t.marks(in: p, tokens: tokens).first)
-        let reverted = try applying(.mark(t.address(of: mark, in: p, tokens: tokens), .revert), to: corrected)
+        let t = corrected.transcript!, p = t.paragraphs[3]
+        let mark = try #require(t.marked(p).marks.first)
+        let reverted = try applying(.mark(mark.address, .revert), to: corrected)
         #expect(text(reverted, at: 27) == "Ja.")
     }
 
