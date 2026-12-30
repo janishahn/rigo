@@ -18,6 +18,8 @@ gives the idea in a paragraph; this file holds the rules.
    badge or a footer.
 4. **Decide for the user.** Where a measured decision is right often enough, the app makes it and the user can take it
    back. Every mark, toggle and review step costs attention, so one is added only where the app cannot decide.
+   Progress comes from what the user did, never from boxes to tick, and only the user decides when a transcript is
+   finished: no feature depends on how much has played. Edits by the user's agent apply without approval.
 5. **One key, one meaning.** Controls that look alike behave alike: a key does the same in every popover, typing
    always edits the text, and every mark on the page answers a click.
 6. **Native macOS first.** Standard controls, menus, shortcuts, sheets and popovers come before custom ones. What Rigo
@@ -222,6 +224,8 @@ One label says one thing. Don't join two facts with "·", or with a comma or sla
 fact its own place (a value at the end of a row, a line or a tooltip line of its own, a glyph), connect the parts with
 real words ("from", "in", "on"), or drop it when the window already shows it. Restructuring a label must not add words
 that weren't there.
+
+Exports use the text as shown, without notes or warnings about cleanup, smoothing or corrections.
 
 - **Case.** Title Case, as the macOS guidelines set it, for buttons, menu items (a toggle in a menu is one), pop-up
   button items, window and toolbar titles, and an empty state's title ("No Transcript Open", as the system's own empty

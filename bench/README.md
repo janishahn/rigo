@@ -175,10 +175,33 @@ from this repository.
 - Speed as a multiple of real time, and the peak memory footprint of the process.
   Apple's speech service runs in a separate process, so its memory is not counted.
 
+## Tried and dropped
+
+Do not test these again without a new model version or a new idea:
+
+- Orukeet r3, a further training of Parakeet v3: better only on far-field oral history, worse on clean interviews.
+- MOSS-Transcribe-Diarize: about 1.6 times the WER of Cohere Transcribe 2 (2B), more words given to the wrong speaker
+  and no word times.
+- An n-gram language model in Parakeet's decoding: 0.2–0.4 points of WER, even when built from the same project's other
+  interviews.
+- Combining recognizers: sending Nano's unsure stretches to the 2B takes 40–90 % of the 2B's time for most of its gain,
+  and choosing between Nano and Parakeet Ultra is worse than Nano alone.
+- Marking uncertain words with Cohere Transcribe 2: at most 75 % of the marks were on wrong words.
+- Cohere's clean mode or a language model in place of the cleanup's tagger, and larger German encoders for the tagger:
+  none was better.
+- Qwen3.5 4B and LFM3 1.7B for smoothing: they paraphrase or write broken German.
+- Recognizing the interviewer's voice across interviews: it decided 2 of the 3 interviews the questions leave open, with
+  other speakers close to the cut-off.
+- Telling who laughed from the speaker model: right for 2 of 5 laughs.
+
 ## Limits
 
 - Speed and memory come from a MacBook Air M3 with 16 GB. It has no fan, so files late in a long `bench-run`
   are slower from heat; compare systems by runs close in time.
+- The sets are 16 kHz mono, which hides the cost of resampling: time speed changes on a 48 kHz stereo recording, with old
+  and new builds in turn, and check that the output is the same.
+- `de-interviews` favours Parakeet, as two of its four references are corrected Parakeet drafts: compare recognizers on
+  the public interviews.
 - The simulated conversations do not have real turn-taking, backchannels or laughter.
 - The public interview transcripts are simplified: they leave out fillers, which the WER ignores anyway, but also
   repetitions and false starts, and they keep some dialect. These conventions make 3.0–4.3 points of the app's WER
