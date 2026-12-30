@@ -221,6 +221,26 @@ open Transcribe.xcodeproj   # Xcode asks once to trust mlx-swift's package plug-
   The app falls back to the release page when it runs from where macOS translocated it or from a folder it cannot
   write to.
 
+## Pitfalls
+
+What the code works around, and a change can break again:
+
+- Undo and redo change an `NSTextView`'s text without calling `shouldChangeText` or `textDidChange`, so edits are stored
+  from `didProcessEditing`.
+- TextKit 2 estimates the positions of text it has not laid out and moves the scroll view itself. Lay out up to a place
+  before scrolling or anchoring a popover to it, and let only the user's own scrolling stop playback from being
+  followed. Test this far into a long transcript, as a short one hides it.
+- TextKit 2 does not draw underlines set as rendering attributes. Overriding `writablePasteboardTypes` empties Copy.
+- An `NSHostingController` popover needs its `contentSize` before it is shown.
+- A change from outside the window marks the document with `updateChangeCount(.changeDone)`. An undo entry added and
+  removed for that can leave it unsaved.
+- `NSApp.activate()` does nothing while another app is active; `NSWorkspace.openApplication` with `activates` works.
+- `FileWrapper(url:)` fails in some agents' sandboxes, so the command line reads projects with plain file calls.
+- `AVAudioConverter` keeps only the left channel unless `downmix` is on, and cheaper resampling than mastering quality
+  gives more words to the wrong speaker.
+- The spell checker rejects names and colloquial words until its word list has loaded, so wait for its completions.
+- Menu titles read through accessibility are stale until the menu opens.
+
 ## Tests
 
 `TESTING.md` in the repository's root says what the tests protect and the rules for changes. `../check` builds with
